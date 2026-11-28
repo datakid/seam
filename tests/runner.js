@@ -37,6 +37,7 @@ const files = [
   './property.test.js',
   './salvage.test.js',
   './pipeline.test.js',
+  './large-part.test.js',
   './report.test.js',
   './theme.test.js',
   './queue.test.js',

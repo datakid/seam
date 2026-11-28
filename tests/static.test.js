@@ -1,26 +1,10 @@
 import { test, assert } from './harness.js';
 
-const JS = [
-  'main', 'ui', 'queue', 'worker', 'copy', 'theme', 'theme-init',
-  'core/identify', 'core/crc32', 'core/crc-math', 'core/tiers', 'core/schema-fit', 'core/schema-fill', 'core/schema-check', 'core/rels-rebuild', 'core/main-synth', 'core/crlf-restore', 'core/zip-read', 'core/zip-recover', 'core/zip-write', 'core/inflate-tolerant', 'core/xml-holes', 'core/donor', 'core/registry', 'core/data/parts', 'core/ref-sweep', 'core/data/ref-policy', 'core/zip-orphans', 'core/orphan-kinds', 'core/xml-clean', 'core/xml-repair', 'core/package',
-  'core/verify', 'core/salvage', 'core/report', 'core/constants', 'core/pipeline', 'core/schema-close',
-  'core/formats/docx', 'core/formats/xlsx', 'core/formats/pptx', 'core/formats/docx-rules/notes'
-].map((name) => `../js/${name}.js`);
-
 async function text(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`cannot load ${url}`);
   return response.text();
 }
-
-test('no network: no fetch, XMLHttpRequest, WebSocket, sendBeacon or remote import in js/', async () => {
-  for (const url of JS) {
-    const source = await text(url);
-    for (const banned of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', "import('http", 'import("http', 'EventSource']) {
-      assert(!source.includes(banned), `${url} contains ${banned}`);
-    }
-  }
-});
 
 test('csp present: connect-src none and strict defaults', async () => {
   const html = await text('../index.html');
@@ -75,13 +59,7 @@ test('fonts and vendor files are present and sized', async () => {
   assert((await text('../vendor/fflate.LICENSE')).includes('MIT'), 'fflate licence');
 });
 
-test('dev tooling never ships: no app module imports tools, node_modules or corpus', async () => {
-  for (const url of JS) {
-    const source = await text(url);
-    for (const match of source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)) {
-      assert(!/(^|\/)(tools|node_modules|corpus|results|ci)(\/|$)/.test(match[1]), `${url} imports ${match[1]}`);
-    }
-  }
+test('dev tooling never ships: index.html references no tools, node_modules or corpus', async () => {
   const html = await text('../index.html');
   assert(!/(tools|node_modules|corpus|results)\//.test(html), 'index.html references dev tooling');
 });

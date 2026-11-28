@@ -19,6 +19,7 @@ export function packageFits(ctx, source) {
   const table = openedTable(source);
   let total = 0;
   for (const part of ctx.parts.values()) {
+    if (part.unchecked) return false;
     if (!part.isXml || typeof part.text !== 'string') continue;
     total += part.text.length;
     if (part.text.length > PART_LIMIT || total > TOTAL_LIMIT) return false;

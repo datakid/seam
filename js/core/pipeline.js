@@ -30,7 +30,7 @@ import { applyPptx } from './formats/pptx.js';
 import { verifyPackage, familyOfMain, checkWellFormed } from './verify.js';
 import { salvage } from './salvage.js';
 import { notSupportedResult, failedResult, sentenceFor, countLoss, detectedLabel, baseName, finding } from './report.js';
-import { isMainRelType, MAIN_PARTS, OUTPUT_MIME, STAGE_WEIGHTS, stageStart, CT_MAIN, FAMILY_KEYS, STANDARD_KEYS } from './constants.js';
+import { isMainRelType, MAIN_PARTS, OUTPUT_MIME, STAGE_WEIGHTS, stageStart, CT_MAIN, FAMILY_KEYS, STANDARD_KEYS, XML_PART_LIMIT } from './constants.js';
 import { copy } from '../copy.js';
 
 const STRUCTURAL = new Set(['NO_EOCD', 'BAD_CD', 'BAD_CD_ENTRY', 'BAD_LOCAL', 'NAME_MISMATCH', 'BAD_NAME', 'SHORT_DATA']);
@@ -241,6 +241,11 @@ export async function cutBack(env, text, fallback) {
 }
 
 async function processXml(ctx, part, env) {
+  if (part.bytes.length > (env.xmlPartLimit || XML_PART_LIMIT)) {
+    part.unchecked = true;
+    addFinding(ctx, 'XML_TOO_LARGE_UNCHECKED', part.name, { mb: Math.max(1, Math.round(part.bytes.length / 1048576)) });
+    return;
+  }
   const decoded = decodeXml(part.bytes);
   const holed = resolveHoles(decoded.text);
   const cleaned = cleanChars(holed.text);
@@ -289,7 +294,7 @@ async function processXml(ctx, part, env) {
 
 const SUPERSEDED = new Set([
   'ZIP_ENTRY_TRUNCATED', 'ZIP_ENTRY_CRC', 'ZIP_ENTRY_UNREADABLE', 'ZIP_UNSUPPORTED_METHOD', 'ZIP_ENTRY_CHOSEN', 'MULTI_PART_FROM',
-  'XML_REENCODED', 'XML_INVALID_BYTES', 'XML_CHARS_REMOVED', 'XML_REPAIRED', 'XML_TRUNCATED_CLOSED', 'XML_UNRECOVERABLE', 'XML_HOLE_DROPPED', 'XML_NAMESPACE_FIXED', 'XML_DECLARATION_FIXED'
+  'XML_REENCODED', 'XML_INVALID_BYTES', 'XML_CHARS_REMOVED', 'XML_REPAIRED', 'XML_TRUNCATED_CLOSED', 'XML_UNRECOVERABLE', 'XML_HOLE_DROPPED', 'XML_NAMESPACE_FIXED', 'XML_DECLARATION_FIXED', 'XML_TOO_LARGE_UNCHECKED'
 ]);
 
 function forgetPart(ctx, name) {

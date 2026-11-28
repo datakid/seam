@@ -57,3 +57,5 @@ export function stageStart(stage) {
   }
   return total;
 }
+
+export const XML_PART_LIMIT = 64 * 1024 * 1024;

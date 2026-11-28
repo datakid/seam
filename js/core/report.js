@@ -49,6 +49,7 @@ export const SEVERITY = {
   CT_OVERRIDE_ADDED: 'repaired',
   CT_OVERRIDE_FIXED: 'repaired',
   PART_NAME_CASE_FIXED: 'repaired',
+  XML_TOO_LARGE_UNCHECKED: 'noted',
   CT_ENTRIES_CLEANED: 'repaired',
   CT_PART_TYPED: 'repaired',
   SCHEMA_REORDERED: 'repaired',

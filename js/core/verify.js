@@ -1,6 +1,7 @@
 import { strictRead } from './zip-read.js';
 import { TIER_FAILED, TIER_STRUCTURAL } from './tiers.js';
 import { decodeXml } from './xml-clean.js';
+import { XML_PART_LIMIT } from './constants.js';
 import { parseTree, documentElement, localName, elementChildren, descendants, looksWellFormed } from './xml-repair.js';
 import { CT_MAIN, FAMILY_KEYS, isMainRelType } from './constants.js';
 import { isXmlPath, isRelsPath, resolveTarget, sourceOfRels, PartIndex, readRelationships, readContentTypes, contentTypeOf, relsPathFor, relPrefixSet, relAttr } from './package.js';
@@ -31,6 +32,7 @@ export async function verifyPackage(bytes, env, expected = null) {
   let wellFormed = true;
   for (const entry of read.entries) {
     if (!isXmlPath(entry.name)) continue;
+    if (entry.data.length > (env.xmlPartLimit || XML_PART_LIMIT)) continue;
     const { text } = decodeXml(entry.data);
     texts.set(entry.name, text);
     if (!(await checkWellFormed(env, text))) {
