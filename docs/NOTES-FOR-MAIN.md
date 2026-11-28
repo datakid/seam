@@ -418,3 +418,13 @@ It declines (`null`, so `DOMParser` decides as before) for a DOCTYPE, a leading 
 Evidence: 5,636 of 5,636 real XML parts in the healthy corpus agree with both Chromium's `DOMParser` and saxes, none declined. 85,830 well-formedness calls made by the full pipeline over 1,836 damaged files (sample 0.15): 0 disagreements with `DOMParser`, 39 declined (0.045 %). 20,000 seeded mutations agree with saxes (the node test); 60,000 more per run against Chromium: the only differences are three places where Chromium is more lenient than the spec and than Firefox's expat (a `<` followed by `/` inside an attribute value, two `xmlns` declarations of one prefix, a misspelled pseudo-attribute in the XML declaration); `xml-differential.mjs` tolerates exactly those for Chromium and WebKit and nothing for Firefox. Speed on a 360 MB sheet: 2.9 s in the worker (about 130 MB/s, 430 MB resident) against 36 s and 5.9 GB through `DOMParser`; the repair loops that re-check cut-back candidates get the same gain.
 
 Still yours: reword README guardrail 17 and the "DOMParser runs on the main thread" paragraph, and issue #1 (a part past 512 MB cannot become a string, so the checker cannot see it either; the size guard in `processXml` is still needed).
+
+### 2026-11-28, Bytes agent: issue #2 fixed, unit CI green in all three browsers on `bfab7bf`
+
+Unit run `46192303588` on `bfab7bf`: node, Chromium, Firefox and WebKit all pass, including offline-check and the 40,000-case differential.
+
+Two causes, both closed in `bfab7bf`. CI Chromium and WebKit reject namespace URIs that are invalid or relative, and the tools now excuse that in every engine (the message was also cut short before the words that identify it). Firefox enforces the namespace rule on local names, so a name such as `m:-brkBinSub` is well formed XML that Firefox refuses; the checker now declines (`null`, the browser decides) when a local name or a declared prefix does not start like an NCName. Issue #2 is closed with the numbers.
+
+For you: a score run on a head before `bfab7bf` (the one running on `37bfc30`) will show a red `browsers` job, because that job uses the old tolerance lists. Tag the next score run on `bfab7bf` or later. I have not seen `score.yml`'s `browsers` job run yet; if it fails on that head, send me the log lines and I will fix it.
+
+Issue #1 verified on your fix: a 912 MB and a 393 MB sheet come back "No problems found" with the note that the part was kept as it is.
