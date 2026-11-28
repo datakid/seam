@@ -31,7 +31,7 @@ window.seamRun = async (sourceUrl, name, outId) => {
     sample();
     const doc = new DOMParser().parseFromString(text, 'application/xml');
     const error = doc.getElementsByTagName('parsererror')[0];
-    lastMessage = error ? (error.textContent || '').slice(0, 140) : '';
+    lastMessage = error ? (error.textContent || '').slice(0, 600) : '';
     return !error;
   };
   const mode = new URLSearchParams(location.search).get('checker') || 'strict';

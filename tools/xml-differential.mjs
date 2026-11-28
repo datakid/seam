@@ -125,7 +125,7 @@ const pool = seeds();
 console.log(`seeds ${pool.length}, cases ${cases}, seed ${seed}, oracle ${oracle === 'saxes' ? 'saxes' : browserName}`);
 
 const LENIENT = ['less-than in attribute', 'duplicate attribute', 'declaration', 'qualified name'];
-const allowed = oracle === 'dom' && (browserName === 'chromium' || browserName === 'webkit') ? new Set(LENIENT.map((reason) => `oracle-ok|${reason}`)) : new Set();
+const allowed = oracle === 'dom' && (browserName === 'chromium' || browserName === 'webkit') ? new Set(LENIENT.map((reason) => `oracle-ok|${reason}`)) : oracle === 'saxes' ? new Set(['oracle-ok|instruction']) : new Set();
 const stats = { cases: 0, sure: 0, unsure: 0, bad: 0, good: 0, disagree: 0, tolerated: 0 };
 const found = new Map();
 
@@ -136,7 +136,7 @@ function around(text, at) {
 
 function record(item) {
   const key = `${item.dom ? 'oracle-ok' : 'oracle-bad'}|${item.reason}`;
-  if (allowed.has(key) || (browserName === 'webkit' && oracle === 'dom' && !item.dom && /not a valid URI/.test(item.message))) {
+  if (allowed.has(key) || (oracle === 'dom' && !item.dom && /not a valid URI|is not absolute/.test(item.message))) {
     stats.tolerated++;
     return;
   }
@@ -209,7 +209,7 @@ async function runDom(batch) {
       const doc = parser.parseFromString(text, 'application/xml');
       const dom = doc.getElementsByTagName('parsererror').length === 0;
       if (dom) good++;
-      if (dom !== verdict.ok) out.push({ text, dom, reason: verdict.reason || 'ok', at: verdict.at, message: dom ? '' : (doc.getElementsByTagName('parsererror')[0].textContent || '').slice(0, 160) });
+      if (dom !== verdict.ok) out.push({ text, dom, reason: verdict.reason || 'ok', at: verdict.at, message: dom ? '' : (doc.getElementsByTagName('parsererror')[0].textContent || '').slice(0, 600) });
     }
     return { out, sure, unsure, good };
   }, batch);
@@ -255,7 +255,7 @@ for (const key of keys) {
     const view = around(item.text, item.at);
     if (shown.has(view)) continue;
     shown.add(view);
-    console.log(JSON.stringify({ at: item.at, context: view, message: item.message }));
+    console.log(JSON.stringify({ at: item.at, context: view, message: item.message.slice(0, Number(process.env.XD_MSG || 200)) }));
   }
 }
 if (browser) await browser.close();

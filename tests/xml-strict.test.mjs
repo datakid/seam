@@ -101,7 +101,15 @@ const TABLE = [
   ['<?x\u00e9 data?><a/>', UNSURE],
   ['<xml:a/>', UNSURE],
   ['<a xmlns:xml="urn:x"/>', UNSURE],
-  ['<a xmlns="http://www.w3.org/XML/1998/namespace"/>', UNSURE]
+  ['<a xmlns="http://www.w3.org/XML/1998/namespace"/>', UNSURE],
+  ['<a xmlns:m="u"><m:-b m:val="1"/></a>', UNSURE],
+  ['<a xmlns:p="u"><p:--h/></a>', UNSURE],
+  ['<a xmlns:p="u" p:-k="1"/>', UNSURE],
+  ['<a xmlns:-p="u"/>', UNSURE],
+  ['<a xmlns:p="u"><p:1b/></a>', UNSURE],
+  ['<a xmlns:p="u"><p:.b/></a>', UNSURE],
+  ['<a xmlns:p="u"><p:_b/></a>', OK],
+  ['<a xmlns:p="u"><p:-b></a>', BAD]
 ];
 
 for (const [text, expected] of TABLE) {

@@ -120,6 +120,7 @@ export function strictWellFormed(text) {
   let i = 0;
   const bad = (reason, at) => ({ ok: false, reason, at });
   const unsure = null;
+  let lenient = false;
 
   if (n === 0) return bad('empty', 0);
   if (s.charCodeAt(0) === 0xfeff) return unsure;
@@ -311,6 +312,7 @@ export function strictWellFormed(text) {
           if (prefix === 'xml' || prefix === 'xmlns') return unsure;
           if (prefix.indexOf(':') !== -1 || prefix === '') return bad('declaration prefix', i);
           if (value === '') return bad('empty prefix binding', i);
+          if (START[prefix.charCodeAt(0)] !== 1) lenient = true;
         }
         if (value === XML_NS || value === XMLNS_NS) return unsure;
         let stackOfUris = bindings.get(prefix);
@@ -328,6 +330,7 @@ export function strictWellFormed(text) {
     if (split === null) return bad('qualified name', i);
     if (split.prefix === 'xml') return unsure;
     if (split.prefix !== null) {
+      if (START[split.local.charCodeAt(0)] !== 1) lenient = true;
       const uris = bindings.get(split.prefix);
       if (uris === undefined || uris.length === 0) return bad('unbound prefix', i);
     }
@@ -340,6 +343,7 @@ export function strictWellFormed(text) {
         const parts = splitName(attribute);
         if (parts === null) return bad('qualified name', i);
         if (parts.prefix === 'xml') continue;
+        if (START[parts.local.charCodeAt(0)] !== 1) lenient = true;
         const uris = bindings.get(parts.prefix);
         if (uris === undefined || uris.length === 0) return bad('unbound prefix', i);
         if (qualified === null) qualified = new Set();
@@ -361,5 +365,6 @@ export function strictWellFormed(text) {
 
   if (stack.length > 0) return bad('unclosed element', n);
   if (!rootSeen) return bad('no root', n);
+  if (lenient) return unsure;
   return { ok: true };
 }
