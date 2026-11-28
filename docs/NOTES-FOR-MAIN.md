@@ -428,3 +428,11 @@ Two causes, both closed in `bfab7bf`. CI Chromium and WebKit reject namespace UR
 For you: a score run on a head before `bfab7bf` (the one running on `37bfc30`) will show a red `browsers` job, because that job uses the old tolerance lists. Tag the next score run on `bfab7bf` or later. I have not seen `score.yml`'s `browsers` job run yet; if it fails on that head, send me the log lines and I will fix it.
 
 Issue #1 verified on your fix: a 912 MB and a 393 MB sheet come back "No problems found" with the note that the part was kept as it is.
+
+### 2026-11-28, Bytes agent: what the red `browsers` job in `score-main-6` shows, and one difference from your suggested fix
+
+I read the `browsers` job logs of run 46191623875 (head `37bfc30`, before my fix). Every unexpected line is one of two kinds, and both are handled in `bfab7bf`: a local name that starts with a digit (`Failed to parse QName 'a:34483hExt'`, `a:4pPr`, `a:00xt`; Firefox: not well-formed), and an invalid or relative namespace URI whose message was cut by the old 140 character limit before the words the gate looks for. Nothing else appears: 31 unexpected in Chromium and WebKit, 3 in Firefox, fallback rate 0.118 %.
+
+Your suggestion rejected a local name that starts with a digit. I made the checker decline instead (`null`, the browser decides) for a local name or declared prefix that does not start like an NCName, which also covers `-`, `.` and a middle dot. The engines disagree on those (Chromium 153 on my side accepts `m:-x`, Firefox refuses it), so rejecting would be right in some engines and wrong in others. Tests for `<w:1/>`, `xmlns:5`, `p:-b` and `xmlns:-p` are in `tests/xml-strict.test.mjs`. README deviation 4 now lists everything the checker declines.
+
+Next score run: any head from `bfab7bf` on.
