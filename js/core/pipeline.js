@@ -19,6 +19,7 @@ import { rebuildRels } from './rels-rebuild.js';
 import { synthesizeMain } from './main-synth.js';
 import { partInventory, buildInventory } from './inventory.js';
 import { repairNamespaces, repairDeclaration } from './ns-repair.js';
+import { offerSecond } from './ladder.js';
 import { trimSchema } from './schema-trim.js';
 import {
   PartIndex, isXmlPath, resolveTarget, readRelationships, readContentTypes, contentTypeOf,
@@ -637,6 +638,8 @@ async function execute(input, env, transfer) {
     extraOutput = extra.extra;
     preview = extra.preview;
   }
+  let offers = null;
+  if (outcome === 'partial') ({ extraOutput, offers } = await offerSecond({ family: ctx.family, baseName: baseName(ctx.name) }, sourcesOf(ctx), env, extraOutput));
   progress('write', 1);
   return {
     outcome,
@@ -645,6 +648,7 @@ async function execute(input, env, transfer) {
     sentence: sentenceFor(outcome, ctx.findings),
     output: { bytes: out, name: `${baseName(ctx.name)} (repaired).${ctx.format.ext}`, mime: OUTPUT_MIME[ctx.format.key] },
     extraOutput,
+    offers,
     preview,
     inventory: buildInventory(ctx),
     verified: true,

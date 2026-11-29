@@ -231,16 +231,18 @@ export function createRenderer(list, actions) {
     }
     if (actions.canAddCopy(item)) panel.appendChild(el('p', 'report-note', copy.report.addCopyHint));
     if (actions.canAddDonor(item)) panel.appendChild(el('p', 'report-note', copy.report.addDonorHint));
+    const offered = Boolean(result.offers && result.output && result.extraOutput);
+    if (offered) panel.appendChild(el('p', 'report-note', copy.report.offersNote));
     const buttons = el('div', 'actions');
     if (result.output) {
-      const label = result.outcome === 'salvaged' ? copy.btn.downloadSalvage : copy.btn.download;
+      const label = result.outcome === 'salvaged' ? copy.btn.downloadSalvage : offered ? copy.btn.downloadMostComplete : copy.btn.download;
       const primary = el('button', 'btn primary', label);
       primary.type = 'button';
       primary.addEventListener('click', () => actions.download(item, 'output'));
       buttons.appendChild(primary);
     }
     if (result.extraOutput) {
-      const extra = el('button', 'btn', copy.btn.downloadSalvage);
+      const extra = el('button', 'btn', offered ? copy.btn.downloadMostLikely : copy.btn.downloadSalvage);
       extra.type = 'button';
       extra.addEventListener('click', () => actions.download(item, 'extraOutput'));
       buttons.appendChild(extra);

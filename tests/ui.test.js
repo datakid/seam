@@ -125,8 +125,9 @@ test('ui: expanding a row shows the report with grouped findings and actions', a
     const headings = Array.from(report.querySelectorAll('h2')).map((h) => h.textContent);
     assert(headings.includes('Lost') && headings.includes('Repaired'), headings.join(','));
     assert(report.textContent.includes('Passed structural and content checks.'), 'verify line');
+    assert(report.textContent.includes('The most complete file keeps as much as Seam could save.'), 'offers note');
     const buttons = Array.from(report.querySelectorAll('.btn')).map((b) => b.textContent);
-    eq(buttons, ['Download repaired file', 'Export text (.txt)', 'Export sheets (.csv)', 'Copy report', 'Save report (.txt)', 'Add another copy', 'Use a healthy file from the same source']);
+    eq(buttons, ['Download the most complete file', 'Download the file most likely to open', 'Export text (.txt)', 'Export sheets (.csv)', 'Copy report', 'Save report (.txt)', 'Add another copy', 'Use a healthy file from the same source']);
     const grid = report.querySelector('.view-grid');
     assert(grid && grid.querySelector('caption').textContent !== '' && grid.querySelectorAll('td').length > 0, 'workbook preview shows a grid');
     const widths = new Set(Array.from(grid.querySelectorAll('tr')).map((tr) => tr.children.length));

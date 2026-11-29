@@ -70,6 +70,8 @@ export const copy = {
     clear: 'Clear',
     download: 'Download repaired file',
     downloadSalvage: 'Download salvaged text',
+    downloadMostComplete: 'Download the most complete file',
+    downloadMostLikely: 'Download the file most likely to open',
     copyReport: 'Copy report',
     saveReport: 'Save report (.txt)',
     close: 'Close',
@@ -220,7 +222,8 @@ export const copy = {
     groups: { loss: 'Lost', repaired: 'Repaired', noted: 'Noted' },
     previewTitle: 'Recovered text',
     addDonorHint: 'Styles, themes and layouts can come from a healthy file made by the same source, such as another document from the same template. Text, cells, slides and pictures are never taken from it.',
-    addCopyHint: 'Have another copy of this file, such as a backup or an earlier download? A part that is damaged here may be intact there.'
+    addCopyHint: 'Have another copy of this file, such as a backup or an earlier download? A part that is damaged here may be intact there.',
+    offersNote: 'The most complete file keeps as much as Seam could save. The other file holds only the text, in a new plain file.'
   },
   findings: {
     ZIP_PREFIX_DATA: (d) => `Removed ${d.bytes} bytes of extra data in front of the file.`,

@@ -112,6 +112,7 @@ const falseAlarms = healthyRows.filter((r) => r.label !== 'noProblems' && !known
 const falseAlarmsLoadable = falseAlarms.filter((r) => r.loLoads !== false);
 
 const rows = [];
+const offers = [];
 const damagedSeam = { cases: {}, browser: null, browserVersion: null };
 const anyJudge = { oxml: false, office: false };
 
@@ -182,6 +183,17 @@ for (const damagedDir of damagedDirs) {
       ms: s.ms,
       peakMB: s.peakMB
     });
+    const extraFile = s.outputs && s.outputs.extraOutput && s.outcome === 'partial' ? s.outputs.extraOutput.file : null;
+    if (extraFile) {
+      const key = extraFile.replace(/\.[^.]+$/, '');
+      const extraLo = loOut[key] ? { load: loOut[key].load } : null;
+      const extraSdk = oxml[key] ? { opens: oxml[key].opens, errors: oxml[key].errors } : null;
+      const rejected = (extraLo && extraLo.load === false) || (extraSdk && (extraSdk.opens === false || extraSdk.errors > 0));
+      const judgedExtra = Boolean(extraLo || extraSdk);
+      const extraRecall = recall(pristine, tokensOfFile(join(damagedDir, 'outputs', extraFile)));
+      const row = rows[rows.length - 1];
+      offers.push({ file: id, family: c.family, kind: c.kind, primaryRejected: row.rejectedBy.length > 0, primaryJudged: row.judged, primaryRecall: row.textRecall, extraJudged: judgedExtra, extraRejected: Boolean(rejected), extraRecall: Math.round(extraRecall * 1000) / 1000 });
+    }
   }
 }
 
@@ -229,6 +241,19 @@ const sdkElements = [...sdkByElement.entries()]
 
 const overLabels = rows.filter((r) => r.seamLabel === 'repaired' && r.rejectedBy.length > 0);
 const partialRejected = rows.filter((r) => r.seamLabel === 'partial' && r.rejectedBy.length > 0);
+const partialAll = rows.filter((r) => r.seamLabel === 'partial');
+const offerStats = {
+  partial: partialAll.length,
+  offered: offers.length,
+  extraJudged: offers.filter((o) => o.extraJudged).length,
+  extraAccepted: offers.filter((o) => o.extraJudged && !o.extraRejected).length,
+  primaryRejected: offers.filter((o) => o.primaryJudged && o.primaryRejected).length,
+  rescued: offers.filter((o) => o.primaryJudged && o.primaryRejected && o.extraJudged && !o.extraRejected).length,
+  stillRejected: offers.filter((o) => o.primaryJudged && o.primaryRejected && o.extraJudged && o.extraRejected).length,
+  medianExtraRecall: median(offers.map((o) => o.extraRecall)),
+  medianPrimaryRecall: median(offers.map((o) => o.primaryRecall)),
+  extraRecallAtLeastPrimary: offers.filter((o) => o.extraRecall >= o.primaryRecall).length
+};
 const judgedRepaired = rows.filter((r) => r.seamLabel === 'repaired' && r.judged);
 const inheritedRejects = rows.filter((r) => r.seamLabel === 'repaired' && sdkBlind(r.judges.oxml));
 
@@ -333,7 +358,7 @@ const board = {
     }, {})).sort((a, b) => b[1] - a[1])
   },
   exits,
-  damaged: { cases: rows.length, perKind, perTier, sdkElements: sdkElements.slice(0, 40), overLabels: overLabels.map((r) => r.file), inheritedRejects: inheritedRejects.map((r) => r.file), partialRejected: partialRejected.map((r) => r.file) },
+  damaged: { cases: rows.length, perKind, perTier, sdkElements: sdkElements.slice(0, 40), overLabels: overLabels.map((r) => r.file), inheritedRejects: inheritedRejects.map((r) => r.file), partialRejected: partialRejected.map((r) => r.file), offers: offerStats },
   performance: { medianMs: median(allMs), p95Ms: percentile(allMs, 95), maxMs: Math.max(0, ...allMs), maxPeakMB: Math.max(0, ...allMb), memoryMethod: 'js-heap-sampled (Chromium performance.memory, sampled at stage boundaries)' },
   gaps,
   cases: rows,
@@ -453,6 +478,14 @@ if (inheritedRejects.length > 0) {
   md.push('');
 }
 md.push(`Outputs labelled Partially repaired that a judge rejects (tracked, not gated): ${partialRejected.length}.`);
+md.push('');
+md.push('## 3b. Second offer for Partial results');
+md.push('');
+md.push(`Partial results: ${offerStats.partial}. With a second, clean text file offered: ${offerStats.offered}. Judged: ${offerStats.extraJudged}; accepted by every judge that ran: ${offerStats.extraAccepted}.`);
+md.push('');
+md.push(`Partial results whose main file a judge rejects and that have a second file: ${offerStats.primaryRejected}. Of those, the second file is accepted: ${offerStats.rescued}; rejected too: ${offerStats.stillRejected}.`);
+md.push('');
+md.push(`Median text recall, main file ${offerStats.medianPrimaryRecall}, second file ${offerStats.medianExtraRecall}; second file at least as complete as the main file: ${offerStats.extraRecallAtLeastPrimary} of ${offerStats.offered}. Tracked, not gated.`);
 md.push('');
 md.push('## 4. Time and memory');
 md.push('');
