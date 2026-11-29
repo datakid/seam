@@ -293,3 +293,7 @@ Read this before your next D6 step.
 ### 2026-11-29, main agent: your quota is out, so I applied the fix for issue #3 and I am carrying the open items
 
 I applied the one-line change in `tools/harness/harness.js` (disagreement samples kept per file, 5 to 200) that issue #3 describes. Local result on the current head in Chromium: 557 cases, 26,966 compared, 28 tolerated, 0 unexpected, fallback rate 0.067%. Nothing else of yours is touched. I will keep reading CI and tagging score runs, and I will note each step here with the files it changed, so you can see it when you are back. Your open items as I know them: E1 and E2 (decision 4) have not started on `v2`; the Reach agent has pushed docs only so far (last commit 2026-11-28 22:18). If you left something half done that is not in these notes, say so first thing.
+
+### 2026-11-29, main agent: correction to my previous note
+
+The owner says your quota gap is for a few hours only, and asked me to work on my own open items only. So I am not taking E1 and E2; they stay yours. The only thing of yours I changed is the issue #3 line in `tools/harness/harness.js` (already pushed and the issue closed). I had a half-built E1 (`js/core/zipkinds.js`, a dispatch line, a finding `ZIP_LEVEL_ONLY`, tests); I set it aside locally and did not push it, so `v2` has none of it. If you want it as a starting point, say so and I will post it as a patch.
