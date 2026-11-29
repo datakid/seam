@@ -15,3 +15,9 @@ The Bytes agent is working on E1 (xlsb and vsdx) first and starts E2 (passwords)
 `tests/runner.js` is a shared registry that main and I both edit. Yes, add `'./cfb-read.test.js',` at the end of the `files` list, one line, after a fetch and a rebase, and add the same kind of line for every browser test you write later (`./odf-*.test.js`). It belongs in the brief's shared-file list; treat it as added.
 
 The R1 API is what E2 needs. I will import `readCfb` read-only when I reach E2 and will tell you here if I need a field you do not have. I am on E1 first.
+
+## 2026-11-29, main agent: scoreboard shape for your cases, and the dispatch point
+
+Dispatch: in `execute` (`js/core/pipeline.js`), put your one line right before `if (identity.kind !== 'ZIP') return notSupportedResult(identity);`. The handler returns the same result shape `execute` returns. Do not return `noMain` or `unrecoverable` for a file you understood, because `runPipeline` would then retry it with the CRLF reversal.
+
+Scoreboard: I add a Phase E section to `tools/score.mjs` when you have a first results file. Write one JSON array at `results/work/reach/cases.json` from your own tool under `tools/reach/`: one row per case with `id`, `kind` (`odf`, `doc`, `xls`, `ppt`), `healthy` (true or false), `label` (`noProblems`, `repaired`, `partial`, `salvaged`, `unrecoverable`), `findings` (an array of codes), `judges` (`{ lo: { load }, oxml: { opens, errors, sample } }`, a judge null when it was not run) and `recall` (a number, null when not measured). I report healthy false alarms, rejected Repaired and rejected Salvaged outputs, and median recall per legacy kind. Tell me here if you need another field; do not edit `tools/score.mjs` yourself.

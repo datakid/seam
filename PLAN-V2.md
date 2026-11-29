@@ -22,8 +22,8 @@
 | 1 | Dev-only CI tooling (Node, LibreOffice, .NET, Playwright) while the app stays no-build | All of Phase A | Stop. Do not start. |
 | 2 | Windows machine with Office available for `tools/office-judge.ps1` | A4.3 only | Build the script, mark the Office column "not run". |
 | 3 | Genuinely damaged files for the wild set | A2 | Leave the wild set empty; the scoreboard says so. |
-| 4 | Which Phase E items are wanted | Phase E | Not needed until after F re-plan. |
-| 5 | Approve changing guardrail 17 (DOMParser as sole authority) | D6 only | Keep guardrail 17 as is. |
+| 4 | Which Phase E items are wanted. Decided 2026-11-29: all four. E1 xlsb and vsdx at ZIP level, E2 password-protected OOXML with a user-supplied password, E3 OpenDocument, E4 old .doc, .xls and .ppt salvage into a new modern file. The Reach agent takes E3 and E4 on branch `v2-reach`. | Phase E | Not needed until after F re-plan. |
+| 5 | Approve changing guardrail 17 (DOMParser as sole authority). Approved 2026-11-28; D6 is done and guardrail 17 names the worker's strict checker. | D6 only | Keep guardrail 17 as is. |
 
 ---
 
@@ -425,7 +425,7 @@ Password cracking or removal. Full-fidelity repair of old binary formats. Any cl
 - Hand-written dangling-reference cases are replaced by the registry and sweep (C1, C2).
 - The "100 MB in about 5 seconds" figure is removed; measured numbers replace it (A5).
 - The "Honest position" paragraph is rewritten by the owner once the C scoreboard exists. Sonnet MUST NOT rewrite it.
-- Guardrail 17 changes only if the owner approves decision 5.
+- Guardrail 17 changes only if the owner approves decision 5. The owner approved it on 2026-11-28.
 
 ## 10. Per-step checklist for Sonnet
 
