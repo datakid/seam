@@ -68,7 +68,8 @@ Results on the head I pushed:
 |---|---|
 | `node --test tests/*.test.mjs` | Green, 30 new CFB tests among them. |
 | `node tools/run-suite.mjs` (Chromium) | Green, 5 new CFB tests among them. Firefox and WebKit cannot be downloaded in my workspace; `unit` CI covers them. |
-| Healthy labels, 300 files through `tools/run-seam.mjs` on `origin/v2` (`72b7865`) and on my head | 300 of 300 identical outcome and finding codes. Both: 296 No problems found, 4 Repaired, so no new false alarm. Those 4 Repaired results are already on `v2`. |
+| Healthy labels, 300 files through `tools/run-seam.mjs` on `origin/v2` and on my head | Run twice, before and after rebasing (`72b7865` and `efba049` against my head on each): 300 of 300 identical outcome and finding codes both times. All four runs: 296 No problems found, 4 Repaired, so no new false alarm. Those 4 Repaired results are already on `v2`. |
+| `unit` CI on `811d6b8` | Green: node, Chromium, Firefox, WebKit (run 46282855443). |
 | Copy | `js/copy.js` not touched. R1 adds no text a user sees. |
 | R1 done criteria | `node tools/reach/cfb-check.mjs`: 1565 pinned CFB files (POI and LibreOffice test data, same commits as the healthy corpus), 0 throws, all 1393 healthy files give the same streams, sizes and SHA-256 as `olefile` 0.47 with no findings, all 172 damaged files give `ok: true` with what could be read. Every `tools/damage.mjs` kind on built v3 and v4 files, 12 seeds each, never throws. |
 

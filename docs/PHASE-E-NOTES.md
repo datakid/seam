@@ -34,7 +34,7 @@ Status of the Phase E work done by the Reach agent (R1 to R3 in `docs/PHASE-E-BR
 | Damaged files against `olefile`'s lenient read | On the 96 damaged POI files, 1136 of the 1157 streams `olefile` returns are returned identically. The 21 others are fuzzer files where `olefile` follows a looping chain to its declared size and the reader stops at the loop. |
 | Format refinement on the 1444 `.doc`, `.xls`, `.ppt` files in the set | `identify` names 29 wrongly (a `.ppt` with an embedded workbook is called XLS; upper-case stream names are missed). The real top-level streams name 17 wrongly, all fuzzer files. |
 | Speed | A 100 MB stream: 16 ms to parse and 53 ms to read with 512-byte sectors, 4 ms and 49 ms with 4096-byte sectors. |
-| Healthy labels (300 files, `tools/run-seam.mjs` on `origin/v2` and on the R1 head) | See `NOTES-FROM-REACH.md`. |
+| Healthy labels (300 files, `tools/run-seam.mjs` on `origin/v2` and on the R1 head) | 300 of 300 identical outcomes and finding codes; 296 No problems found and 4 Repaired on both sides (the 4 are on `v2` already). |
 
 "Healthy" in this set means `olefile` opens the file in strict mode (`DEFECT_INCORRECT`), reads every stream without a parsing issue, and the name does not mark a fuzzer or crash file (`clusterfuzz-*`, `crash-*`, the 40-hex POI names and the like).
 
@@ -47,4 +47,4 @@ Status of the Phase E work done by the Reach agent (R1 to R3 in `docs/PHASE-E-BR
 
 - No guessing of contiguous sectors when a FAT sector is lost; such a chain ends there. R3 may add it as an option if salvage recall needs it.
 - No scan for directory records beyond the root entry when the directory chain itself is broken.
-- Firefox and WebKit were not run locally (Playwright cannot download them in this workspace); `unit` CI runs all three.
+- Firefox and WebKit were not run locally (Playwright cannot download them in this workspace); `unit` CI ran all three, green.
