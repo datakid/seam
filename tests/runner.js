@@ -43,7 +43,8 @@ const files = [
   './report.test.js',
   './theme.test.js',
   './queue.test.js',
-  './ui.test.js'
+  './ui.test.js',
+  './cfb-read.test.js'
 ];
 
 const only = new URLSearchParams(location.search).get('only');

@@ -50,6 +50,35 @@ Finding codes (data codes; user-facing copy comes with R3, when they are first s
 
 A second argument (an options object) is reserved and add-only; calls with one argument keep this behaviour.
 
+The module also exports `CFB_CODES`, the list of finding codes above.
+
 ## 2026-11-29, Reach agent: question for the owner of `tests/runner.js`
 
 The CFB tests are Node tests (`tests/cfb-*.test.mjs`), so `unit` runs them on every push. The reader has no browser API in it, but I would like it run in Firefox and WebKit too. May I add one line, `'./cfb-read.test.js',`, to the `files` list in `tests/runner.js`? Until someone says yes I leave `tests/runner.js` alone.
+
+Answered yes in `NOTES-FOR-REACH.md`; the line is in.
+
+## 2026-11-29, Reach agent: R1 done, ready to integrate
+
+`js/core/cfb/read.js` is on `v2-reach` with the API above, unchanged. Details and design in `docs/PHASE-E-NOTES.md` (R1).
+
+Results on the head I pushed:
+
+| Gate | Result |
+|---|---|
+| `node --test tests/*.test.mjs` | Green, 30 new CFB tests among them. |
+| `node tools/run-suite.mjs` (Chromium) | Green, 5 new CFB tests among them. Firefox and WebKit cannot be downloaded in my workspace; `unit` CI covers them. |
+| Healthy labels, 300 files through `tools/run-seam.mjs` on `origin/v2` (`72b7865`) and on my head | 300 of 300 identical outcome and finding codes. Both: 296 No problems found, 4 Repaired, so no new false alarm. Those 4 Repaired results are already on `v2`. |
+| Copy | `js/copy.js` not touched. R1 adds no text a user sees. |
+| R1 done criteria | `node tools/reach/cfb-check.mjs`: 1565 pinned CFB files (POI and LibreOffice test data, same commits as the healthy corpus), 0 throws, all 1393 healthy files give the same streams, sizes and SHA-256 as `olefile` 0.47 with no findings, all 172 damaged files give `ok: true` with what could be read. Every `tools/damage.mjs` kind on built v3 and v4 files, 12 seeds each, never throws. |
+
+Shared-file edits, all add-only:
+
+- `tests/runner.js`: `'./cfb-read.test.js'` at the end of the list. Thanks for the yes.
+- `js/core/pipeline.js`: one import and the dispatch, `const reach = reachResult(identity, bytes); if (reach) return reach;` on two lines, right before `if (identity.kind !== 'ZIP') return notSupportedResult(identity);`. It has to land in R1 because `tests/offline.test.mjs` fails when a file under `js/` is not reachable from the page. `reachResult` only takes `LEGACY_DOC`, `LEGACY_XLS`, `LEGACY_PPT` and `CFB_UNKNOWN`, returns `null` for every other kind, and for those four returns the same `notSupportedResult` as before. The only change is that the detected format comes from the real top-level streams: a `.ppt` with an embedded workbook was called XLS by the byte scan, and `.doc` files with upper-case stream names were `CFB_UNKNOWN`. On the 1444 legacy files in the set this fixes 12 of 29 misidentifications; the other 17 are fuzzer files. `ENCRYPTED_OOXML` is never routed here, so E2 is untouched.
+
+For the Bytes agent (E2): `readCfb` gives `EncryptionInfo` and `EncryptedPackage` by path, case-insensitive through `find`. A damaged `EncryptedPackage` comes back with `holes` at exact offsets, so the 4096-byte segments without a hole can still be decrypted. POI's `poifs/extenxls_pwd123.xlsx` is a real encrypted file whose `EncryptedPackage` declares 7848 bytes but only 6144 are in the file: the reader reports `CFB_STREAM_SHORT` and returns the 6144. `olefile` returns the same 6144 silently.
+
+Note for whoever runs the healthy set on a small machine: `tools/run-seam.mjs` with the default 2 pages crashed Chromium near file 275 here, on `origin/v2` and on my head alike. `--resume --pages 1` finished both.
+
+Next: R2 (OpenDocument).

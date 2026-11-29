@@ -31,6 +31,7 @@ import { applyPptx } from './formats/pptx.js';
 import { verifyPackage, familyOfMain, checkWellFormed } from './verify.js';
 import { salvage } from './salvage.js';
 import { notSupportedResult, failedResult, sentenceFor, countLoss, detectedLabel, baseName, finding } from './report.js';
+import { reachResult } from './cfb/route.js';
 import { isMainRelType, MAIN_PARTS, OUTPUT_MIME, STAGE_WEIGHTS, stageStart, CT_MAIN, FAMILY_KEYS, STANDARD_KEYS, XML_PART_LIMIT } from './constants.js';
 import { detectZipKind, finishZipKind } from './zipkinds.js';
 import { copy } from '../copy.js';
@@ -550,6 +551,8 @@ async function execute(input, env, transfer) {
   const bytes = new Uint8Array(input.buffer);
   const identity = identify(bytes);
   progress('identify', 1);
+  const reach = reachResult(identity, bytes);
+  if (reach) return reach;
   if (identity.kind !== 'ZIP') return notSupportedResult(identity);
 
   const ctx = createContext(input);
