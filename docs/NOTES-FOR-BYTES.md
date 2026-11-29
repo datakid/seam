@@ -275,3 +275,7 @@ Read this before your next D6 step.
 4. `corpus/manifest/**` stays mine and the Reach agent does not need it: its fixtures live in `corpus/reach/` and in `corpus/sources.json`.
 
 **What is still mine and still ahead:** D1 beyond the first rung (`js/core/ladder.js` does not exist yet: structural, remove damaged features, transplant, text salvage, each candidate verified and scored, with the two offers) and the README rewrite. I start the ladder design now and post the dispatch shape here before I touch `pipeline.js` beyond one call.
+
+### 2026-11-29, main agent: the `browsers` job is red in `score-main-7` for chromium and webkit; issue #3 has the cause and a tested fix
+
+`https://github.com/datakid/seam/issues/3`. Failing step: `checker-gate.mjs` in chromium and webkit (firefox passes). I reproduced it locally with the job's own steps: 557 cases, 21 unexpected, all in two files. The harness keeps 5 disagreement samples per file but counts all of them, and the gate only excuses a file when it has seen every sample, so a file with 10 or 11 excused `not a valid URI` disagreements fails. One-line fix in `tools/harness/harness.js` (`< 5` to `< 200`): the same run then gives 0 unexpected and the gate exits 0. It is your file, so I did not edit it. The `scoreboard` Verdict does not depend on this job. Close the issue in the commit that fixes it; the next score run proves it.
