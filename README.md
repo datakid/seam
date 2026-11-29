@@ -1,6 +1,6 @@
 # Seam
 
-Open-source, in-browser repair for damaged Microsoft Office files (.docx, .xlsx, .pptx and their macro-enabled versions). Plain JavaScript ES modules, no build step, no framework. Files are processed on the device and never uploaded.
+Open-source, in-browser repair for damaged Microsoft Office files (.docx, .xlsx, .pptx and their macro-enabled versions). It also previews what it recovered and exports the text, the sheets and the images. Plain JavaScript ES modules, no build step, no framework. Files are processed on the device and never uploaded.
 
 ## Honest position against paid tools
 
@@ -8,7 +8,9 @@ Open-source, in-browser repair for damaged Microsoft Office files (.docx, .xlsx,
 
 ## Status
 
-All phases P0 to P7 are built. Seam v2 (`PLAN-V2.md`) Phases A to C are built too: a healthy corpus, a damage lab, independent judges and a scoreboard (A), byte-level recovery (B), and a part registry, a reference sweep, a schema table and verification tiers (C). What the app achieves is measured, not asserted: the latest committed run is [results/SCOREBOARD.md](results/SCOREBOARD.md), the full CI run `score-main-2` on commit `74c64c2` (`js/` and `index.html` are unchanged since), with the notes for each phase in `docs/`. In that run the Phase A, B and C exit lines read green: 0 false alarms on 318 healthy files, 0 of 3,416 Repaired outputs rejected by a judge, 912 of 954 `crlf` cases Repaired at recall 0.99 or better, a Repaired pass rate of 100% in docx, pptx and xlsx, and a median of 0 Open XML SDK errors on tier 2 outputs in each family. The same run shows 0 of 588 cases that differ between Chromium, Firefox and WebKit, and all 10,067 second passes give No problems found. The full test suite passes in Chromium, Firefox and WebKit (see "Tests"). Nothing is deployed. Deployment needs explicit approval from the owner.
+Seam v2 (`PLAN-V2.md`) Phases A to C are built and tagged (`v2.0.0-a`, `v2.0.0-b`, `v2.0.0-c`): a healthy corpus, a damage lab, independent judges and a scoreboard (A), byte-level recovery (B), and a part registry, a reference sweep, a schema table and verification tiers (C). Phase D is built in this form: the recovery inventory, a preview, three exports, the worker's own XML checker, and a repair path of two steps (repair the package, then rebuild the text into a clean file) with the second file offered next to every Partially repaired result. The plan's longer ladder of five steps, each candidate scored, is not built; see Known limits. Phase F is built: an accessibility pass (axe-core, 0 violations in 20 states), measurements up to 200 MB, and offline use after the first visit. Phase E (xlsb and vsdx at ZIP level, password-protected files, OpenDocument, older binary files) is not built.
+
+What the app achieves is measured, not asserted. The latest full CI run with every line green is `score-main-7` on commit `f049726` (release assets of that tag; the committed [results/SCOREBOARD.md](results/SCOREBOARD.md) is the earlier `score-main-2`). In `score-main-7`: 0 false alarms on 318 healthy files; 0 of 3,416 Repaired outputs rejected by a judge, with 19 more that fail in the Open XML SDK exactly like an original the SDK cannot open, listed apart; 912 of 954 `crlf` cases Repaired at recall 0.99 or better; a Repaired pass rate of 100% in docx, pptx and xlsx, with a median of 0 Open XML SDK errors on tier 2 outputs in each family; and 0 of 588 cases that differ between Chromium, Firefox and WebKit. The notes for each phase are in `docs/`. Nothing is deployed. Deployment needs explicit approval from the owner.
 
 Manual verification in Office: pending owner (checklist at the end of this file).
 
@@ -16,10 +18,12 @@ Manual verification in Office: pending owner (checklist at the end of this file)
 
 - Drop or choose up to 50 files (200 MB each). Two are processed at a time in module Web Workers.
 - Identifies the real type from the bytes: ZIP-based Office files are repaired; password-protected, older binary, PDF, RTF, web page, image, empty and unknown files are detected and explained, not repaired.
-- Repairs: truncated files, a missing or broken ZIP directory, data in front of the file, damaged entries (CRC and inflate errors), malformed XML (invalid characters, unclosed or mismatched elements, duplicate attributes, UTF-16 parts), content types, relationships, and the format rules for Word, Excel and PowerPoint.
-- Verifies every output with structural checks. An output that fails verification is discarded and the outcome drops a level.
-- Salvages text into a new file when the structure cannot be rebuilt.
+- Repairs: truncated files, a missing or broken ZIP directory, data in front of the file, damaged entries (CRC and inflate errors), malformed XML (invalid characters, unclosed or mismatched elements, duplicate attributes, UTF-16 parts, a damaged encoding name), content types, relationships, part names, the schema of each part, and the format rules for Word, Excel and PowerPoint.
+- Verifies every output. An output that fails verification is discarded and the outcome drops a level. Each output carries a tier: structural checks, or structural and content checks.
+- Salvages text into a new file when the structure cannot be rebuilt. For a Partially repaired result it also offers a clean, text-only file, labelled the most likely to open next to the most complete one.
+- Shows a preview of the output (text, sheets or slides) and exports the text (.txt), the sheets (.csv) and the images (.zip), one file each, on demand.
 - Reports every change as a finding, grouped as Lost, Repaired and Noted, with the part it concerns. Reports can be copied or saved as .txt.
+- Works offline after the first visit when served over HTTPS.
 - Light, dark and system themes. The theme control is a custom menu in the header. System is the default and follows the operating system setting.
 - No browser-native controls are shown: no select element, no title tooltips (a styled tooltip is used), thin token-coloured scrollbars. The only native UI is the operating system file picker, which opens when you choose files and cannot be replaced by a web page.
 
@@ -37,23 +41,16 @@ Open http://localhost:8000/ for the app. Add `?demo=1` to see three sample resul
 
 ## Tests
 
-Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FAIL` lines and a final `RESULT pass=N fail=M` line to the page and the console. Add `?only=zip,xml` to run files whose name contains one of the words.
+Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FAIL` lines and a final `RESULT pass=N fail=M` line to the page and the console. Add `?only=zip,xml` to run files whose name contains one of the words. Node tests run with `npm run test:node`.
 
-| File | Covers |
+| Files | Cover |
 |---|---|
-| `copy.test.js` | Copy lint (no exclamation marks, emoji or banned words), a template and severity for every finding code |
-| `static.test.js` | No network APIs in `js/`, CSP text, no inline script or style, verbatim tokens, fonts and vendor files |
-| `identify.test.js` | Type detection, C13 (zero-filled), C14 (encrypted) |
-| `fixtures.test.js` | Fixtures pass the structural checks |
-| `zip.test.js` | Strict read, recovery, data descriptors, C1 flags, C2, C3, C16, C17, path rules |
-| `xml.test.js` | 49 cases for the tokenizer, cleaning, decoding, trees and every-position truncation |
-| `package.test.js` | Content types, relationships and the Word, Excel and PowerPoint rules, output compression and times |
-| `salvage.test.js` | Text scanners, built files, zeroed main parts |
-| `pipeline.test.js` | The corruption matrix C1 to C12 and C15 to C18 across docx, xlsx and pptx |
-| `queue.test.js` | Time budget, worker replacement, concurrency, order, duplicates and limits |
-| `report.test.js` | Report layout, grouping, sentences |
-| `theme.test.js` | Contrast (WCAG AA) in light and dark, theme resolution |
-| `ui.test.js` | The real page in an iframe: drop, workers, rows, reports, downloads, Download all, limits, Clear, theme, live region |
+| `copy`, `static`, `report`, `theme`, `ui`, `queue` | Copy lint and a template and severity for every finding code; the CSP and the absence of network APIs; report layout; contrast in both themes; the real page in an iframe with workers, rows, reports, downloads, exports, offers, accessibility; time budget, concurrency and limits |
+| `identify`, `fixtures`, `healthy`, `idempotence`, `property` | Type detection; fixtures pass the checks; healthy files get no label change; a second pass over an output reports no problems; no input makes the pipeline throw or hang |
+| `zip`, `zip-hardening`, `inflate`, `holes`, `copies`, `donor`, `orphans`, `crlf-restore`, `cutback` | The ZIP layer: strict read, recovery, data descriptors, tolerant inflate, zeroed runs, several copies of a part, a donor file, orphan parts, restored line endings, cut-back of damaged XML |
+| `xml`, `xml-strict` (node), `ns-repair`, `schema-*`, `refsweep`, `ref-policy-excel`, `parts`, `rels-rebuild`, `ct-fix`, `inventory` | The tokenizer and cleaning; the strict well-formedness checker against a browser parser and a reference parser; namespace and declaration repair; the schema table; the reference sweep; the part registry; rebuilt relationships; content types; the recovery inventory |
+| `package`, `xlsx-rules`, `notes-rule`, `large-part`, `ladder`, `salvage`, `pipeline`, `preview`, `tiers` | The Word, Excel and PowerPoint rules; parts over 64 MiB; the second offer; text salvage; the corruption matrix C1 to C18 across docx, xlsx and pptx; the preview and exports; verification tiers |
+| `offline` (node), `app-imports` (node), `comments` (node), `judge-verdict` (node), `damage` (node), `text-extract` (node) | The service worker against the real files; imports in `js/`; no code comments; the scoring rules for judge results; the damage lab; the text extractor |
 
 The tests run in Chromium locally, and in Chromium, Firefox and WebKit in CI (the `unit` workflow, Playwright). Safari itself was not run.
 
@@ -70,31 +67,40 @@ npm run corpus
 
 | Command | Does |
 |---|---|
-| `npm run test:node` | Node tests for the damage lab and the text extractor |
-| `npm run test:browser` | The browser suite in headless Chromium. `--browser firefox` or `--browser webkit` for the others |
+| `npm run test:node` | The node tests |
+| `npm run test:browser` | The browser suite in headless Chromium. `--browser firefox` or `--browser webkit` for the others; `--only copy,zip` for a subset |
 | `npm run corpus` | Fetches the healthy corpus, checks every SHA-256 and prints the coverage report |
 | `npm run corpus:gen` | Builds the python-docx, openpyxl and python-pptx files. Needs `tools/corpus-gen/requirements.txt` |
 | `node tools/damage-run.mjs --sample 0.02` | Damages corpus files with 13 seeded kinds |
-| `node tools/run-seam.mjs --in <dir> --out <dir>` | Runs the real pipeline over a directory in a browser |
+| `node tools/run-seam.mjs --in <dir> --out <dir>` | Runs the real pipeline over a directory in a browser. `--checker both` also compares the worker's checker with the browser parser |
 | `tools/judge-lo.sh <in> <out> --roundtrip` | LibreOffice headless: load check and re-save |
 | `node tools/score.mjs --gate` | Joins results into `results/SCOREBOARD.md` and fails on false alarms or rejected outputs |
+| `node tools/compare-browsers.mjs <dir> <dir>` | Lists the cases whose findings differ between two browsers, with the parts |
+| `node tools/xml-differential.mjs --browser chromium` | Fuzzes the strict checker against the browser parser |
+| `node tools/checker-gate.mjs <browser> <seam.json>` | Fails when the checker and the browser parser disagree in a way that is not excused |
+| `node tools/offline-check.mjs` | Loads the app, goes offline and repairs a damaged file |
 | `node tools/property.mjs` | Never throws or hangs, and a second pass over each output reports no problems |
 
-The Open XML SDK judge is `tools/judge-oxml` and the Office judge is `tools/office-judge.ps1`. The full run is `.github/workflows/score.yml`. `docs/PHASE-A-NOTES.md` lists what is built, what has not been run and where it differs from the plan.
+The Open XML SDK judge is `tools/judge-oxml` and the Office judge is `tools/office-judge.ps1`. The full run is `.github/workflows/score.yml`; it starts when a tag named `score-*` is pushed. `docs/` holds the notes for each phase.
 
 ## Structure
 
 ```
-index.html
+index.html, sw.js
 css/       tokens.css (verbatim copy of brand/tokens.css), themes.css, fonts.css, app.css
-js/        main.js, ui.js, queue.js, worker.js, copy.js, theme.js, theme-init.js
-js/core/   identify, crc32, zip-read, zip-recover, zip-write, xml-clean, xml-repair,
-           package, verify, salvage, report, constants, pipeline
+js/        main.js, ui.js, queue.js, worker.js, copy.js, theme.js, theme-init.js, offline.js
+js/core/   identify, zip-read, zip-recover, zip-write, zip-orphans, inflate-tolerant, crc32,
+           xml-clean, xml-repair, xml-strict, xml-check, xml-holes, ns-repair, package, registry,
+           ref-sweep, rels-rebuild, main-synth, donor, orphan-kinds, crlf-restore, inventory,
+           schema-check, schema-close, schema-fill, schema-fit, schema-trim, tiers, verify,
+           salvage, ladder, extract, preview, export, report, constants, pipeline
 js/core/formats/   docx.js, xlsx.js, pptx.js
+js/core/data/      the part registry, the reference policy and the schema table (generated data)
 vendor/    fflate.module.js and its licence, open-xml-sdk.LICENSE for the schema table
 fonts/     Instrument Sans (3 weights), JetBrains Mono (1 weight), OFL.txt
 brand/     icon, favicon, tokens and identity board (unchanged)
 tests/     see above
+tools/     corpus, damage lab, judges, scoring and CI helpers (development only)
 ```
 
 Every user-facing string lives in `js/copy.js`.
@@ -143,6 +149,10 @@ Departures from PLAN.md, with the reason for each.
 15. **Tools.** The plan names TodoWrite, WriteFileFromUrl and Playwright tools that were not available. npm, bash and Playwright were used instead.
 16. **Scoring of outputs the SDK cannot judge.** The plan counts every Repaired output that a judge rejects. An output that fails in the Open XML SDK with the same message as an original the SDK cannot open is listed under its own heading and left out of that count, and an output that opens is never counted as worse than an original that did not.
 17. **More finding codes.** `PART_NAME_CASE_FIXED`, `XLSX_STYLE_INDEX_CLEARED`, `XLSX_PIVOT_REMOVED`, `XML_DECLARATION_FIXED` and `XML_TOO_LARGE_UNCHECKED`. Each has copy, a severity and a test.
+18. **Preview and exports.** `js/core/extract.js`, `js/core/preview.js` and `js/core/export.js` build a read-only preview of the output and three exports on demand (text, sheets as CSV, images). They run in the worker and in a throwaway worker for exports. Nothing in them changes an output or a label.
+19. **Offline copy of the app.** `sw.js` (repository root) and `js/offline.js` add a service worker that caches the app's own files after the first visit. It handles same-origin GET requests for those files only. File data never reaches it, and no request leaves the origin. It registers only in a top-level secure page.
+20. **A second file for Partially repaired results.** `js/core/ladder.js` builds a clean, text-only file from what the parts still hold, verifies it, and offers it next to the main file. The buttons read "Download the most complete file" and "Download the file most likely to open". Healthy, Repaired and Salvaged results are unchanged.
+21. **Scoreboard sections added to the plan's list.** Outputs that fail like their original (the SDK cannot open that original) and the second offer for Partial results are reported in their own sections and are not gated.
 
 ## Known limits
 
@@ -157,12 +167,17 @@ Departures from PLAN.md, with the reason for each.
 - Workbook rules cover style, font, fill and border indexes past the end of their lists, conditional format and table format references that point at missing formats, and pivot tables whose cache is gone. Word and PowerPoint files have no rules of this kind yet.
 - A damaged value inside an attribute (a flipped bit in a number or a colour, for example) is not corrected, because the schema table does not carry value types. The output can still carry Open XML SDK schema errors, and the report says so only through its label and tier.
 - The Open XML SDK cannot open a few valid originals, for example a package whose `[Content_Types].xml` uses a prefixed root element. Outputs that fail with the same message as their original are listed apart in the scoreboard and are not counted as rejected.
-- Tested in Chromium only. On the 1,139-case damaged set the median repair takes 62 ms, the 95th percentile 412 ms and the slowest 15.7 s (a 12 MB part), with peak JS heap up to 495 MB. Six 100 MB documents (a 4 MB main part plus a 96 MB image) damaged in the main part or the ZIP directory repaired in 3 to 7 seconds at 170 to 680 MB peak heap; the same file undamaged is checked in under 1 second.
+- The timings in this item were measured in Chromium. On the 1,139-case damaged set the median repair takes 62 ms, the 95th percentile 412 ms and the slowest 15.7 s (a 12 MB part), with peak JS heap up to 495 MB. Six 100 MB documents (a 4 MB main part plus a 96 MB image) damaged in the main part or the ZIP directory repaired in 3 to 7 seconds at 170 to 680 MB peak heap; the same file undamaged is checked in under 1 second.
+- A package past 64 MB gets no text or sheet preview and no text or sheet export; the image export stays. Measured in the app (Chromium, 2 CPUs, 8 GB): a 195 MB docx with one stored image takes 1.2 s healthy and 2.7 s with its directory removed, at up to 1.1 GB; a workbook with one 360 MB sheet takes 61 s at 5.9 GB because the part is decoded and checked as one string.
+- The second file offered for a Partially repaired result is built only when the package holds less than 32 MiB of XML text. A cut-off pptx with no slides keeps its existing salvage file.
+- The repair path has two steps. Repairing the package keeps as much as it can; the clean text file is the only other candidate. Seam does not build and score several intermediate candidates, such as a package with only the damaged features removed.
+- Offline use needs the app to be served over HTTPS.
 
 ## Remaining work
 
+- Phase E: xlsb and vsdx at ZIP level, password-protected OOXML with a user-supplied password, OpenDocument, and older .doc, .xls and .ppt salvage into a modern file.
 - Manual verification in Office (below).
-- Run the suite in Firefox and Safari.
+- Run the suite in Safari.
 - Deployment, after the owner approves.
 
 ## Manual verification in Office
@@ -175,7 +190,7 @@ Pending owner (PLAN.md section 14):
 
 ## Storage
 
-File contents: none. Only the theme preference is stored in localStorage.
+File contents: none. The theme preference is stored in localStorage. The service worker keeps the app's own files in one cache named `seam-app`.
 
 ## Licence
 

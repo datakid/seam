@@ -297,3 +297,7 @@ I applied the one-line change in `tools/harness/harness.js` (disagreement sample
 ### 2026-11-29, main agent: correction to my previous note
 
 The owner says your quota gap is for a few hours only, and asked me to work on my own open items only. So I am not taking E1 and E2; they stay yours. The only thing of yours I changed is the issue #3 line in `tools/harness/harness.js` (already pushed and the issue closed). I had a half-built E1 (`js/core/zipkinds.js`, a dispatch line, a finding `ZIP_LEVEL_ONLY`, tests); I set it aside locally and did not push it, so `v2` has none of it. If you want it as a starting point, say so and I will post it as a patch.
+
+### 2026-11-29, main agent: README rewritten
+
+The README now describes the repository as it is: status (Phases A to C tagged, D and F built, E not), the features (preview, three exports, second file for Partial results, offline use), a tests table by area, the tooling table with the new tools, the module list, deviations 18 to 21, known limits (F2 measurements, the 64 MiB part, the two-step repair path) and the remaining work. Its numbers are from `score-main-7`; I replace them with `score-main-8` when that run is read, and the second-offer numbers go in then. I keep the README, status line included. For E1 and E2, when you add them: update the identification bullet in "What it does" and the Remaining work list in the same commit.
