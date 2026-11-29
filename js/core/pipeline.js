@@ -32,6 +32,7 @@ import { verifyPackage, familyOfMain, checkWellFormed } from './verify.js';
 import { salvage } from './salvage.js';
 import { notSupportedResult, failedResult, sentenceFor, countLoss, detectedLabel, baseName, finding } from './report.js';
 import { isMainRelType, MAIN_PARTS, OUTPUT_MIME, STAGE_WEIGHTS, stageStart, CT_MAIN, FAMILY_KEYS, STANDARD_KEYS, XML_PART_LIMIT } from './constants.js';
+import { detectZipKind, finishZipKind } from './zipkinds.js';
 import { copy } from '../copy.js';
 
 const STRUCTURAL = new Set(['NO_EOCD', 'BAD_CD', 'BAD_CD_ENTRY', 'BAD_LOCAL', 'NAME_MISMATCH', 'BAD_NAME', 'SHORT_DATA']);
@@ -560,6 +561,8 @@ async function execute(input, env, transfer) {
   loadEntries(ctx, bytes, identity, input.copies || []);
   progress('zip', 1);
   await xmlStage(ctx, env, progress);
+  const zipKind = detectZipKind(ctx);
+  if (zipKind) return finishZipKind(ctx, env, bytes, zipKind, progress);
 
   progress('package', 0);
   if (ctx.orphans.length > 0) await placeOrphans(ctx, env);

@@ -14,6 +14,7 @@ export const SEVERITY = {
   XML_HOLE_DROPPED: 'loss',
   REL_DUPLICATE_DROPPED: 'loss',
   NO_MAIN_PART: 'loss',
+  PARTS_MISSING: 'loss',
   XLSX_SHEET_REMOVED: 'loss',
   XLSX_CELL_CLEARED: 'loss',
   XLSX_STYLE_CLEARED: 'loss',

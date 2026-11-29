@@ -153,6 +153,8 @@ export const copy = {
     nothing: 'No readable content was found.',
     verify: 'The repaired file did not pass structural checks and no text could be recovered.',
     noMain: 'The main document part is missing, so there is no content to rebuild.',
+    zipKindTypes: 'The content types list is missing and some parts are of a kind Seam does not know, so it could not be rebuilt safely.',
+    zipKindVerify: 'The recovered parts did not form a file that passes structural checks.',
     noSheets: 'No readable sheets remain.',
     noMaster: 'No readable slide master remains.',
     noLayout: 'No readable slide layout remains.',
@@ -196,6 +198,13 @@ export const copy = {
     potm: 'PowerPoint macro-enabled template',
     ppsx: 'PowerPoint show',
     ppsm: 'PowerPoint macro-enabled show',
+    xlsb: 'Excel binary workbook',
+    vsdx: 'Visio drawing',
+    vsdm: 'Visio macro-enabled drawing',
+    vssx: 'Visio stencil',
+    vssm: 'Visio macro-enabled stencil',
+    vstx: 'Visio template',
+    vstm: 'Visio macro-enabled template',
     ENCRYPTED_OOXML: 'Password-protected Office file',
     LEGACY_DOC: 'Word 97-2003 document',
     LEGACY_XLS: 'Excel 97-2003 workbook',
@@ -300,6 +309,7 @@ export const copy = {
     PPTX_SLIDE_IDS: (d) => `Renumbered ${d.n} slide ${plural(d.n, 'ID', 'IDs')}.`,
     PPTX_LAYOUT_RELINKED: (d) => `Slide ${d.number} pointed to a missing layout. It now uses the first layout of the first master.`,
     PPTX_MASTER_REMOVED: (d) => `Removed ${d.n} slide ${plural(d.n, 'master', 'masters')} whose part is missing.`,
+    PARTS_MISSING: (d) => `${d.n} linked ${plural(d.n, 'part is', 'parts are')} missing from the file. The ${plural(d.n, 'link was', 'links were')} removed.`,
     VERIFY_FAILED: (d) => `The repaired file failed structural check ${d.check}. It was discarded.`,
     SALVAGE_TEXT_ONLY: () => 'Only text could be recovered. Formatting, images, formulas and layout were not kept.',
     INTERNAL_ERROR: () => 'Seam hit an unexpected error while processing this file. The original is unchanged.',
@@ -325,7 +335,8 @@ export const copy = {
         heading: 'Sometimes repairable',
         items: [
           'Files with damaged data in the middle. Seam keeps undamaged parts and tells you which parts were affected.',
-          'Files where only text can be recovered. Seam puts the text into a new file and says so.'
+          'Files where only text can be recovered. Seam puts the text into a new file and says so.',
+          'Excel binary (.xlsb) and Visio (.vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm) files. Seam repairs the ZIP structure, the package links and the XML text. It does not check or repair their sheet or drawing data.'
         ]
       },
       {
