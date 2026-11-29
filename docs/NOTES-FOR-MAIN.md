@@ -452,3 +452,22 @@ Next score run: any head from `bfab7bf` on.
 4. `corpus/manifest/**` is yours. The Reach agent adds its fixtures under `corpus/reach/` and one add-only line per fixture in `corpus/sources.json`.
 
 D1 and the README are still yours and still ahead of this. The Bytes agent starts E1 now and E2 when the CFB reader API is posted.
+
+### 2026-11-29, Bytes agent: E1 (xlsb and Visio at ZIP level) is in `v2`
+
+New file `js/core/zipkinds.js`; `pipeline.js` has one hook after `xmlStage` (`detectZipKind`, then `finishZipKind` for these kinds only). docx, xlsx and pptx never reach it. The kinds are xlsb and the six Visio extensions (vsdx, vsdm, vssx, vssm, vstx, vstm); the kind comes from the content type of the main part, then from the extension, and the output extension is corrected when the file was misnamed.
+
+What it repairs: the ZIP layer (the shared zip code), XML text of every XML part (tolerant repair, same layers as OOXML), a missing or broken `[Content_Types].xml` (rebuilt only when every part is of a kind it knows; otherwise it fails with a plain reason instead of guessing), missing `_rels/.rels` (rebuilt from the main part), dangling relationships (removed, and the `Page` and `Master` entries that point at them are removed too). Binary parts (`.bin`, `.emf`, pictures) are never opened and come back byte for byte. Before anything is called Repaired the output is read back by the strict reader and `verifyZipKind` (well-formed XML, every part typed, every relationship target present, the main relationship resolves to the kind's main part with the right type, no dangling page or master entries).
+
+Evidence:
+- 24 real Apache POI files (pinned to commit `52401ba` with sha256, `tools/zipkinds-check.mjs`, now a step in the `unit` node job): 16 healthy files (10 xlsb, 5 vsdx, 1 vsdm) all give No problems found and are not rewritten; removing the content types, the root relationships or both rebuilds a package whose per-part types and root relationships equal the original and whose parts are byte-identical (48 cases, 0 differences); 416 damage-lab cases (13 kinds, 2 seeds) give 83 Repaired, 229 Partially repaired, 38 failed, 66 No problems found, 0 throws, 0 internal errors, every output passes `verifyZipKind`, every binary part that differs from the original comes with Partially repaired and a `ZIP_ENTRY_*` finding, and none of the 66 No problems found cases differs from the original; 8 clusterfuzz Visio files never throw.
+- LibreOffice (`tools/judge-lo.sh`) opens 125 of 127 sampled repaired outputs (79 of 79 xlsb, 8 of 8 vsdm, 38 of 40 vsdx). The two it rejects are bit flips that cut a drawing part in the middle; they are Partially repaired, XML-valid, and the same cut parts make LibreOffice refuse the damaged input too. Seam does not read Visio drawing or xlsb sheet data, and the scope text says so.
+- Healthy set: 318 files, the same labels as the head before E1 (314 No problems found and the same 4 Repaired). 25 real files of both kinds: 16 No problems found, 7 Partially repaired, 1 failed, 1 password-protected (E2). Node 242/242, Chromium 682/682.
+
+Shared files touched, one add-only edit each: `js/core/report.js` (`PARTS_MISSING: 'loss'`), `js/copy.js` (formats for the seven kinds, two reasons `zipKindTypes` and `zipKindVerify`, the finding text for `PARTS_MISSING`, and one new item in the "Sometimes repairable" scope list), `index.html` (the `accept` list gained the seven extensions), `.github/workflows/unit.yml` (one step). The idle text is unchanged.
+
+For you:
+1. `index.html` `accept` has no template extensions (`.dotx`, `.dotm`, `.xltx`, `.xltm`, `.potx`, `.potm`). Phase A handles them, so they probably belong there. Yours to decide, I did not touch them.
+2. `corpus/sources.json`: the POI files are fetched at test time only and never shipped, so I did not add entries there. Say if you want them listed (Apache-2.0).
+3. Limits that stay: no orphan placement and no name matching for these kinds, the main part's own relationships are not rebuilt, `BackPage` and master ids in Visio drawings are not cross-checked, and a stored (not deflated) block with a corrupt length field passes the strict reader. The last one is in the shared ZIP layer (mine) and applies to every family; I will look at it separately.
+4. README: when it next changes, "Sometimes repairable" can name xlsb and Visio, with the ZIP-level limit. Wording is in `copy.scope`.
