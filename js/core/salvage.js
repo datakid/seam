@@ -116,6 +116,9 @@ function sharedStrings(sources) {
   return out;
 }
 
+const MAX_ROW = 1048576;
+const MAX_COL = 16384;
+
 function columnIndex(letters) {
   let n = 0;
   for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
@@ -152,13 +155,18 @@ function xlsxSheets(sources) {
   const used = new Set();
   parts.forEach((part, order) => {
     const cells = new Map();
+    const stray = [];
     for (const match of sources.get(part).matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const ref = /\br="([A-Z]+)(\d+)"/.exec(match[1]);
       if (!ref || match[2] === undefined) continue;
       const value = cellValue(match[1], match[2], strings);
-      if (value) cells.set(`${ref[2]}:${ref[1]}`, { row: Number(ref[2]), col: columnIndex(ref[1]), letters: ref[1], ...value });
+      if (!value) continue;
+      const row = Number(ref[2]);
+      const col = columnIndex(ref[1]);
+      if (row < 1 || row > MAX_ROW || col < 1 || col > MAX_COL) stray.push(value);
+      else cells.set(`${ref[2]}:${ref[1]}`, { row, col, letters: ref[1], ...value });
     }
-    if (cells.size === 0) return;
+    if (cells.size === 0 && stray.length === 0) return;
     let name = (names.get(part.toLowerCase()) || `Sheet${order + 1}`).replace(/[\[\]:*?\/\\]/g, '_').slice(0, 31) || `Sheet${order + 1}`;
     let n = 2;
     const base = name;
@@ -170,6 +178,12 @@ function xlsxSheets(sources) {
       rows.get(cell.row).push(cell);
     }
     const ordered = Array.from(rows.keys()).sort((a, b) => a - b).map((row) => ({ row, cells: rows.get(row).sort((a, b) => a.col - b.col) }));
+    let next = ordered.length > 0 ? ordered[ordered.length - 1].row + 2 : 1;
+    for (const value of stray) {
+      if (next > MAX_ROW) break;
+      ordered.push({ row: next, cells: [{ row: next, col: 1, letters: 'A', ...value }] });
+      next++;
+    }
     sheets.push({ name, rows: ordered });
   });
   return sheets;

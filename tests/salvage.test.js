@@ -165,3 +165,17 @@ test('salvage docx: unused helper keeps entries accessible', () => {
   assert(docText(docx()).includes('<w:body>'), 'fixture body');
   assert(unpack(docx()).length > 3, 'fixture parts');
 });
+
+test('salvage xlsx: a cell whose address is outside the sheet moves to the end instead of being written as it is', () => {
+  const sheet = `<worksheet ${SHEET_NS}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>first</t></is></c></row><row r="16777217"><c r="A16777217" t="inlineStr"><is><t>too low</t></is></c></row><row r="0"><c r="A0" t="inlineStr"><is><t>zero</t></is></c></row><row r="5"><c r="ZZZZ5" t="inlineStr"><is><t>too wide</t></is></c><c r="B5" t="inlineStr"><is><t>kept</t></is></c></row></sheetData></worksheet>`;
+  const result = salvage(sources({ 'xl/worksheets/sheet1.xml': sheet }), 'xlsx', 'Book');
+  assert(result.ok, 'ok');
+  const files = Object.fromEntries(unpack(result.bytes));
+  const xml = new TextDecoder().decode(files['xl/worksheets/sheet1.xml']);
+  const rows = Array.from(xml.matchAll(/<row r="(\d+)"/g)).map((m) => Number(m[1]));
+  assert(rows.every((n) => n >= 1 && n <= 1048576), `rows ${rows}`);
+  assert(rows.every((n, i) => i === 0 || n > rows[i - 1]), 'rows ascend');
+  for (const text of ['first', 'kept', 'too low', 'zero', 'too wide']) assert(xml.includes(`<t xml:space="preserve">${text}</t>`), `${text} kept`);
+  assert(/<c r="A1"/.test(xml) && /<c r="B5"/.test(xml), 'valid cells stay where they were');
+  assert(!/r="[A-Z]+0"/.test(xml) && !/16777217/.test(xml) && !/ZZZZ/.test(xml), 'no out-of-range address is written');
+});
