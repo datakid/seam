@@ -43,7 +43,7 @@ window.seamRun = async (sourceUrl, name, outId) => {
       const dom = await domCheck(text);
       if (verdict !== null) {
         checks.compared++;
-        if (verdict.ok !== dom && checks.disagreements.length < 5) checks.disagreements.push({ dom, message: lastMessage, reason: verdict.reason || 'ok', at: verdict.at === undefined ? null : verdict.at, length: text.length, around: verdict.at === undefined ? text.slice(0, 120) : text.slice(Math.max(0, verdict.at - 60), verdict.at + 60) });
+        if (verdict.ok !== dom && checks.disagreements.length < 200) checks.disagreements.push({ dom, message: lastMessage, reason: verdict.reason || 'ok', at: verdict.at === undefined ? null : verdict.at, length: text.length, around: verdict.at === undefined ? text.slice(0, 120) : text.slice(Math.max(0, verdict.at - 60), verdict.at + 60) });
         if (verdict.ok !== dom) checks.disagreements.count = (checks.disagreements.count || 0) + 1;
       } else checks.fallback++;
       return dom;
