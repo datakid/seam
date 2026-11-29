@@ -192,7 +192,7 @@ for (const damagedDir of damagedDirs) {
       const judgedExtra = Boolean(extraLo || extraSdk);
       const extraRecall = recall(pristine, tokensOfFile(join(damagedDir, 'outputs', extraFile)));
       const row = rows[rows.length - 1];
-      offers.push({ file: id, family: c.family, kind: c.kind, primaryRejected: row.rejectedBy.length > 0, primaryJudged: row.judged, primaryRecall: row.textRecall, extraJudged: judgedExtra, extraRejected: Boolean(rejected), extraRecall: Math.round(extraRecall * 1000) / 1000 });
+      offers.push({ file: id, family: c.family, kind: c.kind, primaryRejected: row.rejectedBy.length > 0, primaryJudged: row.judged, primaryRecall: row.textRecall, extraJudged: judgedExtra, extraRejected: Boolean(rejected), extraLo, extraSdk, extraRecall: Math.round(extraRecall * 1000) / 1000 });
     }
   }
 }
@@ -248,6 +248,7 @@ const offerStats = {
   extraJudged: offers.filter((o) => o.extraJudged).length,
   extraAccepted: offers.filter((o) => o.extraJudged && !o.extraRejected).length,
   primaryRejected: offers.filter((o) => o.primaryJudged && o.primaryRejected).length,
+  rejected: offers.filter((o) => o.extraRejected).length,
   rescued: offers.filter((o) => o.primaryJudged && o.primaryRejected && o.extraJudged && !o.extraRejected).length,
   stillRejected: offers.filter((o) => o.primaryJudged && o.primaryRejected && o.extraJudged && o.extraRejected).length,
   medianExtraRecall: median(offers.map((o) => o.extraRecall)),
@@ -486,6 +487,15 @@ md.push('');
 md.push(`Partial results whose main file a judge rejects and that have a second file: ${offerStats.primaryRejected}. Of those, the second file is accepted: ${offerStats.rescued}; rejected too: ${offerStats.stillRejected}.`);
 md.push('');
 md.push(`Median text recall, main file ${offerStats.medianPrimaryRecall}, second file ${offerStats.medianExtraRecall}; second file at least as complete as the main file: ${offerStats.extraRecallAtLeastPrimary} of ${offerStats.offered}. Tracked, not gated.`);
+const rejectedExtras = offers.filter((o) => o.extraRejected);
+if (rejectedExtras.length > 0) {
+  md.push('');
+  md.push(`Second files a judge rejects: ${rejectedExtras.length}${rejectedExtras.length > 40 ? ' (first 40 shown)' : ''}.`);
+  md.push('');
+  md.push('| File | Kind | LibreOffice loads | Open XML SDK opens | SDK errors |');
+  md.push('|---|---|---|---|---|');
+  for (const o of rejectedExtras.slice(0, 40)) md.push(`| ${o.file} | ${o.kind} | ${o.extraLo ? o.extraLo.load : 'not run'} | ${o.extraSdk ? o.extraSdk.opens : 'not run'} | ${o.extraSdk ? o.extraSdk.errors : 'not run'} |`);
+}
 md.push('');
 md.push('## 4. Time and memory');
 md.push('');
