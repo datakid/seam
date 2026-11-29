@@ -202,3 +202,41 @@ test('part names: a part that nothing references keeps its name', async () => {
   const result = await run('sample.docx', pack(entries));
   assert(!result.findings.some((f) => f.code === 'PART_NAME_CASE_FIXED'), 'no case finding');
 });
+
+function files(result) {
+  const out = result.output.bytes instanceof Uint8Array ? result.output.bytes : new Uint8Array(result.output.bytes);
+  const zipped = unzipSync(out);
+  return Object.fromEntries(Object.keys(zipped).map((name) => [name, new TextDecoder().decode(zipped[name])]));
+}
+
+function withRelationshipTag(entries, tag, attributes) {
+  return entries.map(([name, content]) => (name === 'word/_rels/document.xml.rels' ? [name, content.replace('</Relationships>', `<${tag} ${attributes}/></Relationships>`)] : [name, content]));
+}
+
+const LINK = 'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="http://example.com/" TargetMode="External"';
+
+test('relationship lists: a damaged element name is corrected and the relationship is kept', async () => {
+  const entries = withRelationshipTag(docxEntries(), 'Relationshxp', `Id="rId77" ${LINK}`);
+  const result = await run('sample.docx', pack(entries));
+  eq(result.outcome, 'repaired');
+  const rels = files(result)['word/_rels/document.xml.rels'];
+  assert(/<Relationship\s[^>]*Id="rId77"/.test(rels), 'relationship kept under its own name');
+  assert(!rels.includes('Relationshxp'), 'damaged name gone');
+  const fixed = result.findings.find((f) => f.code === 'RELS_ELEMENT_FIXED');
+  assert(fixed && fixed.data.n === 1, 'reported once');
+  const second = await run('sample.docx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});
+
+test('relationship lists: an element that is not a relationship is removed', async () => {
+  const entries = withRelationshipTag(docxEntries(), 'Junk', 'Id="rId78"');
+  const result = await run('sample.docx', pack(entries));
+  eq(result.outcome, 'repaired');
+  assert(!files(result)['word/_rels/document.xml.rels'].includes('Junk'), 'junk removed');
+});
+
+test('relationship lists: an untouched list is not a finding', async () => {
+  const result = await run('sample.docx', pack(docxEntries()));
+  eq(result.outcome, 'noProblems');
+  assert(!result.findings.some((f) => f.code === 'RELS_ELEMENT_FIXED'), 'no finding');
+});

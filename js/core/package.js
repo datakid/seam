@@ -413,6 +413,23 @@ export function repairRels(ctx) {
       touch(ctx, name);
       addFinding(ctx, 'RELS_ROOT_FIXED', name);
     }
+    if (relsRoot) {
+      let corrected = 0;
+      for (const child of elementChildren(relsRoot)) {
+        if (localName(child.name) === 'Relationship') continue;
+        if (getAttr(child, 'Target') !== null && getAttr(child, 'Type') !== null) {
+          const colon = child.name.indexOf(':');
+          child.name = `${colon === -1 ? '' : child.name.slice(0, colon + 1)}Relationship`;
+        } else {
+          removeNode(child);
+        }
+        corrected++;
+      }
+      if (corrected > 0) {
+        touch(ctx, name);
+        addFinding(ctx, 'RELS_ELEMENT_FIXED', name, { n: corrected });
+      }
+    }
     const rels = readRelationships(tree);
     const removed = [];
     for (const rel of rels) {
