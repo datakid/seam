@@ -313,6 +313,17 @@ function clearAttributes(text, rules, limit) {
   return { edited, cleared };
 }
 
+function removePhoneticFonts(text, limit) {
+  let removed = 0;
+  const edited = text.replace(/<(?:[A-Za-z0-9]+:)?phoneticPr(?=[\s/>])[^>]*?(?:\/>|><\/(?:[A-Za-z0-9]+:)?phoneticPr>)/g, (match) => {
+    const id = /\sfontId="(\d+)"/.exec(match);
+    if (!id || Number(id[1]) < limit) return match;
+    removed++;
+    return '';
+  });
+  return { edited, removed };
+}
+
 function scanFormatLists(ctx, limits, apply) {
   if (!limits.root) return 0;
   let found = 0;
@@ -355,6 +366,12 @@ function scanStyleIndexes(ctx, rels, apply) {
       styles = cells.cleared;
       formats = conditional.cleared;
       text = conditional.edited;
+      const fontLimit = limits.fonts !== null ? limits.fonts : limits.root ? 0 : null;
+      if (fontLimit !== null) {
+        const phonetic = removePhoneticFonts(text, fontLimit);
+        formats += phonetic.removed;
+        text = phonetic.edited;
+      }
     } else {
       const columns = clearAttributes(text, TABLE_FORMAT_RULES, limits.dxfs);
       formats = columns.cleared;

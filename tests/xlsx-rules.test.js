@@ -24,6 +24,10 @@ function edit(entries, name, change) {
   return entries.map(([entry, content]) => (entry === name ? [entry, change(content)] : [entry, content]));
 }
 
+function withDanglingRelationship(entries) {
+  return edit(entries, 'xl/_rels/workbook.xml.rels', (t) => t.replace('</Relationships>', `<Relationship Id="rId99" Type="${R}/image" Target="media/missing.png"/></Relationships>`));
+}
+
 function withBrokenFormats() {
   let entries = xlsxEntries();
   entries = edit(entries, 'xl/styles.xml', (t) => t.replace('<cellXfs count="1"><xf numFmtId="0" fontId="0"', '<cellXfs count="1"><xf numFmtId="0" fontId="9"').replace('</styleSheet>', '<dxfs count="1"><dxf/></dxfs></styleSheet>'));
@@ -125,4 +129,24 @@ test('xlsx rules: the family check is dirty for a workbook that still has an orp
   };
   assert(check(build(0)), 'a style inside the list is clean');
   assert(!check(build(4)), 'a style past the end of the list is dirty');
+});
+
+test('xlsx rules: a phonetic setting that points at a font past the end of the font list is removed', async () => {
+  const entries = withDanglingRelationship(edit(xlsxEntries(), 'xl/worksheets/sheet1.xml', (t) => t.replace('</sheetData>', '</sheetData><phoneticPr fontId="9" type="noConversion"/>')));
+  const result = await run('Book.xlsx', pack(entries));
+  assert(result.outcome === 'repaired' || result.outcome === 'partial', `outcome ${result.outcome}`);
+  const out = files(result);
+  assert(!out['xl/worksheets/sheet1.xml'].includes('phoneticPr'), 'element removed');
+  const found = result.findings.filter((f) => f.code === 'XLSX_STYLE_INDEX_CLEARED' && f.part === 'xl/worksheets/sheet1.xml');
+  assert(found.length === 1 && found[0].data.n === 1, 'reported once on the sheet');
+  const second = await run('Book.xlsx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});
+
+test('xlsx rules: a phonetic setting that points at an existing font is kept', async () => {
+  const entries = withDanglingRelationship(edit(xlsxEntries(), 'xl/worksheets/sheet1.xml', (t) => t.replace('</sheetData>', '</sheetData><phoneticPr fontId="0" type="noConversion"/>')));
+  const result = await run('Book.xlsx', pack(entries));
+  assert(result.outcome === 'repaired' || result.outcome === 'partial', `outcome ${result.outcome}`);
+  assert(files(result)['xl/worksheets/sheet1.xml'].includes('phoneticPr'), 'element kept');
+  assert(!result.findings.some((f) => f.code === 'XLSX_STYLE_INDEX_CLEARED'), 'nothing cleared');
 });
