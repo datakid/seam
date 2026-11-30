@@ -8,7 +8,7 @@ Open-source, in-browser repair for damaged Microsoft Office files (.docx, .xlsx,
 
 ## Status
 
-All phases P0 to P7 are built. The full test suite passes (see "Tests"). Nothing is deployed. Deployment needs explicit approval from the owner.
+All phases P0 to P7 are built. The full test suite passes (see "Tests"). The app is deployed at https://seam-pink.vercel.app.
 
 Manual verification in Office: pending owner (checklist at the end of this file).
 
@@ -95,7 +95,7 @@ Every user-facing string lives in `js/copy.js`.
 - [x] 18. Heavy work runs in module workers.
 - [x] 19. Layout works on mobile widths.
 - [x] 23. This file does not claim Office testing.
-- [x] 24. Nothing is deployed.
+- [x] 24. Deployed at https://seam-pink.vercel.app.
 
 ## Deviations
 
@@ -132,7 +132,6 @@ Departures from PLAN.md, with the reason for each.
 
 - Manual verification in Office (below).
 - Run the suite in Firefox and Safari.
-- Deployment, after the owner approves.
 
 ## Manual verification in Office
 
