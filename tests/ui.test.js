@@ -2,6 +2,7 @@ import { test, assert, eq } from './harness.js';
 import { docx, xlsx, pptx } from './fixtures.js';
 import { deleteDirectory, truncate, zeroMain, hollowMain } from './corrupt.js';
 import { unzipSync } from '../vendor/fflate.module.js';
+import { agileFile } from './crypt-fixtures.js';
 
 const encode = (text) => new TextEncoder().encode(text);
 
@@ -552,6 +553,40 @@ test('ui: the export buttons hand over a text file and a sheet file made from th
     button('Export sheets (.csv)').click();
     await waitFor(() => app.captured.length >= 2, 20000, 'csv export');
     assert(app.captured[1].type.startsWith('text/csv') || app.captured[1].type === 'application/zip', app.captured[1].type);
+    eq(app.violations, []);
+  } finally {
+    app.close();
+  }
+});
+
+test('ui: a password-protected row asks for the password, refuses a wrong one, and opens with the right one without keeping it', async () => {
+  const app = await openApp();
+  try {
+    const file = await agileFile(docx(), 'open-sesame', { spin: 20 });
+    add(app, [{ name: 'Locked.docx', bytes: file.bytes }]);
+    await waitFor(() => rows(app)[0] && rows(app)[0].querySelector('.badge').textContent === 'Password needed', 30000, 'password prompt');
+    const row = rows(app)[0];
+    const input = row.querySelector('.report input[type=password]');
+    assert(input, 'password field');
+    eq(row.querySelector('.row-main').getAttribute('aria-expanded'), 'true');
+    eq(row.querySelector('.report label').htmlFor, input.id);
+    eq(app.doc.querySelectorAll('input[type=password]').length, 1);
+    assert(row.querySelector('.report').textContent.includes('never sent anywhere'), 'says where the password goes');
+    const form = input.closest('form');
+    form.requestSubmit();
+    eq(app.doc.activeElement, input);
+    input.value = 'nope';
+    form.requestSubmit();
+    eq(input.value, '');
+    await waitFor(() => rows(app)[0].querySelector('.report') && rows(app)[0].querySelector('.report').textContent.includes('did not open'), 30000, 'refusal');
+    eq(rows(app)[0].querySelector('.badge').textContent, 'Password needed');
+    const again = rows(app)[0].querySelector('.report input[type=password]');
+    assert(again, 'the field stays for another try');
+    again.value = 'open-sesame';
+    again.closest('form').requestSubmit();
+    await waitFor(() => rows(app)[0].querySelector('.badge').textContent === 'No problems found', 30000, 'file to open');
+    assert(!rows(app)[0].querySelector('input[type=password]'), 'no field once opened');
+    assert(!app.doc.body.innerHTML.includes('open-sesame'), 'password left in the page');
     eq(app.violations, []);
   } finally {
     app.close();

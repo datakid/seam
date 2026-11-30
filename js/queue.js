@@ -12,6 +12,10 @@ export function canAddDonor(item) {
   return item.status === 'done' && item.file !== null && item.result !== null && WANTS_DONOR.has(item.result.outcome);
 }
 
+export function canSetPassword(item) {
+  return item.status === 'done' && item.file !== null && item.result !== null && Boolean(item.result.password);
+}
+
 export function canAddCopy(item) {
   return item.status === 'done' && item.file !== null && item.result !== null && WANTS_COPIES.has(item.result.outcome);
 }
@@ -67,7 +71,8 @@ export function createQueue(handlers) {
     item.result = result;
     item.status = 'done';
     item.pct = 100;
-    if (!WANTS_COPIES.has(result.outcome)) {
+    item.password = null;
+    if (!WANTS_COPIES.has(result.outcome) && !result.password) {
       item.file = null;
       item.copies = [];
       item.donor = null;
@@ -131,7 +136,7 @@ export function createQueue(handlers) {
     }
     if (run !== generation) return;
     slot.timer = setTimeout(() => fail(slot, 'TIMEOUT', copy.reasons.timeout), LIMITS.budgetMs * (1 + copies.length + (donor ? 1 : 0)));
-    slot.worker.postMessage({ type: 'process', id: item.id, name: item.name, size: item.size, lastModified: item.lastModified, buffer, copies, donor }, [buffer, ...copies.map((extra) => extra.buffer), ...(donor ? [donor.buffer] : [])]);
+    slot.worker.postMessage({ type: 'process', id: item.id, name: item.name, size: item.size, lastModified: item.lastModified, buffer, copies, donor, password: item.password || null }, [buffer, ...copies.map((extra) => extra.buffer), ...(donor ? [donor.buffer] : [])]);
   }
 
   function pump() {
@@ -169,7 +174,7 @@ export function createQueue(handlers) {
         continue;
       }
       keys.add(key);
-      fresh.push({ id: nextId++, key, file, name: file.name, size: file.size, lastModified: file.lastModified, status: 'queued', pct: 0, stage: null, result: null, copies: [], donor: null });
+      fresh.push({ id: nextId++, key, file, name: file.name, size: file.size, lastModified: file.lastModified, status: 'queued', pct: 0, stage: null, result: null, copies: [], donor: null, password: null });
     }
     for (const item of fresh) {
       items.push(item);
@@ -247,6 +252,24 @@ export function createQueue(handlers) {
       return notices;
     }
     item.donor = file;
+    item.result = null;
+    item.status = 'queued';
+    item.pct = 0;
+    item.stage = null;
+    handlers.onList(items, notices);
+    if (!announcedBusy) {
+      announcedBusy = true;
+      handlers.onBusy(1);
+    }
+    pump();
+    return notices;
+  }
+
+  function setPassword(id, value) {
+    const notices = { duplicates: 0, overflow: false, copiesFull: false, tooLarge: false };
+    const item = findItem(id);
+    if (!item || !canSetPassword(item) || typeof value !== 'string' || value.length === 0) return notices;
+    item.password = value;
     item.result = null;
     item.status = 'queued';
     item.pct = 0;
@@ -370,5 +393,5 @@ export function createQueue(handlers) {
 
   ensureWorkers();
 
-  return { add, addCopies, addDonor, clear, downloadOutput, downloadAll, exportOutput, inject, items: () => items, save };
+  return { add, addCopies, addDonor, setPassword, clear, downloadOutput, downloadAll, exportOutput, inject, items: () => items, save };
 }

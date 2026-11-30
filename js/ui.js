@@ -197,12 +197,41 @@ export function createRenderer(list, actions) {
     return button;
   }
 
+  function buildPasswordForm(item) {
+    const id = `password-${item.id}`;
+    const form = el('form', 'password-form');
+    const label = el('label', 'password-label', copy.encrypted.label);
+    label.htmlFor = id;
+    const input = el('input', 'password-input');
+    input.id = id;
+    input.type = 'password';
+    input.name = id;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'off');
+    const button = el('button', 'btn primary', copy.encrypted.open);
+    button.type = 'submit';
+    form.append(label, input, button);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (input.value.length === 0) {
+        input.focus();
+        return;
+      }
+      const value = input.value;
+      input.value = '';
+      actions.setPassword(item, value);
+    });
+    return form;
+  }
+
   function buildReport(ref, item) {
     const result = item.result;
     const panel = ref.report;
     panel.textContent = '';
     panel.appendChild(el('p', 'report-file', item.name));
     panel.appendChild(el('p', 'report-summary', result.sentence));
+    if (result.password) panel.appendChild(buildPasswordForm(item));
     const groups = groupFindings(result.findings);
     for (const key of ['loss', 'repaired', 'noted']) {
       if (groups[key].length === 0) continue;
@@ -281,7 +310,7 @@ export function createRenderer(list, actions) {
     if (result) {
       ref.chip.textContent = result.detected.chip;
       ref.badge.className = `badge ${BADGE[result.outcome]}`;
-      ref.badge.textContent = copy.outcomes[result.outcome];
+      ref.badge.textContent = result.password ? copy.outcomes.passwordNeeded : copy.outcomes[result.outcome];
       const hasOutput = Boolean(result.output);
       ref.dl.hidden = !hasOutput;
       ref.li.classList.toggle('has-output', hasOutput);
@@ -295,6 +324,10 @@ export function createRenderer(list, actions) {
       if (ref.built !== result) {
         buildReport(ref, item);
         ref.built = result;
+        if (result.password) {
+          ref.report.hidden = false;
+          ref.main.setAttribute('aria-expanded', 'true');
+        }
       }
     } else {
       ref.dl.hidden = true;

@@ -1,5 +1,6 @@
 import { test, assert, eq } from './harness.js';
-import { createQueue, canAddCopy, canAddDonor, LIMITS } from '../js/queue.js';
+import { createQueue, canAddCopy, canAddDonor, canSetPassword, LIMITS } from '../js/queue.js';
+import { agileFile } from './crypt-fixtures.js';
 import { docxEntries, pack, randomBytes, docx, xlsx } from './fixtures.js';
 import { deleteDirectory, truncate } from './corrupt.js';
 
@@ -225,6 +226,38 @@ test('queue: a row that ends Repaired or is not offered a donor drops its files'
     const before = item.result;
     queue.addDonor(item.id, file(docx(), 'Other.docx', 2));
     assert(item.result === before, 'result untouched');
+  } finally {
+    queue.clear();
+  }
+});
+
+test('queue: a password-protected file keeps its file while it waits, runs again with each password, and never keeps the password', async () => {
+  const { queue } = harness();
+  try {
+    const locked = await agileFile(docx(), 'pw-one', { spin: 20 });
+    queue.add([file(locked.bytes, 'Locked.docx', 1)]);
+    await waitFor(() => queue.items()[0].status === 'done', 30000, 'first pass');
+    const item = queue.items()[0];
+    eq(item.result.password, 'needed');
+    assert(item.file !== null, 'the file is kept for another try');
+    assert(canSetPassword(item), 'a password can be set');
+    assert(!canAddDonor(item) && !canAddCopy(item), 'no donor or copy for a locked file');
+    queue.setPassword(item.id, 'wrong');
+    assert(item.status === 'queued' || item.status === 'working', 'the row runs again');
+    await waitFor(() => item.status === 'done', 30000, 'wrong password pass');
+    eq(item.result.password, 'wrong');
+    eq(item.password, null);
+    assert(item.file !== null, 'still kept');
+    queue.setPassword(item.id, '');
+    eq(item.status, 'done');
+    queue.setPassword(item.id, 'pw-one');
+    await waitFor(() => item.status === 'done', 30000, 'right password pass');
+    eq(item.result.outcome, 'noProblems');
+    eq(item.password, null);
+    eq(item.file, null);
+    assert(!canSetPassword(item), 'nothing left to set');
+    queue.setPassword(item.id, 'again');
+    eq(item.status, 'done');
   } finally {
     queue.clear();
   }

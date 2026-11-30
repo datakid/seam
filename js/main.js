@@ -101,6 +101,9 @@ copyInput.addEventListener('change', () => {
 renderer = createRenderer($('list'), {
   canAddCopy,
   canAddDonor,
+  setPassword(item, value) {
+    queue.setPassword(item.id, value);
+  },
   addCopy(item) {
     copyTarget = item.id;
     copyMode = 'copy';
