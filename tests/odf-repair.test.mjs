@@ -229,3 +229,21 @@ test('odf: checkManifest keeps entries for directories and fills sub-document ty
   const rebuilt = checkManifest(null, ['content.xml', 'Object 1/content.xml'], MIME.text, new Map([['Object 1/', 'application/vnd.oasis.opendocument.chart']]));
   assert.ok(rebuilt.text.includes('full-path="Object 1/" manifest:media-type="application/vnd.oasis.opendocument.chart"'));
 });
+
+test('odf: deep nesting does not overflow the salvage walks', () => {
+  const depth = 200000;
+  const xml = `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body><office:spreadsheet><table:table table:name="S">${'<table:table-row-group>'.repeat(depth)}<table:table-row><table:table-cell><text:p>deep cell</text:p></table:table-cell></table:table-row>${'</table:table-row-group>'.repeat(depth)}</table:table>${'<text:span>'.repeat(depth)}<text:p>deep line</text:p>${'</text:span>'.repeat(depth)}</office:spreadsheet></office:body></office:document-content>`;
+  assert.deepEqual(sheetsOf(xml).map((s) => s.rows), [[['deep cell']]]);
+  assert.deepEqual(paragraphsOf(xml), ['deep cell', 'deep line']);
+});
+
+test('odf: content cut before the document body is reported as missing content', async () => {
+  const entries = odfEntries('text');
+  const content = entries.find(([n]) => n === 'content.xml')[1];
+  const cut = content.slice(0, content.indexOf('<office:body>'));
+  const whole = packOdf(replace(entries, 'content.xml', () => cut));
+  const result = await run(whole);
+  assert.ok(codes(result).includes('ODF_NO_CONTENT'), JSON.stringify(codes(result)));
+  assert.ok(!codes(result).includes('VERIFY_FAILED'));
+  assert.notEqual(result.outcome, 'repaired');
+});

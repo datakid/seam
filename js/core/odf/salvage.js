@@ -18,16 +18,35 @@ function rootOf(text) {
   }
 }
 
+function visit(root, onElement) {
+  const stack = [[root.children, 0]];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top[1] >= top[0].length) {
+      stack.pop();
+      continue;
+    }
+    const child = top[0][top[1]++];
+    if (child.type === 'el' && onElement(child)) stack.push([child.children, 0]);
+  }
+}
+
 function inlineText(node, into) {
-  for (const child of node.children) {
+  const stack = [[node.children, 0]];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top[1] >= top[0].length) {
+      stack.pop();
+      continue;
+    }
+    const child = top[0][top[1]++];
     if (child.type === 'text' || child.type === 'cdata') into.push(child.type === 'text' ? decodeEntities(child.raw) : child.raw);
     else if (child.type === 'el') {
       const local = localName(child.name);
       if (local === 's') into.push(' '.repeat(Math.min(REPEAT_CAP, Math.max(1, parseInt(getAttrLocal(child, 'c') || '1', 10) || 1))));
       else if (local === 'tab') into.push('\t');
       else if (local === 'line-break') into.push('\n');
-      else if (local === 'note' || local === 'annotation') continue;
-      else inlineText(child, into);
+      else if (local !== 'note' && local !== 'annotation') stack.push([child.children, 0]);
     }
   }
 }
@@ -36,19 +55,15 @@ export function paragraphsOf(text) {
   const root = typeof text === 'string' ? rootOf(text) : null;
   if (!root) return [];
   const out = [];
-  const walk = (node) => {
-    for (const child of node.children) {
-      if (child.type !== 'el') continue;
-      const local = localName(child.name);
-      if (local === 'p' || local === 'h') {
-        const parts = [];
-        inlineText(child, parts);
-        const line = parts.join('');
-        if (line.trim()) out.push(line);
-      } else walk(child);
-    }
-  };
-  walk(root);
+  visit(root, (child) => {
+    const local = localName(child.name);
+    if (local !== 'p' && local !== 'h') return true;
+    const parts = [];
+    inlineText(child, parts);
+    const line = parts.join('');
+    if (line.trim()) out.push(line);
+    return false;
+  });
   return out;
 }
 
@@ -72,28 +87,28 @@ function repeat(node, attr) {
 }
 
 function collectRows(node, rows, budget) {
-  for (const child of elementChildren(node)) {
+  visit(node, (child) => {
     const local = localName(child.name);
-    if (local === 'table-row') {
-      const cells = [];
-      for (const cell of elementChildren(child)) {
-        const kind = localName(cell.name);
-        if (kind !== 'table-cell' && kind !== 'covered-table-cell') continue;
-        const text = kind === 'covered-table-cell' ? '' : cellText(cell);
-        const times = text ? Math.min(REPEAT_CAP, repeat(cell, 'number-columns-repeated')) : repeat(cell, 'number-columns-repeated');
-        if (!text && times > REPEAT_CAP) {
-          cells.push({ text: '', times: 1 });
-          continue;
-        }
-        cells.push({ text, times });
+    if (local !== 'table-row') return local === 'table-rows' || local === 'table-header-rows' || local === 'table-row-group';
+    const cells = [];
+    for (const cell of elementChildren(child)) {
+      const kind = localName(cell.name);
+      if (kind !== 'table-cell' && kind !== 'covered-table-cell') continue;
+      const text = kind === 'covered-table-cell' ? '' : cellText(cell);
+      const times = text ? Math.min(REPEAT_CAP, repeat(cell, 'number-columns-repeated')) : repeat(cell, 'number-columns-repeated');
+      if (!text && times > REPEAT_CAP) {
+        cells.push({ text: '', times: 1 });
+        continue;
       }
-      while (cells.length && !cells[cells.length - 1].text) cells.pop();
-      const row = [];
-      for (const cell of cells) for (let i = 0; i < cell.times && budget.n > 0; i++, budget.n--) row.push(cell.text);
-      const times = Math.min(REPEAT_CAP, repeat(child, 'number-rows-repeated'));
-      for (let i = 0; i < times; i++) rows.push(row);
-    } else if (local === 'table-rows' || local === 'table-header-rows' || local === 'table-row-group') collectRows(child, rows, budget);
-  }
+      cells.push({ text, times });
+    }
+    while (cells.length && !cells[cells.length - 1].text) cells.pop();
+    const row = [];
+    for (const cell of cells) for (let i = 0; i < cell.times && budget.n > 0; i++, budget.n--) row.push(cell.text);
+    const times = Math.min(REPEAT_CAP, repeat(child, 'number-rows-repeated'));
+    for (let i = 0; i < times; i++) rows.push(row);
+    return false;
+  });
 }
 
 export function sheetsOf(text) {
@@ -101,18 +116,15 @@ export function sheetsOf(text) {
   if (!root) return [];
   const sheets = [];
   const budget = { n: CELL_CAP };
-  const walk = (node) => {
-    for (const child of elementChildren(node)) {
-      if (localName(child.name) === 'table') {
-        const rows = [];
-        collectRows(child, rows, budget);
-        while (rows.length && !rows[rows.length - 1].length) rows.pop();
-        const name = getAttrLocal(child, 'name');
-        sheets.push({ name: name === null ? `Sheet${sheets.length + 1}` : name, rows });
-      } else walk(child);
-    }
-  };
-  walk(root);
+  visit(root, (child) => {
+    if (localName(child.name) !== 'table') return true;
+    const rows = [];
+    collectRows(child, rows, budget);
+    while (rows.length && !rows[rows.length - 1].length) rows.pop();
+    const name = getAttrLocal(child, 'name');
+    sheets.push({ name: name === null ? `Sheet${sheets.length + 1}` : name, rows });
+    return false;
+  });
   return sheets.filter((sheet) => sheet.rows.some((row) => row.some((cell) => cell)));
 }
 

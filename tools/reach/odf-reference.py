@@ -106,10 +106,16 @@ def judge(desktop, path):
 
 def main():
     if len(sys.argv) < 3:
-        print('usage: odf-reference.py <out.jsonl> <file>...', file=sys.stderr)
+        print('usage: odf-reference.py <out.jsonl> <file|@list>...', file=sys.stderr)
         sys.exit(2)
     out_path = sys.argv[1]
-    files = sys.argv[2:]
+    files = []
+    for arg in sys.argv[2:]:
+        if arg.startswith('@'):
+            with open(arg[1:]) as f:
+                files.extend(line.strip() for line in f if line.strip())
+        else:
+            files.append(arg)
     done = set()
     if os.path.exists(out_path):
         with open(out_path) as f:

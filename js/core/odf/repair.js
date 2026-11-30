@@ -27,6 +27,7 @@ const CHECK = { zip: 1, mimetype: 1, xml: 2, manifest: 3, content: 4 };
 const CUT_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256];
 const NEAR_STEPS = [0, 1, 2, 3, 4, 6, 8, 12, 16, 32, 64, 128, 256];
 const SLACK = 4096;
+const CUT_BUDGET = 32 * 1024 * 1024;
 const DENSE_RUN = 6;
 const DENSE_SPAN = 4096;
 
@@ -158,7 +159,7 @@ function damageStart(text, events) {
   return bad >= 0 ? events.find((at) => at >= bad - SLACK) : denseStart(events);
 }
 
-async function cutFrom(env, text, from, steps, fallback) {
+async function cutFrom(env, text, from, steps, fallback, budget) {
   let at = from;
   let tags = -1;
   for (const step of steps) {
@@ -167,6 +168,8 @@ async function cutFrom(env, text, from, steps, fallback) {
       tags++;
       if (at <= 0) return fallback;
     }
+    if (budget.left < at) return fallback;
+    budget.left -= at;
     const candidate = repairXml(text.slice(0, at));
     if (candidate.hasRoot && (await checkWellFormed(env, candidate.text))) return { ...candidate, truncated: true, truncatedAt: candidate.truncatedAt ?? at };
   }
@@ -174,12 +177,13 @@ async function cutFrom(env, text, from, steps, fallback) {
 }
 
 async function cutBack(env, text, fallback) {
+  const budget = { left: Math.max(CUT_BUDGET, text.length) };
   const first = damageStart(text, fallback.events);
   if (first !== undefined) {
-    const near = await cutFrom(env, text, first, NEAR_STEPS, null);
+    const near = await cutFrom(env, text, first, NEAR_STEPS, null, budget);
     if (near) return near;
   }
-  return cutFrom(env, text, text.length, CUT_STEPS, fallback);
+  return cutFrom(env, text, text.length, CUT_STEPS, fallback, budget);
 }
 
 async function processXml(ctx, part, env) {
@@ -324,7 +328,9 @@ function danglingRefs(ctx) {
     if (!root) continue;
     const base = name.slice(0, name.lastIndexOf('/') + 1);
     let n = 0;
-    const walk = (node) => {
+    const stack = [root];
+    while (stack.length) {
+      const node = stack.pop();
       for (const child of node.children) {
         if (child.type !== 'el') continue;
         const href = localName(child.name) === 'a' ? null : getAttrLocal(child, 'href');
@@ -332,10 +338,9 @@ function danglingRefs(ctx) {
           const target = resolveRef(base, href.split('#')[0]);
           if (target !== null && !names.has(target) && !dirs.has(target)) n++;
         }
-        walk(child);
+        stack.push(child);
       }
-    };
-    walk(root);
+    }
     if (n) out.push([name, n]);
   }
   return out;
@@ -483,7 +488,8 @@ export async function repairOdf(identity, bytes, input, env, transfer = null) {
   const mime = odfMime(type.sub);
   if (type.guessed) add(ctx, 'ODF_TYPE_FROM_CONTENT', null, { label: copy.odf.formats[ODF_TYPES[type.sub].ext] });
 
-  if (!ctx.parts.has('content.xml')) {
+  const contentRoot = ctx.parts.has('content.xml') ? treeOf(ctx, 'content.xml') : null;
+  if (!ctx.parts.has('content.xml') || (ctx.changed && (!contentRoot || !elementChildren(contentRoot, 'body').length))) {
     if (input.donor) add(ctx, 'DONOR_UNUSED', null, { name: input.donor.name, why: 'nothing' });
     add(ctx, 'ODF_NO_CONTENT', 'content.xml');
     return salvageOutcome(ctx, env, detected, family, copy.odf.reasons.noContent);
