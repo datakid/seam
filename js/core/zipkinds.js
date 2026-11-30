@@ -383,7 +383,7 @@ export async function finishZipKind(ctx, env, bytes, detected, progress) {
     return result(ctx, 'failed', { reason: copy.reasons.zipKindTypes });
   }
 
-  if (!ctx.changed && ctx.strictIntact && !ctx.extCorrected) {
+  if (!ctx.changed && ctx.strictIntact && !ctx.extCorrected && !ctx.forceOutput) {
     progress('verify', 0);
     const original = await verifyZipKind(bytes, env, kind);
     progress('verify', 1);

@@ -34,6 +34,7 @@ import { notSupportedResult, failedResult, sentenceFor, countLoss, detectedLabel
 import { reachResult } from './cfb/route.js';
 import { isMainRelType, MAIN_PARTS, OUTPUT_MIME, STAGE_WEIGHTS, stageStart, CT_MAIN, FAMILY_KEYS, STANDARD_KEYS, XML_PART_LIMIT } from './constants.js';
 import { detectZipKind, finishZipKind } from './zipkinds.js';
+import { encryptedResult } from './crypt/open.js';
 import { copy } from '../copy.js';
 
 const STRUCTURAL = new Set(['NO_EOCD', 'BAD_CD', 'BAD_CD_ENTRY', 'BAD_LOCAL', 'NAME_MISMATCH', 'BAD_NAME', 'SHORT_DATA']);
@@ -59,6 +60,7 @@ function createContext(input) {
     changed: false,
     strictIntact: false,
     extCorrected: false,
+    forceOutput: input.forceOutput === true,
     family: null,
     format: null,
     main: null,
@@ -551,6 +553,7 @@ async function execute(input, env, transfer) {
   const bytes = new Uint8Array(input.buffer);
   const identity = identify(bytes);
   progress('identify', 1);
+  if (identity.kind === 'ENCRYPTED_OOXML') return encryptedResult(input, bytes, identity, env, (next) => execute(next, env, null));
   const reach = reachResult(identity, bytes);
   if (reach) return reach;
   if (identity.kind !== 'ZIP') return notSupportedResult(identity);
@@ -600,7 +603,7 @@ async function execute(input, env, transfer) {
   progress('package', 1);
 
   if (!ctx.changed && ctx.strictIntact) {
-    if (!ctx.extCorrected) {
+    if (!ctx.extCorrected && !ctx.forceOutput) {
       return {
         outcome: 'noProblems',
         detected: detectedFor(ctx),

@@ -131,6 +131,7 @@ export const copy = {
   },
   outcomes: {
     notSupported: 'Not supported',
+    passwordNeeded: 'Password needed',
     notProcessed: 'Not processed',
     noProblems: 'No problems found',
     repaired: 'Repaired',
@@ -162,8 +163,18 @@ export const copy = {
     internal: 'Seam hit an unexpected error while processing this file. The original is unchanged.',
     timeout: 'Processing took longer than 120 seconds and was stopped. The original is unchanged.'
   },
+  encrypted: {
+    needed: 'This file is password-protected. Enter the password to open it. The password is used on this device only and is never sent anywhere.',
+    wrong: 'That password did not open this password-protected file. Check it and try again.',
+    unsupported: 'This file is password-protected in a way Seam cannot open.',
+    damaged: 'This file is password-protected, but the part that holds the password information is damaged. Seam cannot check a password.',
+    missing: 'This file is password-protected, but the protected content is missing from it.',
+    noCrypto: 'This file is password-protected. This browser does not allow the password check here.',
+    label: 'Password',
+    open: 'Open with password'
+  },
   detection: {
-    ENCRYPTED_OOXML: "This file is password-protected. Seam can't open encrypted files. If you know the password, open it in Office and save an unprotected copy, then try again.",
+    ENCRYPTED_OOXML: 'This file is password-protected. Enter the password to open it. The password is used on this device only and is never sent anywhere.',
     legacy(ext) {
       return `This is an older binary Office file (${ext}). This version of Seam only repairs .docx, .xlsx and .pptx files.`;
     },
@@ -311,6 +322,11 @@ export const copy = {
     PPTX_LAYOUT_RELINKED: (d) => `Slide ${d.number} pointed to a missing layout. It now uses the first layout of the first master.`,
     PPTX_MASTER_REMOVED: (d) => `Removed ${d.n} slide ${plural(d.n, 'master', 'masters')} whose part is missing.`,
     PARTS_MISSING: (d) => `${d.n} linked ${plural(d.n, 'part is', 'parts are')} missing from the file. The ${plural(d.n, 'link was', 'links were')} removed.`,
+    ENCRYPTED_OPENED: (d) => (d.byDefault ? 'The file was protected with the default password, so Seam opened it without asking.' : 'Opened with the password you entered.'),
+    ENCRYPTED_OUTPUT_OPEN: () => 'The repaired file is not password-protected. Anyone who has the file can open it.',
+    ENCRYPTED_PART_LOST: (d) => `${d.n} ${plural(d.n, 'section', 'sections')} of the protected content could not be read and ${d.n === 1 ? 'was' : 'were'} replaced with empty data.`,
+    ENCRYPTED_SHORT: () => 'The protected content ends before the size recorded in the file. Everything that could be read was kept.',
+    ENCRYPTED_INTEGRITY: () => 'The integrity check stored in the file does not match its content. The file may have been changed or damaged.',
     VERIFY_FAILED: (d) => `The repaired file failed structural check ${d.check}. It was discarded.`,
     SALVAGE_TEXT_ONLY: () => 'Only text could be recovered. Formatting, images, formulas and layout were not kept.',
     INTERNAL_ERROR: () => 'Seam hit an unexpected error while processing this file. The original is unchanged.',
