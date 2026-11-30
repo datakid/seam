@@ -150,3 +150,12 @@ test('xlsx rules: a phonetic setting that points at an existing font is kept', a
   assert(files(result)['xl/worksheets/sheet1.xml'].includes('phoneticPr'), 'element kept');
   assert(!result.findings.some((f) => f.code === 'XLSX_STYLE_INDEX_CLEARED'), 'nothing cleared');
 });
+
+test('xlsx rules: a phonetic setting is removed when the styles part is gone, so no font exists', async () => {
+  const entries = withDanglingRelationship(edit(xlsxEntries(), 'xl/worksheets/sheet1.xml', (t) => t.replace('</sheetData>', '</sheetData><phoneticPr fontId="0" type="noConversion"/>'))).filter(([name]) => name !== 'xl/styles.xml');
+  const result = await run('Book.xlsx', pack(entries));
+  assert(result.outcome === 'repaired' || result.outcome === 'partial', `outcome ${result.outcome}`);
+  const out = files(result);
+  assert(!out['xl/styles.xml'], 'styles part is gone');
+  assert(!out['xl/worksheets/sheet1.xml'].includes('phoneticPr'), 'phonetic setting removed');
+});

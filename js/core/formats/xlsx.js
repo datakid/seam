@@ -366,12 +366,9 @@ function scanStyleIndexes(ctx, rels, apply) {
       styles = cells.cleared;
       formats = conditional.cleared;
       text = conditional.edited;
-      const fontLimit = limits.fonts !== null ? limits.fonts : limits.root ? 0 : null;
-      if (fontLimit !== null) {
-        const phonetic = removePhoneticFonts(text, fontLimit);
-        formats += phonetic.removed;
-        text = phonetic.edited;
-      }
+      const phonetic = removePhoneticFonts(text, limits.fonts !== null ? limits.fonts : 0);
+      formats += phonetic.removed;
+      text = phonetic.edited;
     } else {
       const columns = clearAttributes(text, TABLE_FORMAT_RULES, limits.dxfs);
       formats = columns.cleared;
