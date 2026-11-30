@@ -105,7 +105,7 @@ export async function agileFile(plain, password, options = {}) {
   const encryptedVerifierHashInput = await cbcEncrypt(await keyFor(BLOCK_VERIFIER_INPUT), keySalt, verifierInput);
   const verifierHash = padTo(await digest(hash, verifierInput), 16);
   const encryptedVerifierHashValue = await cbcEncrypt(await keyFor(BLOCK_VERIFIER_VALUE), keySalt, verifierHash);
-  const encryptedKeyValue = await cbcEncrypt(await keyFor(BLOCK_KEY), keySalt, secret);
+  const encryptedKeyValue = await cbcEncrypt(await keyFor(BLOCK_KEY), keySalt, padTo(secret, 16));
 
   const segments = [];
   const count = Math.max(1, Math.ceil(plain.length / 4096));
