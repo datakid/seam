@@ -555,7 +555,7 @@ async function execute(input, env, transfer) {
   const identity = identify(bytes);
   progress('identify', 1);
   if (identity.kind === 'ENCRYPTED_OOXML') return encryptedResult(input, bytes, identity, env, (next) => execute(next, env, null));
-  const reach = reachResult(identity, bytes);
+  const reach = await reachResult(identity, bytes, input, env, transfer);
   if (reach) return reach;
   if (identity.kind !== 'ZIP') return notSupportedResult(identity);
 

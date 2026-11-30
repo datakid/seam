@@ -1,4 +1,5 @@
 import { SIG } from './constants.js';
+import { odfIdentity } from './odf/identify.js';
 
 const FULL_SCAN_LIMIT = 64 * 1024 * 1024;
 
@@ -80,6 +81,8 @@ export function identify(bytes) {
     return { kind: 'CFB_UNKNOWN' };
   }
 
+  const odf = odfIdentity(bytes);
+  if (odf) return odf;
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     const a = bytes[2];
     const b = bytes[3];
@@ -126,6 +129,7 @@ export const CHIPS = {
   HTML: 'HTML',
   IMAGE: 'IMAGE',
   FLAT_OPC_XML: 'XML',
+  ODF: 'ODF',
   UNKNOWN: 'UNKNOWN',
   ZIP: 'ZIP'
 };

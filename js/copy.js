@@ -379,4 +379,60 @@ export const copy = {
   }
 };
 
+copy.odf = {
+  formats: {
+    odt: 'OpenDocument text',
+    ott: 'OpenDocument text template',
+    odm: 'OpenDocument master document',
+    ods: 'OpenDocument spreadsheet',
+    ots: 'OpenDocument spreadsheet template',
+    odp: 'OpenDocument presentation',
+    otp: 'OpenDocument presentation template',
+    odg: 'OpenDocument drawing',
+    otg: 'OpenDocument drawing template',
+    unknown: 'OpenDocument file'
+  },
+  detection: {
+    encrypted: "This OpenDocument file is password-protected. Seam can't open encrypted files. If you know the password, open it in LibreOffice and save an unprotected copy, then try again.",
+    unsupported: 'This is an OpenDocument chart, formula, image or database file. This version of Seam repairs OpenDocument text, spreadsheet, presentation and drawing files.'
+  },
+  reasons: {
+    noContent: 'The content part (content.xml) is missing or unreadable, so there is no content to rebuild.'
+  },
+  zipIssues: {
+    duplicate: 'two entries share the same name',
+    name: 'an entry name is not a plain relative path',
+    header: 'entry headers disagree with the ZIP directory',
+    descriptor: 'size records do not match the data',
+    overlap: 'entries overlap each other',
+    archives: 'a second ZIP archive is inside the file',
+    other: 'the ZIP structure is irregular'
+  },
+  findings: {
+    ODF_MIMETYPE_FIXED: (d) =>
+      d.why === 'missing'
+        ? 'The mimetype entry was missing. It was added as the first entry.'
+        : d.why === 'wrong'
+          ? 'The mimetype entry named a different kind of document than the content. It was corrected to match the content.'
+          : d.why === 'compressed'
+            ? 'The mimetype entry was compressed. It is now stored uncompressed, as OpenDocument requires.'
+            : d.why === 'position'
+              ? 'The mimetype entry was not the first entry in the file. It was moved to the front.'
+              : 'The mimetype entry could not be read. It was rewritten.',
+    ODF_MANIFEST_REBUILT: (d) => `The manifest (META-INF/manifest.xml) was missing or unreadable. It was rebuilt with ${d.n} ${plural(d.n, 'entry', 'entries')}.`,
+    ODF_MANIFEST_ENTRY_REMOVED: (d) => `Removed ${d.n} manifest ${plural(d.n, 'entry', 'entries')} for preview or cache files that are not in the package. Nothing in the document depends on them.`,
+    ODF_LISTED_MISSING: (d) => `${d.n} ${plural(d.n, 'file listed', 'files listed')} in the manifest ${plural(d.n, 'is', 'are')} not in the package (${d.names}). What ${plural(d.n, 'it', 'they')} held is lost, and ${plural(d.n, 'its entry was', 'their entries were')} removed.`,
+    ODF_MANIFEST_ENTRY_ADDED: (d) => `Added ${d.n} manifest ${plural(d.n, 'entry', 'entries')} for files in the package that were not listed.`,
+    ODF_MANIFEST_ROOT_FIXED: () => 'The manifest entry for the whole document was missing or named the wrong document type. It was corrected.',
+    ODF_MANIFEST_DUPLICATE_REMOVED: (d) => `Removed ${d.n} duplicate manifest ${plural(d.n, 'entry', 'entries')}.`,
+    ODF_ZIP_IRREGULAR: (d) =>
+      `The ZIP structure had problems that stop some apps, including LibreOffice, from opening the file: ${(Array.isArray(d.issues) ? d.issues : [d.issues])
+        .map((issue) => copy.odf.zipIssues[issue] || copy.odf.zipIssues.other)
+        .join('; ')}. The package was rewritten cleanly.`,
+    ODF_TYPE_FROM_CONTENT: (d) => `The document type was not recorded in the file. Its content shows it is an ${d.label}.`,
+    ODF_SIGNATURE_REMOVED: () => 'Removed the digital signature. It no longer matches the repaired content.',
+    ODF_NO_CONTENT: () => 'The content part (content.xml) is missing or unreadable.'
+  }
+};
+
 export const FINDING_CODES = Object.keys(copy.findings);
