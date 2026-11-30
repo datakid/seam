@@ -159,3 +159,27 @@ test('xlsx rules: a phonetic setting is removed when the styles part is gone, so
   assert(!out['xl/styles.xml'], 'styles part is gone');
   assert(!out['xl/worksheets/sheet1.xml'].includes('phoneticPr'), 'phonetic setting removed');
 });
+
+function withLostChart(entries) {
+  const chartsheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><chartsheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"/></sheetViews><drawing r:id="rId1"/></chartsheet>';
+  const own = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/drawing" Target="../drawings/drawing9.xml"/></Relationships>`;
+  const edited = entries.map(([name, content]) => {
+    if (name === 'xl/workbook.xml') return [name, content.replace('</sheets>', '<sheet name="Chart1" sheetId="9" r:id="rId9"/></sheets>')];
+    if (name === 'xl/_rels/workbook.xml.rels') return [name, content.replace('</Relationships>', `<Relationship Id="rId9" Type="${R}/chartsheet" Target="chartsheets/sheet9.xml"/></Relationships>`)];
+    if (name === '[Content_Types].xml') return [name, content.replace('</Types>', '<Override PartName="/xl/chartsheets/sheet9.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"/></Types>')];
+    return [name, content];
+  });
+  return [...edited, ['xl/chartsheets/sheet9.xml', chartsheet], ['xl/chartsheets/_rels/sheet9.xml.rels', own]];
+}
+
+test('xlsx rules: a chartsheet whose chart is gone is removed with its workbook entry', async () => {
+  const result = await run('Book.xlsx', pack(withLostChart(xlsxEntries())));
+  assert(result.outcome === 'repaired' || result.outcome === 'partial', `outcome ${result.outcome}`);
+  const out = files(result);
+  assert(!out['xl/chartsheets/sheet9.xml'] && !out['xl/chartsheets/_rels/sheet9.xml.rels'], 'chartsheet and its relationships removed');
+  assert(!out['xl/workbook.xml'].includes('Chart1') && !out['xl/_rels/workbook.xml.rels'].includes('chartsheet'), 'workbook entry and relationship removed');
+  assert(!out['[Content_Types].xml'].includes('chartsheets/sheet9'), 'content type removed');
+  assert(result.findings.some((f) => f.code === 'XLSX_SHEET_REMOVED'), 'reported');
+  const second = await run('Book.xlsx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});

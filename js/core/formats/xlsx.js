@@ -112,6 +112,34 @@ function sstPathOf(ctx, rels) {
   return ctx.index.canonical(path);
 }
 
+function chartsheetLosesDrawing(ctx, entry) {
+  const text = entry.part.text;
+  if (typeof text !== 'string' || !/<(?:[A-Za-z0-9]+:)?chartsheet[\s>]/.test(text)) return false;
+  const scanned = scan(text);
+  const sheetRoot = scanned.tokens.find((t) => t.t === 'open');
+  const sheetPrefixes = relPrefixSet(sheetRoot ? { attrs: sheetRoot.attrs } : null);
+  return editSheet(scanned.tokens, 0, definedRelIds(ctx, entry.path), sheetPrefixes, false).drawings > 0;
+}
+
+function dropSheetPart(ctx, entry) {
+  const { path: relsPath, tree: relsTree } = relsTreeFor(ctx, ctx.main);
+  if (relsTree) {
+    let touched = false;
+    for (const rel of readRelationships(relsTree)) {
+      if (!rel.external && rel.target && resolveTarget(ctx.main, rel.target).toLowerCase() === entry.path.toLowerCase()) {
+        removeNode(rel.node);
+        touched = true;
+      }
+    }
+    if (touched) touch(ctx, relsPath);
+  }
+  const own = relsTreeFor(ctx, entry.path).path;
+  const ownRels = own ? ctx.index.canonical(own) : null;
+  if (ownRels) removePart(ctx, ownRels);
+  removePart(ctx, entry.path);
+  ctx.silentParts.add(entry.path.toLowerCase());
+}
+
 export function applyXlsx(ctx) {
   const tree = getTree(ctx, ctx.main);
   const root = tree ? documentElement(tree) : null;
@@ -123,11 +151,14 @@ export function applyXlsx(ctx) {
 
   const removed = new Set();
   const kept = [];
+  const emptyCharts = new Set(entries.nodes.filter((entry) => entry.part && chartsheetLosesDrawing(ctx, entry)));
+  if (emptyCharts.size === entries.nodes.filter((entry) => entry.part).length) emptyCharts.clear();
   entries.nodes.forEach((entry, index) => {
-    if (!entry.part) {
+    if (!entry.part || emptyCharts.has(entry)) {
       removed.add(index);
       addFinding(ctx, 'XLSX_SHEET_REMOVED', entry.path || ctx.main, { name: getAttr(entry.node, 'name') || '' });
       removeNode(entry.node);
+      if (entry.part) dropSheetPart(ctx, entry);
       changed = true;
     } else {
       kept.push({ ...entry, index });
