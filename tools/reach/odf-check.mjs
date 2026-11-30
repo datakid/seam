@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync, appendFileSync, existsSync } fr
 import { basename, join } from 'node:path';
 import { runPipeline } from '../../js/core/pipeline.js';
 import { identify } from '../../js/core/identify.js';
-import { nodeEnv } from '../../tests/support/reach/odf-build.mjs';
+import { nodeEnv } from '../../tests/support/reach/node-env.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => {

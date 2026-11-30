@@ -509,14 +509,16 @@ export async function repairOdf(identity, bytes, input, env, transfer = null) {
   let checked = checkManifest(manifest, fileNames(), mime, subdocuments(ctx));
   for (const [code, data, soft] of checked.findings) if (!soft) add(ctx, code, 'META-INF/manifest.xml', data);
   const rebuilt = new Set(['META-INF/manifest.xml', 'mimetype']);
-  ctx.findings = ctx.findings.filter((f) => !(f.severity === 'loss' && rebuilt.has(f.part) && !f.code.startsWith('ODF_')));
+  const fresh = checked.findings.some(([code]) => code === 'ODF_MANIFEST_REBUILT');
+  ctx.findings = ctx.findings.filter((f) => f.code.startsWith('ODF_') || !rebuilt.has(f.part) || (f.severity !== 'loss' && !(fresh && f.part === 'META-INF/manifest.xml')));
   if (checked.changed) ctx.changed = true;
 
   if (!ctx.changed && ctx.strictIntact) return result('noProblems', detected, ctx.findings);
   if (soft) add(ctx, 'ODF_MIMETYPE_FIXED', 'mimetype', { why: soft });
   const signatures = Array.from(ctx.parts.keys()).filter((name) => SIGNATURES.has(name));
-  for (const name of signatures) ctx.parts.delete(name);
-  if (signatures.length) {
+  const untouched = checked.text === null && !hard && !irregular.some((issue) => issue === 'duplicate' || issue === 'archives' || issue === 'overlap') && ctx.lost.size === 0 && Array.from(ctx.parts.values()).every((part) => !part.changed && part.state === 'ok') && ctx.findings.every((f) => f.severity !== 'loss' && !f.code.startsWith('XML_') && !f.code.startsWith('MULTI_') && !f.code.startsWith('DONOR_'));
+  if (signatures.length && !untouched) {
+    for (const name of signatures) ctx.parts.delete(name);
     add(ctx, 'ODF_SIGNATURE_REMOVED');
     checked = checkManifest(manifest, fileNames(), mime, subdocuments(ctx));
   }

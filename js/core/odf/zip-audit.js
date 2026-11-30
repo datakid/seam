@@ -66,6 +66,9 @@ export function auditZip(bytes, base = 0) {
       const at16 = sig(bytes, end, 7, 8) ? end + 4 : end;
       if (at16 + 12 > bytes.length || u32(bytes, at16) !== crc || u32(bytes, at16 + 4) !== csize || u32(bytes, at16 + 8) !== usize) issues.add('descriptor');
       end = at16 + 12;
+    } else if (sig(bytes, end, 7, 8) && end + 16 <= bytes.length && u32(bytes, end + 4) === crc && u32(bytes, end + 8) === csize) {
+      issues.add('descriptor');
+      end += 16;
     }
     spans.push([local, end]);
   }

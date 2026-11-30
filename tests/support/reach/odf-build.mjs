@@ -1,6 +1,4 @@
-import { createRequire } from 'node:module';
 import { zipSync, strToU8 } from '../../../vendor/fflate.module.js';
-import { makeWellFormed } from '../../../js/core/xml-check.js';
 
 const NS = {
   office: 'urn:oasis:names:tc:opendocument:xmlns:office:1.0',
@@ -90,28 +88,6 @@ export function packOdf(entries, { compressMimetype = false } = {}) {
 export function buildOdf(kind = 'text', opts = {}) {
   return packOdf(odfEntries(kind, opts), opts);
 }
-
-let saxes = null;
-
-function saxesWellFormed(text) {
-  if (!saxes) saxes = createRequire(import.meta.url)('saxes').SaxesParser;
-  const parser = new saxes({ xmlns: true });
-  let ok = true;
-  parser.on('error', () => {
-    ok = false;
-  });
-  try {
-    parser.write(text).close();
-  } catch {
-    ok = false;
-  }
-  return ok;
-}
-
-export const nodeEnv = {
-  isWellFormed: makeWellFormed(async (text) => saxesWellFormed(text)),
-  progress: () => {}
-};
 
 export function inputFor(bytes, name = 'test.odt', extra = {}) {
   const copy = bytes.slice();
