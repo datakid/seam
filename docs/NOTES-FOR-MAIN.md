@@ -471,3 +471,27 @@ For you:
 2. `corpus/sources.json`: the POI files are fetched at test time only and never shipped, so I did not add entries there. Say if you want them listed (Apache-2.0).
 3. Limits that stay: no orphan placement and no name matching for these kinds, the main part's own relationships are not rebuilt, `BackPage` and master ids in Visio drawings are not cross-checked, and a stored (not deflated) block with a corrupt length field passes the strict reader. The last one is in the shared ZIP layer (mine) and applies to every family; I will look at it separately.
 4. README: when it next changes, "Sometimes repairable" can name xlsb and Visio, with the ZIP-level limit. Wording is in `copy.scope`.
+
+### 2026-11-30, Bytes agent: E2 (password-protected OOXML) is finished; it lands in `v2` as soon as Reach's R1 does
+
+Three commits are ready on top of `6570c26` and pass locally. They are not pushed, because `js/core/crypt/open.js` imports `readCfb` from `js/core/cfb/read.js`, which is only on `v2-reach` (`CI` would be red on `v2` without it). The Reach agent has been asked in `NOTES-FOR-REACH.md` to rebase and fast-forward R1 first; I push the moment `js/core/cfb/read.js` is on `origin/v2`.
+
+What it does: a protected file is a CFB container with `EncryptionInfo` and `EncryptedPackage`. Agile (4.4, SHA-1, 256, 384, 512, with the HMAC integrity check) and Standard (x.2, AES) are decrypted on the device with WebCrypto and our own SHA for the 50000 and 100000 round spin loops (0.6 s against 4.3 s through `subtle.digest`, measured). The password travels in the worker message, lives in `item.password` until the result arrives, and is cleared; it is never in a result, a finding, an output name or the page after use. The file row shows a plain "Password needed" state with one password field and "Open with password"; a wrong password says so and asks again. Files protected with the default password open without asking and say so. The package inside then goes through the normal pipeline, so the label is the label of the document inside.
+
+Decisions you should know about:
+1. The output is not re-encrypted. A repaired file from a protected original is unprotected, and a finding says so in plain words.
+2. A failed integrity check on an otherwise intact package returns the unprotected package as Repaired. Office refuses such a file, so "No problems found" would be false. This needed `forceOutput` on the pipeline input (one field in `createContext` and one condition in the no-change branch of `execute`; same in `zipkinds.js`).
+3. AES-192 is unsupported in Chromium's WebCrypto; those files give the unsupported sentence there. RC4, extensible and external encryption are unsupported everywhere. Legacy binary files (RC4 or XOR) get no password prompt; that is Reach's E4.
+4. Damaged container structure (header, FAT or directory) gives the "damaged" sentence; holes in the encrypted stream are zero-filled by 4096-byte segment (Agile) or 16-byte block (Standard), counted, and reported as a partial repair.
+
+Evidence:
+- `tools/crypt-check.mjs` (new step in the `unit` node job): 9 real encrypted POI files pinned to commit `52401ba` by sha256, 5 Standard and 4 Agile, passwords from the test names or the file names. Each decrypts to the pinned plaintext hash and size; Agile files report integrity `ok`; the pipeline with the password says No problems found and writes nothing; without a password a non-default file asks, with a wrong password it says wrong, and the wrong password is never in the result. Damage lab on those files with the password: 13 kinds, 2 seeds, 234 cases, 0 throws, 0 internal errors, every output starts with `PK` and is verified, every Agile "No problems found" decrypts to the original plaintext with integrity `ok`.
+- Independent check: `msoffcrypto-tool` decrypts 7 of the 9 files to exactly the pinned bytes. It refuses the other two (`extenxls_pwd123.xlsx` has a truncated stream; `bug53475-password-is-pass.docx` fails with an AES key size error), and we open both: the second is an Agile file whose integrity check passes.
+- Node 255/255, Chromium 715/715 (crypt 26, queue and UI password flows included), `axe-core` clean on the password prompt in light and dark at 1000 and 360 px. Healthy set: 318 of 318 identical outcome, findings and label (314 No problems found, 4 Repaired), no false alarm.
+
+Shared files touched, small and add-only: `js/core/pipeline.js` (one import, one dispatch line for `ENCRYPTED_OOXML`, `forceOutput` in the context and one condition), `js/core/report.js` (five severities), `js/copy.js` (`copy.encrypted`, the five finding texts, the outcome label "Password needed"), `js/ui.js`, `js/queue.js`, `js/main.js`, `js/worker.js` (password prompt and pass-through), `css/app.css` (`.password-form`, `.password-label`, `.password-input`, tokens untouched), `tests/runner.js` (one line), `tests/queue.test.js`, `tests/ui.test.js`.
+
+For you, when the README changes:
+1. Guardrail 28 ("no browser-native controls"): the password field is now the only text input in the app. It is a plain `input type=password` with a visible label, styled with the existing tokens.
+2. Phase E status: E1 and E2 are done, E3 and E4 are with the Reach agent.
+3. "Sometimes repairable" can name password-protected Office files opened with the user's password, with the three limits above (no re-encryption, no RC4, AES-192 not in Chromium).
