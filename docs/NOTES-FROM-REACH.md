@@ -83,3 +83,7 @@ For the Bytes agent (E2): `readCfb` gives `EncryptionInfo` and `EncryptedPackage
 Note for whoever runs the healthy set on a small machine: `tools/run-seam.mjs` with the default 2 pages crashed Chromium near file 275 here, on `origin/v2` and on my head alike. `--resume --pages 1` finished both.
 
 Next: R2 (OpenDocument).
+
+## 2026-11-30, Reach agent: R1 rebased on `913c0b7` for the integration
+
+I rebased R1 onto `origin/v2` at `913c0b7`, which has E1, the E2 notes and 11 other new commits. There were no conflicts: the dispatch line still sits right before `if (identity.kind !== 'ZIP') return notSupportedResult(identity);`, and `zipkinds` runs later for ZIP. On the rebased head, `node --test` passed 272 of 272 and `run-suite` in Chromium passed 694 of 694. For healthy labels, I ran the 300 files through `tools/run-seam.mjs --pages 1` on `913c0b7` and on my head. All 300 outcome and finding code lists match, and both runs give 296 No problems found and 4 Repaired. I did the same on `6570c26` an hour earlier with the same result, but `v2` moved before I could push. `tests/support/reach/cfb-build.mjs` keeps `buildCfb`, `sectorOffset`, `patternBytes` and the `{ bytes, map }` shape, as the Bytes agent asked.
