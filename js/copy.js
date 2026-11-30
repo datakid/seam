@@ -259,6 +259,7 @@ export const copy = {
     ZIP_ENDS_EARLY: () => 'The file ends inside its ZIP directory, so it was cut short. Data after the cut, if any, is not in the file.',
     ZIP_ENTRY_TRUNCATED: (d) => (d.pct === null || d.pct === undefined ? `This part was cut short. ${d.bytes} bytes were recovered.` : `This part was cut short. ${d.pct}% of it was recovered.`),
     ZIP_ENTRY_CRC: () => 'The checksum of this part does not match. It was kept and may contain damaged data.',
+    ZIP_ENTRY_STORED_LENGTH: () => 'A block length inside the compressed data of this part was damaged. The content was readable and was compressed again.',
     ZIP_ENTRY_UNREADABLE: () => 'This part could not be read and was removed.',
     ZIP_UNSUPPORTED_METHOD: (d) => `This part uses compression method ${d.method}, which Seam can't read. It was removed.`,
     ZIP_PATH_DROPPED: () => 'A part with an unsafe path was dropped.',

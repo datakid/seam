@@ -130,6 +130,7 @@ function loadEntries(ctx, bytes, identity, copies) {
   }
   if ((!strict.intact && directoryBroken) || autoShift < 0) addFinding(ctx, 'ZIP_DIRECTORY_REBUILT', null, { n: entries.length });
   if (endsEarly) addFinding(ctx, 'ZIP_ENDS_EARLY', null, {});
+  for (const entry of strict.entries) if (entry.flaw === 'storedLength') addFinding(ctx, 'ZIP_ENTRY_STORED_LENGTH', entry.name, {});
   for (const raw of new Set(dropped)) addFinding(ctx, 'ZIP_PATH_DROPPED', raw, {});
   if (dropped.length > 0) ctx.changed = true;
 

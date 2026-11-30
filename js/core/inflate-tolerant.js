@@ -133,7 +133,7 @@ function createState(src, srcLen, runs, tail, room, initial) {
   const size = Math.max(base + 1024, Math.min(base + room + 258, initial + base));
   const ref = tail ? new Uint16Array(size) : null;
   if (tail) for (let i = 0; i < WIN; i++) ref[i] = i + 1;
-  return { src, srcLen, runs, endBit: srcLen * 8, barrier: Infinity, stop: srcLen * 8, tail, base, out: new Uint8Array(size), ref, op: base, pos: 0, limit: base + room, pause: Infinity, pauseBit: Infinity, err: 0, errBit: 0, byBarrier: false, tables: null, blockFinal: false, final: false };
+  return { src, srcLen, runs, endBit: srcLen * 8, barrier: Infinity, stop: srcLen * 8, tail, base, out: new Uint8Array(size), ref, op: base, pos: 0, limit: base + room, pause: Infinity, pauseBit: Infinity, err: 0, errBit: 0, byBarrier: false, storedBad: false, tables: null, blockFinal: false, final: false };
 }
 
 function grow(st, need) {
@@ -349,6 +349,7 @@ function storedBlock(st, start, finalBit) {
   const len = src[p] | (src[p + 1] << 8);
   const nlen = src[p + 2] | (src[p + 3] << 8);
   if ((len ^ nlen) !== 0xffff) {
+    st.storedBad = true;
     fail(st, ERR_BAD, start);
     return;
   }
@@ -761,4 +762,12 @@ export function inflateProbe(bytes, maxOut) {
   runBlocks(st, 0);
   const ok = st.final && st.err === 0;
   return { ok, errByte: ok ? -1 : st.errBit >>> 3, consumed: ok ? (st.pos + 7) >>> 3 : -1, out: ok ? st.out.subarray(0, st.op) : null };
+}
+
+export function storedLengthFlaw(bytes, maxOut) {
+  const src = new Uint8Array(bytes.length + PAD);
+  src.set(bytes);
+  const st = createState(src, bytes.length, NO_RUNS, false, maxOut > 0 ? maxOut : DEFAULT_MAX, Math.max(65536, bytes.length * 4));
+  runBlocks(st, 0);
+  return st.err !== 0 && st.storedBad;
 }

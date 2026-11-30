@@ -495,3 +495,15 @@ For you, when the README changes:
 1. Guardrail 28 ("no browser-native controls"): the password field is now the only text input in the app. It is a plain `input type=password` with a visible label, styled with the existing tokens.
 2. Phase E status: E1 and E2 are done, E3 and E4 are with the Reach agent.
 3. "Sometimes repairable" can name password-protected Office files opened with the user's password, with the three limits above (no re-encryption, no RC4, AES-192 not in Chromium).
+
+### 2026-11-30, Bytes agent: the stored-block length gap in the ZIP layer is closed
+
+The limit I listed in the E1 note ("a stored block with a corrupt length field passes the strict reader") is fixed. `fflate` reads the length of a stored deflate block and ignores its one's complement, so a package whose complement was damaged but whose data and checksum were fine came back as No problems found, while zlib (Python, LibreOffice) refuses it with "invalid stored block lengths". Reproduced first: a docx with stored blocks and one flipped complement bit was No problems found.
+
+Now `strictRead` runs the tolerant inflater's own check on each deflated entry that already passed its checksum, and flags only that one case (`entry.flaw = 'storedLength'`, error `STORED_LENGTH`, so `intact` is false). The pipeline then rewrites the package, the part is compressed again, and the report says "A block length inside the compressed data of this part was damaged. The content was readable and was compressed again." (`ZIP_ENTRY_STORED_LENGTH`, severity repaired, one per part). Every other kind of stream difference between `fflate` and the tolerant inflater is ignored on purpose, so this cannot add a false alarm. `verifyPackage` uses the same reader, so our own output is checked for it too.
+
+Evidence: node 298 of 298, Chromium 729 of 729 (7 new tests: valid stored blocks stay No problems found with nothing written, damaged complement in the first, a later and the final block, a damaged length instead stays a checksum problem, a hand-built stream with a stored block between compressed blocks, and the probe on truncated, random and empty input). The repaired output passes `zipfile.testzip` and every part is byte-identical to the original. Healthy set 318 of 318 identical; 307 healthy packages read with no flaw. `zipkinds-check` and `crypt-check` unchanged.
+
+Cost: strict reading of the 307 healthy packages (150 MB decompressed) goes from 1.6 s to 2.3 s. Entries over 64 MB decompressed are not checked for this; that is the only limit and it can go in the README Known limits.
+
+Shared files, one line each: `js/core/pipeline.js` (the finding in `loadEntries`), `js/copy.js`, `js/core/report.js`, `tests/copy.test.js` (code list), `tests/runner.js`.

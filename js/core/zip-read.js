@@ -1,4 +1,5 @@
 import { inflateSync } from '../../vendor/fflate.module.js';
+import { storedLengthFlaw } from './inflate-tolerant.js';
 import { crc32 } from './crc32.js';
 import { SIG } from './constants.js';
 import { startsWith } from './identify.js';
@@ -20,6 +21,7 @@ export function validNameBytes(bytes) {
 }
 
 const CONTROL_IN_NAME = /[\u0000-\u001f\u007f]/;
+const STORED_CHECK_LIMIT = 1 << 26;
 
 export function normalizeName(raw) {
   if (CONTROL_IN_NAME.test(raw)) return null;
@@ -208,8 +210,13 @@ export function strictRead(bytes, prefix = 0) {
       continue;
     }
     entry.data = data;
-    if (crc32(data) === crc && data.length === usize) entry.state = 'ok';
-    else {
+    if (crc32(data) === crc && data.length === usize) {
+      entry.state = 'ok';
+      if (method === 8 && data.length <= STORED_CHECK_LIMIT && storedLengthFlaw(slice, data.length + 1)) {
+        entry.flaw = 'storedLength';
+        result.errors.push('STORED_LENGTH');
+      }
+    } else {
       entry.state = 'crcMismatch';
       result.errors.push('CRC');
     }

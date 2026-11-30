@@ -36,6 +36,7 @@ export const SEVERITY = {
   ZIP_PREFIX_DATA: 'repaired',
   TRANSFER_CRLF_REVERSED: 'repaired',
   ZIP_DIRECTORY_REBUILT: 'repaired',
+  ZIP_ENTRY_STORED_LENGTH: 'repaired',
   ZIP_ENTRY_CHOSEN: 'noted',
   ZIP_ORPHAN_NAMED: 'repaired',
   ZIP_ORPHAN_KEPT: 'noted',

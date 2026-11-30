@@ -39,6 +39,7 @@ const files = [
   './pipeline.test.js',
   './large-part.test.js',
   './zipkinds.test.js',
+  './stored-length.test.js',
   './crypt.test.js',
   './ladder.test.js',
   './report.test.js',
