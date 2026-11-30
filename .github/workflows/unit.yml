@@ -16,6 +16,7 @@ jobs:
       - run: npm ci
       - run: npm run test:node
       - run: node tools/zipkinds-check.mjs
+      - run: node tools/crypt-check.mjs
 
   browser:
     runs-on: ubuntu-24.04
