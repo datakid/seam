@@ -8,7 +8,7 @@ Open-source, in-browser repair for damaged Microsoft Office files (.docx, .xlsx,
 
 ## Status
 
-Seam v2 (`PLAN-V2.md`) Phases A to C are built and tagged (`v2.0.0-a`, `v2.0.0-b`, `v2.0.0-c`): a healthy corpus, a damage lab, independent judges and a scoreboard (A), byte-level recovery (B), and a part registry, a reference sweep, a schema table and verification tiers (C). Phase D is built in this form: the recovery inventory, a preview, three exports, the worker's own XML checker, and a repair path of two steps (repair the package, then rebuild the text into a clean file) with the second file offered next to every Partially repaired result. The plan's longer ladder of five steps, each candidate scored, is not built; see Known limits. Phase F is built: an accessibility pass (axe-core, 0 violations in 20 states), measurements up to 200 MB, and offline use after the first visit. Phase E (xlsb and vsdx at ZIP level, password-protected files, OpenDocument, older binary files) is not built.
+Seam v2 (`PLAN-V2.md`) Phases A to C are built and tagged (`v2.0.0-a`, `v2.0.0-b`, `v2.0.0-c`): a healthy corpus, a damage lab, independent judges and a scoreboard (A), byte-level recovery (B), and a part registry, a reference sweep, a schema table and verification tiers (C). Phase D is built in this form: the recovery inventory, a preview, three exports, the worker's own XML checker, and a repair path of two steps (repair the package, then rebuild the text into a clean file) with the second file offered next to every Partially repaired result. The plan's longer ladder of five steps, each candidate scored, is not built; see Known limits. Phase F is built: an accessibility pass (axe-core, 0 violations in 20 states), measurements up to 200 MB, and offline use after the first visit. Phase E is partly built: xlsb and Visio files are repaired at the ZIP and XML level; password-protected files, OpenDocument and older binary files are not built.
 
 What the app achieves is measured, not asserted. The latest full CI run with every job green is `score-main-10` on commit `47c08c2` (release assets of that tag; the committed [results/SCOREBOARD.md](results/SCOREBOARD.md) is the earlier `score-main-2`). In it: 0 false alarms on 318 healthy files; 0 of 3,416 Repaired outputs rejected by a judge, with 19 more that fail in the Open XML SDK exactly like an original the SDK cannot open, listed apart; 912 of 954 `crlf` cases Repaired at recall 0.99 or better; a Repaired pass rate of 100% in docx, pptx and xlsx, with a median of 0 Open XML SDK errors on tier 2 outputs in each family; and 0 of 588 cases that differ between Chromium, Firefox and WebKit. The same run measures the second file: of 6,347 Partially repaired results, 4,570 have one and all 4,570 are accepted by every judge that ran; of the 432 whose main file a judge rejects, every one has a second file that is accepted. Of the 6,347 Partially repaired main files, 621 are still rejected by a judge, mostly by the Open XML SDK; the causes are a long tail and are tracked, not gated. The notes for each phase are in `docs/`. Nothing is deployed. Deployment needs explicit approval from the owner.
 
@@ -17,7 +17,7 @@ Manual verification in Office: pending owner (checklist at the end of this file)
 ## What it does
 
 - Drop or choose up to 50 files (200 MB each). Two are processed at a time in module Web Workers.
-- Identifies the real type from the bytes: ZIP-based Office files are repaired; password-protected, older binary, PDF, RTF, web page, image, empty and unknown files are detected and explained, not repaired.
+- Identifies the real type from the bytes. Word, Excel and PowerPoint files, with their macro-enabled and template versions, are repaired. Excel binary (.xlsb) and Visio (.vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm) files are repaired at the ZIP and XML level only; their binary parts come back byte for byte. Password-protected, older binary, PDF, RTF, web page, image, empty and unknown files are detected and explained, not repaired.
 - Repairs: truncated files, a missing or broken ZIP directory, data in front of the file, damaged entries (CRC and inflate errors), malformed XML (invalid characters, unclosed or mismatched elements, duplicate attributes, UTF-16 parts, a damaged encoding name), content types, relationships, part names, the schema of each part, and the format rules for Word, Excel and PowerPoint.
 - Verifies every output. An output that fails verification is discarded and the outcome drops a level. Each output carries a tier: structural checks, or structural and content checks.
 - Salvages text into a new file when the structure cannot be rebuilt. For a Partially repaired result it also offers a clean, text-only file, labelled the most likely to open next to the most complete one.
@@ -49,6 +49,7 @@ Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FA
 | `identify`, `fixtures`, `healthy`, `idempotence`, `property` | Type detection; fixtures pass the checks; healthy files get no label change; a second pass over an output reports no problems; no input makes the pipeline throw or hang |
 | `zip`, `zip-hardening`, `inflate`, `holes`, `copies`, `donor`, `orphans`, `crlf-restore`, `cutback` | The ZIP layer: strict read, recovery, data descriptors, tolerant inflate, zeroed runs, several copies of a part, a donor file, orphan parts, restored line endings, cut-back of damaged XML |
 | `xml`, `xml-strict` (node), `ns-repair`, `schema-*`, `refsweep`, `ref-policy-excel`, `parts`, `rels-rebuild`, `ct-fix`, `inventory` | The tokenizer and cleaning; the strict well-formedness checker against a browser parser and a reference parser; namespace and declaration repair; the schema table; the reference sweep; the part registry; rebuilt relationships; content types; the recovery inventory |
+| `zipkinds` | xlsb and Visio: kind detection, the ZIP and XML repair, rebuilt content types and root relationships, binary parts kept byte for byte |
 | `package`, `xlsx-rules`, `notes-rule`, `large-part`, `ladder`, `salvage`, `pipeline`, `preview`, `tiers` | The Word, Excel and PowerPoint rules; parts over 64 MiB; the second offer; text salvage; the corruption matrix C1 to C18 across docx, xlsx and pptx; the preview and exports; verification tiers |
 | `offline` (node), `app-imports` (node), `comments` (node), `judge-verdict` (node), `damage` (node), `text-extract` (node) | The service worker against the real files; imports in `js/`; no code comments; the scoring rules for judge results; the damage lab; the text extractor |
 
@@ -78,6 +79,7 @@ npm run corpus
 | `node tools/compare-browsers.mjs <dir> <dir>` | Lists the cases whose findings differ between two browsers, with the parts |
 | `node tools/xml-differential.mjs --browser chromium` | Fuzzes the strict checker against the browser parser |
 | `node tools/checker-gate.mjs <browser> <seam.json>` | Fails when the checker and the browser parser disagree in a way that is not excused |
+| `node tools/zipkinds-check.mjs` | Checks xlsb and Visio repair against 24 pinned real Apache POI files (Apache-2.0). They are fetched at test time and never shipped |
 | `node tools/offline-check.mjs` | Loads the app, goes offline and repairs a damaged file |
 | `node tools/property.mjs` | Never throws or hangs, and a second pass over each output reports no problems |
 
@@ -90,7 +92,7 @@ index.html, sw.js
 css/       tokens.css (verbatim copy of brand/tokens.css), themes.css, fonts.css, app.css
 js/        main.js, ui.js, queue.js, worker.js, copy.js, theme.js, theme-init.js, offline.js
 js/core/   identify, zip-read, zip-recover, zip-write, zip-orphans, inflate-tolerant, crc32,
-           xml-clean, xml-repair, xml-strict, xml-check, xml-holes, ns-repair, package, registry,
+           xml-clean, xml-repair, xml-strict, zipkinds, xml-check, xml-holes, ns-repair, package, registry,
            ref-sweep, rels-rebuild, main-synth, donor, orphan-kinds, crlf-restore, inventory,
            schema-check, schema-close, schema-fill, schema-fit, schema-trim, tiers, verify,
            salvage, ladder, extract, preview, export, report, constants, pipeline
@@ -171,11 +173,12 @@ Departures from PLAN.md, with the reason for each.
 - A package past 64 MB gets no text or sheet preview and no text or sheet export; the image export stays. Measured in the app (Chromium, 2 CPUs, 8 GB): a 195 MB docx with one stored image takes 1.2 s healthy and 2.7 s with its directory removed, at up to 1.1 GB; a workbook with one 360 MB sheet takes 61 s at 5.9 GB because the part is decoded and checked as one string.
 - The second file offered for a Partially repaired result is built only when the package holds less than 32 MiB of XML text. A cut-off pptx with no slides keeps its existing salvage file.
 - The repair path has two steps. Repairing the package keeps as much as it can; the clean text file is the only other candidate. Seam does not build and score several intermediate candidates, such as a package with only the damaged features removed.
+- For xlsb and Visio files Seam does not read the drawings or the sheet data. It places no orphan parts, does not match parts by name, does not rebuild the main part's own relationships and does not cross-check Visio `BackPage` and master ids.
 - Offline use needs the app to be served over HTTPS.
 
 ## Remaining work
 
-- Phase E: xlsb and vsdx at ZIP level, password-protected OOXML with a user-supplied password, OpenDocument, and older .doc, .xls and .ppt salvage into a modern file.
+- Phase E: password-protected OOXML with a user-supplied password, OpenDocument, and older .doc, .xls and .ppt salvage into a modern file.
 - Manual verification in Office (below).
 - Run the suite in Safari.
 - Deployment, after the owner approves.

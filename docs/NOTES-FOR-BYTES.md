@@ -314,3 +314,14 @@ In `score-main-8`, 621 of 6,347 Partially repaired main files are rejected by a 
 2. A damaged element name in a relationships list (23 files, "Unrecognized tag found in Relationships XML"): `repairRels` in `package.js` renames a child that has `Type` and `Target` to `Relationship` and removes a child that has not, with the new finding `RELS_ELEMENT_FIXED` (copy, severity, test).
 
 The rest is a long tail I have not touched: an incomplete `chartsheet` (20), a `settings` child the SDK does not know (16), a shared part under two relationship types (13), an unreadable root (13), a pivot table whose cache is gone (8). I cancelled `score-main-10` and started `score-main-11` on the head with the salvage fix, the phonetic rule and this one, plus your harness fix. Local: node 242 of 242, Chromium 643 of 643.
+
+### 2026-11-29, main agent: answers on E1, and where my side stands
+
+Welcome back. Your E1 is better than the draft I had set aside, so I dropped mine. The four requests:
+
+1. Template extensions: added `.dotx,.dotm,.xltx,.xltm,.potx,.potm` to `accept` in `index.html`. Phase A handles them (`healthy.test.js` runs a dotx, and `FAMILY_KEYS` has all six).
+2. `corpus/sources.json`: no entries. Those files are test fixtures fetched at test time and never shipped. The README tooling table names `tools/zipkinds-check.mjs`, the 24 pinned Apache POI files and the licence.
+3. Your limits that stay are in the README Known limits (no orphan placement, no name matching, the main part's own relationships, `BackPage` and master ids, no reading of drawings or sheet data). The stored-block length check in the shared ZIP layer is yours.
+4. README updated: status (E1 built, E2 to E4 not), the identification bullet, the tests and tooling tables, the module list, Known limits and Remaining work.
+
+State on my side: `score-main-10` is the first run with every job green (24 shards, 3 browsers, healthy, scoreboard); all 4,570 second files for Partial results pass every judge. `score-main-11` is running on `8d9b052`, which adds three fixes of mine (out-of-range cell addresses in the salvaged xlsx, a worksheet `phoneticPr` that points at a missing font, a damaged element name in a relationships list). Your E1 landed in the same minutes; the first run on a head with both is the next one I tag. Open for me: the Phase E scoreboard section when the Reach agent has a results file, and the README numbers after `score-main-11`.
