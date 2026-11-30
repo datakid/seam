@@ -240,3 +240,17 @@ test('relationship lists: an untouched list is not a finding', async () => {
   eq(result.outcome, 'noProblems');
   assert(!result.findings.some((f) => f.code === 'RELS_ELEMENT_FIXED'), 'no finding');
 });
+
+test('root relationships: a damaged type on the relationship to the main part is corrected, not duplicated', async () => {
+  const entries = docxEntries().map(([name, content]) => (name === '_rels/.rels' ? [name, content.replace('officeDocument"', 'officikocument"')] : [name, content]));
+  assert(entries.find(([name]) => name === '_rels/.rels')[1].includes('officikocument'), 'fixture carries the damage');
+  const result = await run('sample.docx', pack(entries));
+  eq(result.outcome, 'repaired');
+  const rels = files(result)['_rels/.rels'];
+  const toMain = rels.match(/<Relationship\b[^>]*Target="word\/document\.xml"[^>]*>/g) || [];
+  eq(toMain.length, 1);
+  assert(/Type="[^"]*\/officeDocument"/.test(toMain[0]), 'type corrected');
+  assert(result.findings.some((f) => f.code === 'ROOT_RELS_FIXED'), 'reported');
+  const second = await run('sample.docx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});

@@ -377,10 +377,16 @@ export function repairRootRels(ctx) {
     setAttr(official[0].node, 'Target', mainPath);
     for (const extra of official.slice(1)) removeNode(extra.node);
   } else {
-    const used = new Set(rels.map((rel) => rel.id));
-    const node = createElement('Relationship', [['Id', nextSeamId(used)], ['Type', REL_OFFICE_DOC], ['Target', mainPath]]);
-    node.parent = root;
-    root.children.push(node);
+    const pointing = rels.filter((rel) => !rel.external && rel.target && resolveTarget('', rel.target).toLowerCase() === mainPath.toLowerCase());
+    if (pointing.length > 0) {
+      setAttr(pointing[0].node, 'Type', REL_OFFICE_DOC);
+      for (const extra of pointing.slice(1)) removeNode(extra.node);
+    } else {
+      const used = new Set(rels.map((rel) => rel.id));
+      const node = createElement('Relationship', [['Id', nextSeamId(used)], ['Type', REL_OFFICE_DOC], ['Target', mainPath]]);
+      node.parent = root;
+      root.children.push(node);
+    }
   }
   touch(ctx, canonical);
   addFinding(ctx, 'ROOT_RELS_FIXED', canonical);
