@@ -6,7 +6,7 @@ import { identify } from '../js/core/identify.js';
 import { odfIdentity } from '../js/core/odf/identify.js';
 import { verifyOdf } from '../js/core/odf/repair.js';
 import { auditZip } from '../js/core/odf/zip-audit.js';
-import { salvageOdf, paragraphsOf, sheetsOf } from '../js/core/odf/salvage.js';
+import { salvageOdf, paragraphsOf, sheetsOf, readable } from '../js/core/odf/salvage.js';
 import { checkManifest, readManifest } from '../js/core/odf/manifest.js';
 import { buildOdf, odfEntries, packOdf, manifestXml, contentXml, MIME, inputFor } from './support/reach/odf-build.mjs';
 import { nodeEnv } from './support/reach/node-env.mjs';
@@ -246,4 +246,21 @@ test('odf: content cut before the document body is reported as missing content',
   assert.ok(codes(result).includes('ODF_NO_CONTENT'), JSON.stringify(codes(result)));
   assert.ok(!codes(result).includes('VERIFY_FAILED'));
   assert.notEqual(result.outcome, 'repaired');
+});
+
+test('odf: a private-use character in intact text is not taken for a hole', async () => {
+  const bytes = buildOdf('text', { paragraphs: ['Symbol  and  in a healthy file.'] });
+  const result = await run(bytes);
+  assert.equal(result.outcome, 'noProblems');
+  assert.deepEqual(codes(result), []);
+});
+
+test('odf: salvage drops garbled tokens and splits very long paragraphs', () => {
+  assert.deepEqual(readable('Clean text <b> stays as it is'), ['Clean text <b> stays as it is']);
+  assert.deepEqual(readable('Good words �bad text:p&gt; more good="x" words'), ['Good words more words']);
+  assert.deepEqual(readable('�� <x>'), []);
+  const long = readable(Array.from({ length: 5000 }, (_, i) => `w${i}`).join(' '));
+  assert.ok(long.length > 2);
+  assert.ok(long.every((p) => p.length <= 8000));
+  assert.equal(long.join(' ').split(' ').length, 5000);
 });

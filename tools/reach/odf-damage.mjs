@@ -19,7 +19,7 @@ const work = resolve(root, flag('work', 'results/work/reach/odf-damage'));
 const seeds = Number(flag('seeds', '2'));
 const sample = Number(flag('sample', '0.5'));
 const pinnedList = flag('pinned', null);
-const pinnedRef = flag('pinned-ref', null);
+const pinnedRoot = `${resolve(flag('pinned-root', '/home/claude/refs/lo'))}/`;
 const fixtureDir = join(root, 'corpus/cache/reach/odf-gen');
 const CHUNK = 40;
 const fixtures = JSON.parse(readFileSync(join(root, 'corpus/reach/manifest.json'), 'utf8')).filter((f) => existsSync(join(fixtureDir, `${f.id}.${f.ext}`)));
@@ -159,6 +159,10 @@ function judge() {
   if (run.status !== 0) throw new Error(`odf-reference.py exited ${run.status}`);
 }
 
+function labelOf(outcome) {
+  return outcome === 'failed' ? 'unrecoverable' : outcome;
+}
+
 function median(values) {
   if (!values.length) return null;
   const s = values.slice().sort((a, b) => a - b);
@@ -183,20 +187,19 @@ function report() {
   for (const f of fixtures) {
     const s = healthySeam[f.id];
     if (!s) continue;
-    rows.push({ id: `reach-odf-gen/${f.id}`, kind: 'odf', healthy: true, label: s.outcome, findings: s.findings.map((x) => x.code), judges: { lo: loOf(join(work, 'healthy', `${f.id}.${f.ext}`)), oxml: null }, recall: null });
+    rows.push({ id: `reach-odf-gen/${f.id}`, kind: 'odf', healthy: true, label: labelOf(s.outcome), findings: s.findings.map((x) => x.code), judges: { lo: loOf(join(work, 'healthy', `${f.id}.${f.ext}`)), oxml: null }, recall: null });
   }
 
   if (existsSync(join(work, 'seam-pinned', 'seam.json'))) {
     const map = JSON.parse(readFileSync(join(work, 'pinned.json'), 'utf8'));
-    const ref = pinnedRef ? readJsonl(pinnedRef) : {};
+    const index = new Map(JSON.parse(readFileSync(join(root, 'corpus/reach/odf.json'), 'utf8')).map((e) => [e.path, e]));
     const pinnedSeam = JSON.parse(readFileSync(join(work, 'seam-pinned', 'seam.json'), 'utf8')).cases;
     for (const [id, path] of Object.entries(map)) {
       const s = pinnedSeam[id];
       if (!s) continue;
-      const r = ref[path];
+      const entry = index.get(path.replace(pinnedRoot, ''));
       const out = s.outputs && s.outputs.output ? join(work, 'seam-pinned', 'outputs', s.outputs.output.file) : null;
-      const inputLoad = r ? r.load === true : null;
-      rows.push({ id: `lo-test-data/${path.replace(/^.*?\/refs\/lo\//, '')}`, kind: 'odf', healthy: inputLoad === true, label: s.outcome, findings: s.findings.map((x) => x.code), judges: { lo: out ? loOf(out) : inputLoad === null ? null : { load: inputLoad }, oxml: null }, recall: null });
+      rows.push({ id: entry ? entry.id : `libreoffice-${path}`, kind: 'odf', healthy: Boolean(entry && entry.healthy), label: labelOf(s.outcome), findings: s.findings.map((x) => x.code), judges: { lo: out ? loOf(out) : null, oxml: null }, recall: null });
     }
   }
 
@@ -214,7 +217,7 @@ function report() {
     const fromSource = recall(pristineOf(c.source), tokens);
     const fromOther = c.otherId ? recall(pristineOf(c.otherId), tokens) : 0;
     const value = out || s.outcome === 'noProblems' ? Math.round(Math.max(fromSource, fromOther) * 1000) / 1000 : null;
-    const row = { id: `reach-odf-damage/${id}`, kind: 'odf', healthy: false, label: s.outcome, findings: s.findings.map((x) => x.code), judges: { lo: out ? loOf(out) : null, oxml: null }, recall: value };
+    const row = { id: `reach-odf-damage/${id}`, kind: 'odf', healthy: false, label: labelOf(s.outcome), findings: s.findings.map((x) => x.code), judges: { lo: out ? loOf(out) : null, oxml: null }, recall: value };
     rows.push(row);
     damaged.push({ ...row, damage: c.kind, inputLoad: s.outcome === 'noProblems' ? loOf(inPath) : null, tier: s.tier });
   }

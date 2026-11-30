@@ -157,9 +157,29 @@ export function buildOds(sheets) {
   return writeOdf(mime, [{ name: 'content.xml', data: encodeUtf8(contentFor(body, ` xmlns:table="${TABLE}"`)) }, { name: 'META-INF/manifest.xml', data: encodeUtf8(manifestFor(mime)) }]);
 }
 
+const GARBLED = /[\uFFFD<>]|="|&(lt|gt|amp);/;
+const LONGEST = 8000;
+
+export function readable(line) {
+  const kept = line.includes('\uFFFD') ? line.split(/\s+/).filter((t) => t && !GARBLED.test(t)).join(' ') : line;
+  if (!kept.trim()) return [];
+  if (kept.length <= LONGEST) return [kept];
+  const out = [];
+  let rest = kept;
+  while (rest.length > LONGEST) {
+    let cut = rest.lastIndexOf(' ', LONGEST);
+    if (cut < LONGEST / 2) cut = LONGEST;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^ /, '');
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
 export function salvageOdf(sources, family) {
   if (family === 'spreadsheet') {
     const sheets = sources.flatMap(sheetsOf);
+    for (const sheet of sheets) sheet.rows = sheet.rows.map((row) => row.map((cell) => (cell.includes('\uFFFD') ? readable(cell).join(' ') : cell)));
     if (sheets.length) {
       const seen = new Map();
       for (const sheet of sheets) {
@@ -171,7 +191,7 @@ export function salvageOdf(sources, family) {
       return { bytes: buildOds(sheets), sub: 'spreadsheet', preview: lines.join('\n').slice(0, 600) };
     }
   }
-  const paragraphs = sources.flatMap(paragraphsOf);
+  const paragraphs = sources.flatMap(paragraphsOf).flatMap(readable);
   if (!paragraphs.length) return null;
   return { bytes: buildOdt(paragraphs), sub: 'text', preview: paragraphs.join('\n').slice(0, 600) };
 }

@@ -9,11 +9,13 @@ const SOURCES = {
 };
 
 function usage() {
-  console.error('usage: node tools/reach/odf-index.mjs <source>=<checkout>:<odf-reference.jsonl> [...]');
+  console.error('usage: node tools/reach/odf-index.mjs <source>=<checkout>:<odf-reference.jsonl>:<odf-conform.jsonl> [...]');
   process.exit(2);
 }
 
-function reasonOf(ref) {
+function reasonOf(ref, issues, size) {
+  if (size === 0) return 'empty file';
+  if (ref.load && issues.length) return `LibreOffice loads it; package issues: ${issues.join(', ')}`;
   if (ref.load) return null;
   if (ref.encrypted) return 'encrypted';
   if (ref.crash) return `crash: ${ref.crash}`;
@@ -25,10 +27,11 @@ const entries = [];
 const args = process.argv.slice(2);
 if (!args.length) usage();
 for (const arg of args) {
-  const m = /^(\w+)=([^:]+):(.+)$/.exec(arg);
+  const m = /^(\w+)=([^:]+):([^:]+):(.+)$/.exec(arg);
   if (!m || !SOURCES[m[1]]) usage();
-  const [, source, checkout, refFile] = m;
+  const [, source, checkout, refFile, conformFile] = m;
   const meta = SOURCES[source];
+  const conform = new Map(readFileSync(conformFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.file, r.issues]));
   for (const line of readFileSync(refFile, 'utf8').split('\n').filter(Boolean)) {
     const ref = JSON.parse(line);
     const path = ref.file.slice(resolve(checkout).length + 1);
@@ -43,8 +46,8 @@ for (const arg of args) {
       commit: meta.commit,
       ext: path.split('.').pop().toLowerCase(),
       bytes: bytes.length,
-      healthy: ref.load === true,
-      reason: reasonOf(ref)
+      healthy: ref.load === true && bytes.length > 0 && (conform.get(ref.file) || ['not checked']).length === 0,
+      reason: reasonOf(ref, conform.get(ref.file) || ['not checked'], bytes.length)
     });
   }
 }

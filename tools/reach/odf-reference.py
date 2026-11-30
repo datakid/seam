@@ -1,5 +1,7 @@
 import json
+import threading
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -47,7 +49,7 @@ class Recorder(unohelper.Base, XInteractionHandler):
 def start_office(profile):
     args = ['soffice', f'-env:UserInstallation=file://{profile}', '--headless', '--norestore', '--nolockcheck', '--invisible',
             f'--accept=socket,host=127.0.0.1,port={PORT};urp;StarOffice.ComponentContext']
-    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     local = uno.getComponentContext()
     resolver = local.ServiceManager.createInstanceWithContext('com.sun.star.bridge.UnoUrlResolver', local)
     for _ in range(120):
@@ -57,8 +59,19 @@ def start_office(profile):
             return proc, desktop
         except Exception:
             time.sleep(0.5)
-    proc.kill()
+    kill_office(proc)
     raise RuntimeError('office did not start')
+
+
+def kill_office(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=30)
+    except Exception:
+        pass
 
 
 def package_facts(path):
@@ -80,6 +93,9 @@ def package_facts(path):
     except Exception as error:
         facts['error'] = str(error)[:200]
     return facts
+
+
+LIMIT = 180
 
 
 def judge(desktop, path):
@@ -133,18 +149,23 @@ def main():
                 continue
             row = {'file': path, **package_facts(path)}
             for attempt in range(2):
+                fired = threading.Event()
+                timer = threading.Timer(LIMIT, lambda p=proc: (fired.set(), kill_office(p)))
+                timer.start()
                 try:
                     row.update(judge(desktop, path))
                     row.pop('crash', None)
-                    break
                 except Exception as error:
                     row['crash'] = str(error)[:200]
-                    try:
-                        proc.kill()
-                        proc.wait(timeout=30)
-                    except Exception:
-                        pass
+                finally:
+                    timer.cancel()
+                if fired.is_set():
+                    row = {'file': path, **package_facts(path), 'load': None, 'timeout': LIMIT}
+                if fired.is_set() or 'crash' in row:
+                    kill_office(proc)
                     proc, desktop = start_office(profile)
+                if fired.is_set() or 'crash' not in row:
+                    break
             out.write(json.dumps(row) + '\n')
             out.flush()
             count += 1
@@ -153,12 +174,15 @@ def main():
                     desktop.terminate()
                 except Exception:
                     pass
-                proc.wait(timeout=30)
+                time.sleep(1)
+                kill_office(proc)
                 proc, desktop = start_office(profile)
     try:
         desktop.terminate()
     except Exception:
         pass
+    time.sleep(1)
+    kill_office(proc)
 
 
 if __name__ == '__main__':
