@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { extractText, recall } from './text-extract.mjs';
 import { loadManifest, cachePath } from './corpus-fetch.mjs';
+import { reachStats, reachLines, reachProblems } from './lib/reach-section.mjs';
 import { keptSources, sdkJudgement, sdkBlind, judgeVerdict, hasVerdict } from './lib/judge-verdict.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,6 +19,9 @@ const damagedDirs = flag('damaged', 'results/work/damaged').split(',').map((d) =
 const outDir = resolve(root, flag('out', 'results'));
 const label = flag('label', 'local');
 const gate = args.includes('--gate');
+const reachFile = resolve(root, flag('reach', 'results/work/reach/cases.json'));
+const reachRows = existsSync(reachFile) ? JSON.parse(readFileSync(reachFile, 'utf8')) : null;
+const reachResult = reachRows && reachRows.length > 0 ? reachStats(reachRows) : null;
 const browsersPath = join(outDir, 'browsers.txt');
 const browsersText = existsSync(browsersPath) ? readFileSync(browsersPath, 'utf8').trim() : '';
 const triage = (() => {
@@ -497,6 +501,11 @@ if (rejectedExtras.length > 0) {
   for (const o of rejectedExtras.slice(0, 40)) md.push(`| ${o.file} | ${o.kind} | ${o.extraLo ? o.extraLo.load : 'not run'} | ${o.extraSdk ? o.extraSdk.opens : 'not run'} | ${o.extraSdk ? o.extraSdk.errors : 'not run'} |`);
 }
 md.push('');
+md.push('## 3c. Phase E: OpenDocument and older binary files');
+md.push('');
+if (reachResult) for (const line of reachLines(reachResult)) md.push(line);
+else md.push('Not run.');
+md.push('');
 md.push('## 4. Time and memory');
 md.push('');
 md.push(`Median ${num(board.performance.medianMs, 0)} ms, 95th percentile ${num(board.performance.p95Ms, 0)} ms, slowest ${num(board.performance.maxMs, 0)} ms. Highest heap growth ${num(board.performance.maxPeakMB, 1)} MB. Method: ${board.performance.memoryMethod}.`);
@@ -524,6 +533,7 @@ if (gate) {
   if (overLabels.length > 0) problems.push(`${overLabels.length} outputs labelled Repaired that a judge rejects`);
   if (crlfRows.length >= 30 && exits.b.crlfOk === false) problems.push(`crlf cases at Repaired with recall ${RECALL_OK}: ${crlfGood} of ${crlfRows.length}, gate ${CRLF_GATE * 100}%`);
   if (exits.b.unexplainedLosses > 0) problems.push(`${exits.b.unexplainedLosses} cases lose more than ${RECALL_LOSS} of recall against the end of Phase A without an explanation`);
+  if (reachResult) problems.push(...reachProblems(reachResult));
   if (problems.length > 0) {
     console.error(`gate failed: ${problems.join('; ')}`);
     process.exit(1);
