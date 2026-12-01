@@ -424,6 +424,7 @@ copy.odf = {
     ODF_LISTED_MISSING: (d) => `${d.n} ${plural(d.n, 'file listed', 'files listed')} in the manifest ${plural(d.n, 'is', 'are')} not in the package (${d.names}). What ${plural(d.n, 'it', 'they')} held is lost, and ${plural(d.n, 'its entry was', 'their entries were')} removed.`,
     ODF_MANIFEST_ENTRY_ADDED: (d) => `Added ${d.n} manifest ${plural(d.n, 'entry', 'entries')} for files in the package that were not listed.`,
     ODF_MANIFEST_ROOT_FIXED: () => 'The manifest entry for the whole document was missing or named the wrong document type. It was corrected.',
+    ODF_MANIFEST_VERSION_FIXED: (d) => `The manifest said the document uses OpenDocument ${d.from}, but the content uses ${d.to}. LibreOffice refuses files where these differ. The manifest now says ${d.to}.`,
     ODF_MANIFEST_DUPLICATE_REMOVED: (d) => `Removed ${d.n} duplicate manifest ${plural(d.n, 'entry', 'entries')}.`,
     ODF_ZIP_IRREGULAR: (d) =>
       `The ZIP structure had problems that stop some apps, including LibreOffice, from opening the file: ${(Array.isArray(d.issues) ? d.issues : [d.issues])

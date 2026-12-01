@@ -18,6 +18,15 @@ function latin(b, from, to) {
   return out;
 }
 
+function hasZip64(b, from, length) {
+  for (let at = from; at + 4 <= from + length; at += 4 + u16(b, at + 2)) if (u16(b, at) === 1) return true;
+  return false;
+}
+
+function agrees(local, central, wide) {
+  return local === 0 || local === central || (wide && local === 0xffffffff);
+}
+
 function findEocd(b) {
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (sig(b, i, 5, 6)) return i;
   return -1;
@@ -59,8 +68,10 @@ export function auditZip(bytes, base = 0) {
     const lmethod = u16(bytes, local + 8);
     const lnameLength = u16(bytes, local + 26);
     const lextra = u16(bytes, local + 28);
-    if (lnameLength !== nameLength || latin(bytes, local + 30, local + 30 + lnameLength) !== name || lmethod !== method || (lflags & 8) !== (flags & 8)) issues.add('header');
+    if (lnameLength !== nameLength || latin(bytes, local + 30, local + 30 + lnameLength) !== name || lmethod !== method || ((lflags ^ flags) & ~0x806) !== 0) issues.add('header');
     else if (!(lflags & 8) && (u32(bytes, local + 14) !== crc || u32(bytes, local + 18) !== csize || u32(bytes, local + 22) !== usize)) issues.add('header');
+    else if ((lflags & 8) && (!agrees(u32(bytes, local + 14), crc, false) || !agrees(u32(bytes, local + 18), csize, true) || !agrees(u32(bytes, local + 22), usize, true))) issues.add('header');
+    else if ((lflags & 8) && u16(bytes, local + 4) >= 45 && !hasZip64(bytes, local + 30 + lnameLength, lextra)) issues.add('header');
     let end = local + 30 + lnameLength + lextra + csize;
     if (flags & 8) {
       const at16 = sig(bytes, end, 7, 8) ? end + 4 : end;

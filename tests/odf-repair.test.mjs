@@ -6,6 +6,7 @@ import { identify } from '../js/core/identify.js';
 import { odfIdentity } from '../js/core/odf/identify.js';
 import { verifyOdf } from '../js/core/odf/repair.js';
 import { auditZip } from '../js/core/odf/zip-audit.js';
+import { crc32 } from '../js/core/crc32.js';
 import { salvageOdf, paragraphsOf, sheetsOf, readable } from '../js/core/odf/salvage.js';
 import { checkManifest, readManifest } from '../js/core/odf/manifest.js';
 import { buildOdf, odfEntries, packOdf, manifestXml, contentXml, MIME, inputFor } from './support/reach/odf-build.mjs';
@@ -263,4 +264,138 @@ test('odf: salvage drops garbled tokens and splits very long paragraphs', () => 
   assert.ok(long.length > 2);
   assert.ok(long.every((p) => p.length <= 8000));
   assert.equal(long.join(' ').split(' ').length, 5000);
+});
+
+const asVersion = (entries, version) => entries.map(([n, c]) => (typeof c === 'string' && n.endsWith('.xml') && n !== 'META-INF/manifest.xml' ? [n, c.replace('office:version="1.2"', version ? `office:version="${version}"` : '')] : [n, c]));
+const manifestOf = (files) => strFromU8(files['META-INF/manifest.xml']);
+const rootEntry = (text) => /<manifest:file-entry[^>]*full-path="\/"[^>]*>/.exec(text)[0];
+const rootElement = (text) => /<manifest:manifest[^>]*>/.exec(text)[0];
+
+test('odf: a rebuilt manifest carries the version the content declares', async () => {
+  const result = await run(packOdf(without(asVersion(odfEntries('text'), '1.3'), 'META-INF/manifest.xml')));
+  assert.deepEqual(codes(result), ['ODF_MANIFEST_REBUILT']);
+  const text = manifestOf(await assertVerified(result));
+  assert.match(rootElement(text), /manifest:version="1.3"/);
+  assert.match(rootEntry(text), /manifest:version="1.3"/);
+  const old = await run(packOdf(without(asVersion(odfEntries('text'), null), 'META-INF/manifest.xml')));
+  assert.deepEqual(codes(old), ['ODF_MANIFEST_REBUILT']);
+  assert.doesNotMatch(manifestOf(await assertVerified(old)), /manifest:version=/);
+});
+
+test('odf: a manifest version that disagrees with the content is corrected', async () => {
+  const result = await run(packOdf(asVersion(odfEntries('text'), '1.3')));
+  assert.equal(result.outcome, 'repaired');
+  assert.deepEqual(codes(result), ['ODF_MANIFEST_VERSION_FIXED']);
+  assert.match(result.findings[0].text, /1\.2.*1\.3/);
+  const text = manifestOf(await assertVerified(result));
+  assert.match(rootElement(text), /manifest:version="1.3"/);
+  assert.match(rootEntry(text), /manifest:version="1.3"/);
+  assert.match(rootEntry(text), /media-type="application\/vnd\.oasis\.opendocument\.text"/);
+});
+
+test('odf: manifest versions LibreOffice accepts are left alone', async () => {
+  const entryOnly = (m) => m.replace(/(<manifest:manifest[^>]*) manifest:version="1.2"/, '$1').replace('full-path="/" manifest:version="1.2"', 'full-path="/" manifest:version="1.3"');
+  const entryWins = (m) => m.replace('full-path="/" manifest:version="1.2"', 'full-path="/" manifest:version="1.3"');
+  const none = (m) => m.replace(/ manifest:version="1.2"/g, '');
+  for (const edit of [entryOnly, entryWins, none]) {
+    const result = await run(packOdf(replace(asVersion(odfEntries('text'), '1.3'), 'META-INF/manifest.xml', edit)));
+    assert.equal(result.outcome, 'noProblems', edit.name);
+    assert.deepEqual(codes(result), [], edit.name);
+  }
+});
+
+test('odf: fixing the root type keeps the other attributes of the root entry', async () => {
+  const result = await run(buildOdf('text', { manifest: manifestXml(MIME.presentation, [['content.xml', 'text/xml'], ['styles.xml', 'text/xml'], ['meta.xml', 'text/xml']]) }));
+  assert.deepEqual(codes(result), ['ODF_MANIFEST_ROOT_FIXED']);
+  const entry = rootEntry(manifestOf(await assertVerified(result)));
+  assert.match(entry, /manifest:version="1.2"/);
+  assert.match(entry, /media-type="application\/vnd\.oasis\.opendocument\.text"/);
+});
+
+test('odf: added sub-document entries carry their own version', () => {
+  const subdocs = new Map([['Object 1/', 'application/vnd.oasis.opendocument.chart']]);
+  const versions = new Map([['/', '1.3'], ['Object 1/', '1.3']]);
+  const rebuilt = checkManifest(null, ['content.xml', 'Object 1/content.xml'], MIME.text, subdocs, versions);
+  assert.match(rebuilt.text, /full-path="Object 1\/" manifest:media-type="application\/vnd\.oasis\.opendocument\.chart" manifest:version="1.3"/);
+  const listed = readManifest(manifestXml(MIME.text, [['content.xml', 'text/xml'], ['Object 1/content.xml', 'text/xml']]).replace(/1\.2/g, '1.3'));
+  const added = checkManifest(listed, ['content.xml', 'Object 1/content.xml'], MIME.text, subdocs, versions);
+  assert.deepEqual(added.findings.map(([code]) => code), ['ODF_MANIFEST_ENTRY_ADDED']);
+  assert.match(added.text, /full-path="Object 1\/"[^>]*manifest:version="1.3"/);
+});
+
+function withDescriptors(entries, edit = () => {}) {
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  const enc = new TextEncoder();
+  for (const [name, content] of entries) {
+    const data = typeof content === 'string' ? enc.encode(content) : content;
+    const nameBytes = enc.encode(name);
+    const crc = crc32(data);
+    const fields = { version: 20, flags: name === 'mimetype' ? 0 : 0x808, crc, csize: data.length, usize: data.length, localCrc: 0, localCsize: 0, localUsize: 0 };
+    if (name === 'mimetype') Object.assign(fields, { localCrc: crc, localCsize: data.length, localUsize: data.length });
+    edit(name, fields);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, fields.version, true);
+    local.setUint16(6, fields.flags & 0xffff, true);
+    local.setUint32(14, fields.localCrc, true);
+    local.setUint32(18, fields.localCsize, true);
+    local.setUint32(22, fields.localUsize, true);
+    local.setUint16(26, nameBytes.length, true);
+    parts.push(new Uint8Array(local.buffer), nameBytes, data);
+    let size = 30 + nameBytes.length + data.length;
+    if (fields.flags & 8) {
+      const dd = new DataView(new ArrayBuffer(16));
+      dd.setUint32(0, 0x08074b50, true);
+      dd.setUint32(4, crc, true);
+      dd.setUint32(8, data.length, true);
+      dd.setUint32(12, data.length, true);
+      parts.push(new Uint8Array(dd.buffer));
+      size += 16;
+    }
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true);
+    cd.setUint16(4, 20, true);
+    cd.setUint16(6, 20, true);
+    cd.setUint16(8, (fields.centralFlags ?? fields.flags) & 0xffff, true);
+    cd.setUint32(16, crc, true);
+    cd.setUint32(20, data.length, true);
+    cd.setUint32(24, data.length, true);
+    cd.setUint16(28, nameBytes.length, true);
+    cd.setUint32(42, offset, true);
+    central.push(new Uint8Array(cd.buffer), nameBytes);
+    offset += size;
+  }
+  const cdSize = central.reduce((n, b) => n + b.length, 0);
+  const eocd = new DataView(new ArrayBuffer(22));
+  eocd.setUint32(0, 0x06054b50, true);
+  eocd.setUint16(8, entries.length, true);
+  eocd.setUint16(10, entries.length, true);
+  eocd.setUint32(12, cdSize, true);
+  eocd.setUint32(16, offset, true);
+  const all = [...parts, ...central, new Uint8Array(eocd.buffer)];
+  const out = new Uint8Array(all.reduce((n, b) => n + b.length, 0));
+  let at = 0;
+  for (const b of all) {
+    out.set(b, at);
+    at += b.length;
+  }
+  return out;
+}
+
+test('odf: local headers LibreOffice would refuse next to a data descriptor are found', async () => {
+  const entries = odfEntries('text');
+  assert.deepEqual(auditZip(withDescriptors(entries)), []);
+  assert.deepEqual(auditZip(withDescriptors(entries, (name, f) => name === 'meta.xml' && Object.assign(f, { localCrc: f.crc, localCsize: f.csize, localUsize: f.usize }))), []);
+  const wrongSize = withDescriptors(entries, (name, f) => name === 'meta.xml' && Object.assign(f, { localCsize: f.csize + 0x40000 }));
+  assert.deepEqual(auditZip(wrongSize), ['header']);
+  assert.deepEqual(auditZip(withDescriptors(entries, (name, f) => name === 'meta.xml' && Object.assign(f, { localCrc: f.crc ^ 1 }))), ['header']);
+  assert.deepEqual(auditZip(withDescriptors(entries, (name, f) => name === 'meta.xml' && Object.assign(f, { centralFlags: f.flags | 0x1000 }))), ['header']);
+  assert.deepEqual(auditZip(withDescriptors(entries, (name, f) => name === 'meta.xml' && Object.assign(f, { centralFlags: f.flags | 0x0004 }))), []);
+  assert.deepEqual(auditZip(withDescriptors(entries, (name, f) => name === 'meta.xml' && Object.assign(f, { version: 52 }))), ['header']);
+  const result = await run(wrongSize);
+  assert.equal(result.outcome, 'repaired');
+  assert.deepEqual(codes(result), ['ODF_ZIP_IRREGULAR']);
+  await assertVerified(result);
 });

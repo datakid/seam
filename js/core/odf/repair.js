@@ -294,6 +294,23 @@ function subdocuments(ctx) {
   return out;
 }
 
+const VERSION_PARTS = ['content.xml', 'styles.xml', 'meta.xml', 'settings.xml'];
+
+function odfVersion(ctx, dir = '') {
+  for (const name of VERSION_PARTS) {
+    const root = treeOf(ctx, `${dir}${name}`);
+    const version = root ? getAttrLocal(root, 'version') : null;
+    if (version) return version;
+  }
+  return null;
+}
+
+function versionsOf(ctx, subdocs) {
+  const out = new Map([['/', odfVersion(ctx)]]);
+  for (const dir of subdocs.keys()) out.set(dir, odfVersion(ctx, dir));
+  return out;
+}
+
 function decodeUri(value) {
   try {
     return decodeURIComponent(value);
@@ -512,7 +529,8 @@ export async function repairOdf(identity, bytes, input, env, transfer = null) {
   const manifestNow = ctx.parts.get('META-INF/manifest.xml');
   const manifest = manifestNow ? readManifest(textOfPart(manifestNow)) : null;
   const fileNames = () => Array.from(ctx.parts.keys()).filter((name) => !name.endsWith('/'));
-  let checked = checkManifest(manifest, fileNames(), mime, subdocuments(ctx));
+  const subdocs = subdocuments(ctx);
+  let checked = checkManifest(manifest, fileNames(), mime, subdocs, versionsOf(ctx, subdocs));
   for (const [code, data, soft] of checked.findings) if (!soft) add(ctx, code, 'META-INF/manifest.xml', data);
   const rebuilt = new Set(['META-INF/manifest.xml', 'mimetype']);
   const fresh = checked.findings.some(([code]) => code === 'ODF_MANIFEST_REBUILT');
@@ -526,7 +544,8 @@ export async function repairOdf(identity, bytes, input, env, transfer = null) {
   if (signatures.length && !untouched) {
     for (const name of signatures) ctx.parts.delete(name);
     add(ctx, 'ODF_SIGNATURE_REMOVED');
-    checked = checkManifest(manifest, fileNames(), mime, subdocuments(ctx));
+    const remaining = subdocuments(ctx);
+    checked = checkManifest(manifest, fileNames(), mime, remaining, versionsOf(ctx, remaining));
   }
   for (const [code, data, quiet] of checked.findings) if (quiet) add(ctx, code, 'META-INF/manifest.xml', data);
   if (checked.text !== null) {
