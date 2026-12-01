@@ -1,6 +1,6 @@
 import { test, assert, eq, bytesEqual } from './harness.js';
 import { Zip, ZipDeflate } from '../vendor/fflate.module.js';
-import { docx, xlsx, pptx, docm, unpack, words } from './fixtures.js';
+import { docx, xlsx, pptx, docm, unpack, words, randomBytes } from './fixtures.js';
 import { deleteDirectory, prefixRandom, truncate, localEntry } from './corrupt.js';
 import { identify } from '../js/core/identify.js';
 import { strictRead, normalizeName } from '../js/core/zip-read.js';
@@ -150,6 +150,130 @@ test('data descriptors: streamed archives recover without a directory', () => {
     eq(entry.state, 'ok');
     assert(bytesEqual(entry.data, data), `${name} bytes`);
   }
+});
+
+function storedStream(data, size) {
+  const parts = [];
+  for (let at = 0; at < data.length || at === 0; at += size) {
+    const chunk = data.subarray(at, at + size);
+    const last = at + size >= data.length;
+    parts.push(Uint8Array.of(last ? 1 : 0, chunk.length & 255, chunk.length >> 8, ~chunk.length & 255, (~chunk.length >> 8) & 255), chunk);
+    if (last) break;
+  }
+  return concat(parts);
+}
+
+function concat(parts) {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+function field(size, write) {
+  const out = new Uint8Array(size);
+  write(new DataView(out.buffer));
+  return out;
+}
+
+function descriptorArchive(entries, blockSize) {
+  const body = [];
+  const directory = [];
+  const placed = [];
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const label = new TextEncoder().encode(name);
+    const packed = storedStream(data, blockSize);
+    const crc = crc32(data);
+    const local = field(30, (v) => {
+      v.setUint32(0, 0x04034b50, true);
+      v.setUint16(4, 20, true);
+      v.setUint16(6, 8, true);
+      v.setUint16(8, 8, true);
+      v.setUint16(26, label.length, true);
+    });
+    const descriptor = field(16, (v) => {
+      v.setUint32(0, 0x08074b50, true);
+      v.setUint32(4, crc, true);
+      v.setUint32(8, packed.length, true);
+      v.setUint32(12, data.length, true);
+    });
+    const central = field(46, (v) => {
+      v.setUint32(0, 0x02014b50, true);
+      v.setUint16(4, 20, true);
+      v.setUint16(6, 20, true);
+      v.setUint16(8, 8, true);
+      v.setUint16(10, 8, true);
+      v.setUint32(16, crc, true);
+      v.setUint32(20, packed.length, true);
+      v.setUint32(24, data.length, true);
+      v.setUint16(28, label.length, true);
+      v.setUint32(42, offset, true);
+    });
+    placed.push({ name, start: offset + 30 + label.length, size: packed.length });
+    body.push(local, label, packed, descriptor);
+    directory.push(central, label);
+    offset += local.length + label.length + packed.length + descriptor.length;
+  }
+  const dir = concat(directory);
+  const end = field(22, (v) => {
+    v.setUint32(0, 0x06054b50, true);
+    v.setUint16(8, entries.length, true);
+    v.setUint16(10, entries.length, true);
+    v.setUint32(12, dir.length, true);
+    v.setUint32(16, offset, true);
+  });
+  return { bytes: concat([...body, dir, end]), placed, directoryAt: offset };
+}
+
+function droppedBlock(entries, index, blockSize = 20000) {
+  const built = descriptorArchive(entries, blockSize);
+  const first = built.placed[0];
+  const from = first.start + index * (blockSize + 5);
+  const broken = concat([built.bytes.subarray(0, from), built.bytes.subarray(from + blockSize + 5)]);
+  return { archive: built.bytes, broken, directoryAt: built.directoryAt - (blockSize + 5) };
+}
+
+test('data descriptors: an entry that lost a whole block inside its stream is not called ok', () => {
+  const xml = new TextEncoder().encode('<r>' + words(2, 3000) + '</r>');
+  const entries = [['big.bin', randomBytes(3, 200000)], ['next.xml', xml], ['last.xml', xml]];
+  const { broken } = droppedBlock(entries, 1);
+  const strict = strictRead(broken, 0);
+  for (const hints of [[], strict.entries]) {
+    const result = recoverEntries(broken, hints);
+    const big = result.entries.find((e) => e.name === 'big.bin');
+    assert(big.state === 'partial' || big.state === 'crcMismatch', `state ${big.state} with ${hints.length} hints`);
+    assert(big.data.length > 0, 'the bytes that are there are kept');
+    assert(big.data.length < 200000, 'and no more than there are');
+    for (const name of ['next.xml', 'last.xml']) {
+      const part = result.entries.find((e) => e.name === name);
+      eq(part.state, 'ok', name);
+      assert(bytesEqual(part.data, xml), `${name} bytes`);
+    }
+  }
+});
+
+test('data descriptors: the same loss without a central directory is found from the descriptor', () => {
+  const xml = new TextEncoder().encode('<r>' + words(2, 3000) + '</r>');
+  const entries = [['big.bin', randomBytes(3, 200000)], ['next.xml', xml]];
+  const { broken, directoryAt } = droppedBlock(entries, 2);
+  const result = recoverEntries(broken.slice(0, directoryAt));
+  const big = result.entries.find((e) => e.name === 'big.bin');
+  assert(big.state !== 'ok', `state ${big.state}`);
+  eq(result.entries.find((e) => e.name === 'next.xml').state, 'ok');
+});
+
+test('data descriptors: an undamaged archive written with descriptors stays ok, with and without the directory', () => {
+  const xml = new TextEncoder().encode('<r>' + words(2, 3000) + '</r>');
+  const entries = [['big.bin', randomBytes(3, 200000)], ['next.xml', xml]];
+  const { archive, directoryAt } = droppedBlock(entries, 1);
+  const strict = strictRead(archive, 0);
+  eq(strict.intact, true);
+  sameParts(recoverEntries(archive, strict.entries).entries, entries);
+  sameParts(recoverEntries(archive.slice(0, directoryAt + 20005)).entries, entries);
 });
 
 test('names: backslashes, leading slash and dot segments are normalised; dot-dot is rejected', () => {

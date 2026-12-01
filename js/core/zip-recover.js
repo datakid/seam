@@ -141,10 +141,11 @@ function recoverEntry(bytes, header, hint) {
   }
 
   const candidates = candidatesAfter(bytes, h.dataStart);
+  const hintedCrc = hint && hint.dataStart === h.dataStart && hint.crc ? hint.crc : null;
   let mismatch = null;
   for (const c of candidates) {
     let end = c.at;
-    let expected = h.crc !== 0 ? h.crc : null;
+    let expected = h.crc !== 0 ? h.crc : hintedCrc;
     let size = null;
     let next = c.at;
     if (c.kind === 'descriptor') {
@@ -158,6 +159,7 @@ function recoverEntry(bytes, header, hint) {
     }
     const data = tryDecode(bytes.subarray(h.dataStart, end), h.method);
     if (!data) continue;
+    if (expected === null && mismatch) continue;
     if (expected === null || crc32(data) === expected) return { ...base, data, state: 'ok', expectedSize: data.length, nextPos: next };
     if (!mismatch) {
       mismatch = { ...base, data, state: 'crcMismatch', expectedSize: data.length, nextPos: next };
