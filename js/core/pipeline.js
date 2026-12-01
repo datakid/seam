@@ -253,7 +253,7 @@ async function processXml(ctx, part, env) {
     return;
   }
   const decoded = decodeXml(part.bytes);
-  const holed = resolveHoles(decoded.text);
+  const holed = part.holeBytes > 0 ? resolveHoles(decoded.text) : { text: decoded.text, holes: 0 };
   const cleaned = cleanChars(holed.text);
   const named = repairNamespaces(cleaned.text);
   const declared = repairDeclaration(named.text);

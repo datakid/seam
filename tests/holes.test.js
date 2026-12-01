@@ -1,7 +1,7 @@
 import { test, assert, eq, bytesEqual, env } from './harness.js';
 import { unzipSync, strFromU8 } from '../vendor/fflate.module.js';
 import { prng, words, docxEntries, pack } from './fixtures.js';
-import { localEntry } from './corrupt.js';
+import { localEntry, deleteDirectory } from './corrupt.js';
 import { runPipeline } from '../js/core/pipeline.js';
 import { verifyPackage } from '../js/core/verify.js';
 import { repairXml, looksWellFormed } from '../js/core/xml-repair.js';
@@ -186,4 +186,22 @@ test('holes: a zeroed run inside document.xml keeps text after the damage and st
   assert(runsOut.length > texts.length * 0.5, `kept ${runsOut.length} of ${texts.length} text runs`);
   const late = new Set(texts.slice(Math.floor(texts.length * 0.9)));
   assert(runsOut.some((t) => late.has(t)), 'nothing recovered from the last tenth');
+});
+
+test('holes: a healthy file that contains the hole marker character is left alone', async () => {
+  const entries = docxEntries().map(([name, content]) => (name === 'word/document.xml' ? [name, content.replace('<w:body>', `<w:body><w:p><w:r><w:t>Symbol ${S} here</w:t></w:r></w:p>`)] : [name, content]));
+  const bytes = pack(entries);
+  const result = await runPipeline({ name: 'Symbols.docx', size: bytes.length, buffer: bytes.slice().buffer }, env);
+  eq(result.outcome, 'noProblems');
+  assert(result.output === null, 'no output');
+  assert(!result.findings.some((f) => f.code === 'XML_HOLE_DROPPED'), 'no hole finding');
+});
+
+test('holes: the marker character survives a repair elsewhere in the package', async () => {
+  const entries = docxEntries().map(([name, content]) => (name === 'word/document.xml' ? [name, content.replace('<w:body>', `<w:body><w:p><w:r><w:t>Symbol ${S} here</w:t></w:r></w:p>`)] : [name, content]));
+  const damaged = deleteDirectory(pack(entries));
+  const result = await runPipeline({ name: 'Symbols.docx', size: damaged.length, buffer: damaged.slice().buffer }, env);
+  assert(result.output, 'an output exists');
+  const document = strFromU8(unzipSync(new Uint8Array(result.output.bytes))['word/document.xml']);
+  assert(document.includes(`Symbol ${S} here`), 'character kept');
 });
