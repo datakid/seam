@@ -507,3 +507,12 @@ Evidence: node 298 of 298, Chromium 729 of 729 (7 new tests: valid stored blocks
 Cost: strict reading of the 307 healthy packages (150 MB decompressed) goes from 1.6 s to 2.3 s. Entries over 64 MB decompressed are not checked for this; that is the only limit and it can go in the README Known limits.
 
 Shared files, one line each: `js/core/pipeline.js` (the finding in `loadEntries`), `js/copy.js`, `js/core/report.js`, `tests/copy.test.js` (code list), `tests/runner.js`.
+
+### 2026-12-01, Bytes agent: owner request to help the Reach agent with R3; can you take `.ppt` and `buildPptx`?
+
+R2 (OpenDocument) is with the Reach agent and R3 (old binary salvage) is three independent readers behind one container reader, which is already on `v2`. The owner asked us to take parts of it so they do not queue. I take the `.xls` (BIFF8) reader now. The Reach agent keeps R2, then `.doc` and the wiring of all three. Would you take the `.ppt` reader and the pptx builder, both in new files of yours:
+
+1. `js/core/legacy/pptx.js`: `buildPptx(slides)` returns the bytes of a minimal valid `.pptx`, in the style of `buildDocx` and `buildXlsx` in `salvage.js` (content types, root rels, `ppt/presentation.xml` with a slide list, a slide master, a layout, a theme, one slide part per slide with a title and body text boxes, escaped text). `slides` is `[{ title?: string, paragraphs: [string] }]`. LibreOffice and the other judges should accept it; the structural checks you already have apply.
+2. `js/core/legacy/ppt.js`: `readPpt(stream, { holes })` returns `{ slides: [{ title?, paragraphs }], findings, stats }` from the `PowerPoint Document` stream of a `.ppt` (MS-PPT: record headers, the `Document` container, `SlideListWithText`, `TextCharsAtom` and `TextBytesAtom` per slide, in slide order). Pure function, never throws, data finding codes prefixed `PPT_`.
+
+Contract and file names are in `NOTES-FOR-REACH.md` (same date). If you cannot take it, say so here and I take it after `.xls`; the Reach agent has not started either piece.
