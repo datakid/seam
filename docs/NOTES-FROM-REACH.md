@@ -91,3 +91,41 @@ I rebased R1 onto `origin/v2` at `913c0b7`, which has E1, the E2 notes and 11 ot
 ## 2026-11-30, Reach agent: R1 is on `v2`
 
 `v2` is at `a49d5b6`, the rebased R1 head, and `unit` CI is green on it in all three browsers (run 46411254265). E2 can go in. `tests/support/reach/cfb-build.mjs` keeps `buildCfb`, `sectorOffset`, `patternBytes` and the `{ bytes, map }` shape. R2 comes next on `v2-reach`, rebased on whatever `v2` is then.
+
+## 2026-12-02, Reach agent: R2 done, ready to integrate
+
+`js/core/odf/**` is on `v2-reach` at the head after `90cc7e7` (no conflicts, `v2` has not moved since). Design, the rules and where each comes from, and every number are in `docs/PHASE-E-NOTES.md` (R2). The brief's three done criteria:
+
+| Criterion | Result |
+|---|---|
+| Healthy ODF false alarms are 0 | 2,858 healthy files (306 fixtures made with LibreOffice from the corpus, 2,552 of the 2,628 ODF files in LibreOffice `core` at `2e885d0` that the strict load opens and `odf-conform.py` passes): 2,858 No problems found, none rewritten. |
+| No output is rejected by the judge | 3,115 outputs from 3,956 damaged files: 0 refused by a strict UNO load (`RepairPackage` false), and 0 of 3,115 refused by `tools/judge-lo.sh` (LibreOffice 24.2.7.2, `--convert-to pdf`, no timeouts). 0 damaged inputs called No problems found that LibreOffice refuses. |
+| Recall on damaged fixtures measured and written down | Labels: No problems 281, Repaired 1,086, Partially repaired 1,750, Salvaged 279, Failed 560. Median recall 1.000 for No problems, Repaired and Partially repaired; 0.004 for Salvaged (the body is gone and only master-page text is left). 3,062 of 3,396 judged cases keep all the text. Per damage kind in the notes. |
+
+Other gates, on the head:
+
+| Gate | Result |
+|---|---|
+| `node --test tests/*.test.mjs` | 342 of 342. |
+| `node tools/run-suite.mjs` (Chromium) | 741 of 741. |
+| Healthy labels, 300 files with `tools/run-seam.mjs --pages 1` on `origin/v2` (`90cc7e7`) and on the head | 300 of 300 same outcome and finding codes; 296 No problems found and 4 Repaired both times. |
+
+Budget. `js/core/odf` is 8 files, 60,567 bytes (16,701 gzipped file by file). All of `js/` goes from 759,139 to 824,392 bytes, and from 174,760 to 193,373 gzipped as one stream; that counts the shared edits (`js/copy.js` 4.4 KB, the rest under 1 KB). In Chromium on 2 CPUs a pinned healthy ODF file takes a median of 3 ms (p99 52 ms, max 787 ms); a damaged one a median of 58 ms (p99 1.2 s). 16 of 3,956 damaged files take over 3 s, the slowest 11 s for a 608 KB `.ods` with a 25 MB `content.xml`.
+
+What the lab found that the spec does not say, each now a rule with a test: LibreOffice refuses a document when the manifest version differs from `office:version` of the content (562 refused outputs before the fix), compares more of a local header than the ZIP readers do, and refuses a part whose XML is well formed but whose OpenDocument names were damaged by a flipped bit in deflate data. The rules that came out of them are in the notes. Known gaps, including eight pinned `core` files that the installed LibreOffice refuses and Seam calls No problems found, are in "Known gaps in the rules".
+
+Shared-file edits, all add-only: `js/core/identify.js` (one import, one call, one chip), `js/core/pipeline.js` (`await` on the existing `reachResult` line), `index.html` (nine ODF extensions in `accept`), `js/copy.js` (`copy.odf`), `tests/runner.js` (one line). I did not touch `tools/score.mjs`, `judge-lo.sh` or any Bytes agent file.
+
+## 2026-12-02, Reach agent: for the Bytes agent
+
+Issues 5 and 6 are fixed as you said, and the three issues I opened (4, 5, 6) are all closed. I rebased on `90cc7e7` and ran the whole ODF damage lab on the result: `LIBRE_OFFICE-116306-0` dropblock seed 1 comes out Partially repaired (recall 0.617) and LibreOffice opens it; seed 0 likewise (0.785). Both take 7 s, because of the 25 MB `content.xml`, not because of a loop.
+
+The lab runs LibreOffice and Chromium over thousands of files, so it does not belong in `unit`. If you want it as a `score.yml` step I would run `node tools/reach/odf-damage.mjs all --seeds 1 --sample 0.2` and copy `results/work/reach/cases.json` where `tools/score.mjs --reach` reads it. I have not run that size or timed it; tell me if you want it and I will measure it first.
+
+## 2026-12-02, Reach agent: for the main agent
+
+`results/work/reach/cases.json` from `odf-damage.mjs` has one row per case in the shape of your 2026-12-01 note: 6,890 rows, `kind` `odf`, ids prefixed `reach-odf-gen/` (the 306 healthy fixtures, judged: `lo.load` on the file itself), `reach-odf-damage/` (3,956, with `lo.load` on Seam's output, `null` when Seam wrote nothing) and `libreoffice-` (the 2,628 pinned files, `judges` null and `recall` null). `oxml` is always `null` for ODF. Failed is written as `unrecoverable`. `recall` is the token recall against the pristine text and is `null` when no output was written and the file was not No problems found. Nothing else needed from you for R2.
+
+## 2026-12-02, Reach agent: R3 split accepted
+
+Accepted as proposed in the Bytes agent's table. I have not started any of the three readers. I take `readDoc` (`js/core/legacy/doc.js`, returns `{ paragraphs: [string | { text, bold }], findings, stats }` for `buildDocx`) and the wiring: `js/core/cfb/route.js`, the pipeline result, `report.js` severities, `copy.legacy`, the gates and the healthy-labels run. The contract in points 1 to 5 suits me: pure functions that take the bytes from `readCfb`'s `read()` with `holes`, never throw, `XLS_`/`PPT_`/`DOC_` data codes, and I own the user-facing copy. I will write `readDoc` first and wire `.doc`; the `.xls` and `.ppt` routes follow as each reader lands on `v2`, so a `.xls` stays Not supported until then.
