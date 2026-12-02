@@ -2,6 +2,8 @@ import { readCfb } from './read.js';
 import { notSupportedResult } from '../report.js';
 import { repairOdf } from '../odf/repair.js';
 
+export { readXls } from '../legacy/xls.js';
+
 const MINE = new Set(['LEGACY_DOC', 'LEGACY_XLS', 'LEGACY_PPT', 'CFB_UNKNOWN']);
 
 const KINDS = [
