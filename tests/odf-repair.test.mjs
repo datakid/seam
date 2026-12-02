@@ -106,9 +106,67 @@ test('odf: an unlisted file gets a manifest entry and the original entries keep 
 test('odf: a listed picture that is gone is reported as lost', async () => {
   const result = await run(packOdf(without(odfEntries('text', { picture: true }), 'Pictures/image1.png')));
   assert.equal(result.outcome, 'partial');
-  assert.deepEqual(codes(result), ['ODF_LISTED_MISSING', 'REF_DANGLING']);
+  assert.deepEqual(codes(result), ['ODF_LISTED_MISSING', 'ODF_IMAGE_DROPPED']);
   assert.match(result.findings[0].text, /Pictures\/image1\.png/);
-  await assertVerified(result);
+  const files = await assertVerified(result);
+  const content = strFromU8(files['content.xml']);
+  assert.doesNotMatch(content, /image1\.png|draw:frame/);
+  assert.match(content, /First paragraph of the test document/);
+});
+
+test('odf: a missing picture next to other frame content leaves the frame', async () => {
+  const entries = replace(without(odfEntries('presentation', { picture: true }), 'Pictures/image1.png'), 'content.xml', (c) => c.replace('<draw:text-box>', '<draw:text-box>').replace(/<draw:frame draw:name="Image1"[^>]*>/, '<draw:frame draw:name="Image1" svg:width="2cm" svg:height="2cm"><draw:text-box><text:p>Caption</text:p></draw:text-box>'));
+  const result = await run(packOdf(entries));
+  assert.deepEqual(codes(result), ['ODF_LISTED_MISSING', 'ODF_IMAGE_DROPPED']);
+  const content = strFromU8((await assertVerified(result))['content.xml']);
+  assert.match(content, /<draw:frame draw:name="Image1"[^>]*><draw:text-box><text:p>Caption<\/text:p><\/draw:text-box><\/draw:frame>/);
+  assert.doesNotMatch(content, /image1\.png/);
+});
+
+test('odf: a picture stored inside the content is not a missing file', async () => {
+  const entries = replace(odfEntries('text'), 'content.xml', (c) => c.replace('</office:text>', '<text:p><draw:frame><draw:image xlink:href="Pictures/gone.png"><office:binary-data>AAAA</office:binary-data></draw:image></draw:frame></text:p></office:text>') + '\u0001');
+  const result = await run(packOdf(entries));
+  assert.ok(!codes(result).includes('ODF_IMAGE_DROPPED'));
+});
+
+const damagedPart = (name, edit) => packOdf(replace(odfEntries('text'), name, (c) => `${edit(c)}\u0001`));
+
+test('odf: a damaged namespace name in a damaged part is restored', async () => {
+  const result = await run(damagedPart('content.xml', (c) => c.replace(/urn:oasis:names:tc:opendocument:xmlns:office:1\.0/, 'urndoasis:names:tc:opendocument:xmlns:office:1.0').replace(/urn:oasis:names:tc:opendocument:xmlns:text:1\.0/, 'urn:oasis:npees:tc:opendocument:xmlns:text:1.0')));
+  assert.equal(result.outcome, 'repaired');
+  assert.deepEqual(codes(result), ['XML_CHARS_REMOVED', 'ODF_NAMESPACE_FIXED']);
+  const content = strFromU8((await assertVerified(result))['content.xml']);
+  assert.match(content, /xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1\.0"/);
+  assert.match(content, /xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1\.0"/);
+});
+
+test('odf: a name that matches two known names equally is not guessed', async () => {
+  const result = await run(damagedPart('content.xml', (c) => c.replace(/urn:oasis:names:tc:opendocument:xmlns:text:1\.0/, 'urn:oasis:names:tc:opendocument:xmlns:tabt:1.0')));
+  assert.ok(!codes(result).includes('ODF_NAMESPACE_FIXED'));
+  const content = strFromU8((await assertVerified(result))['content.xml']);
+  assert.match(content, /xmlns:tabt:1\.0/);
+});
+
+test('odf: a damaged part whose root or top-level names are not OpenDocument is dropped', async () => {
+  for (const edit of [(c) => c.replace(/office:document-styles/g, 'office:document-stymes'), (c) => c.replace(/office:styles/g, 'office:stymes')]) {
+    const result = await run(damagedPart('styles.xml', edit));
+    assert.equal(result.outcome, 'partial');
+    assert.deepEqual(codes(result), ['XML_UNRECOVERABLE', 'XML_CHARS_REMOVED', 'ODF_LISTED_MISSING']);
+    const files = await assertVerified(result);
+    assert.equal(files['styles.xml'], undefined);
+    assert.match(strFromU8(files['content.xml']), /First paragraph/);
+  }
+});
+
+test('odf: a content part with damaged names is salvaged, not kept', async () => {
+  const result = await run(damagedPart('content.xml', (c) => c.replace(/office:body/g, 'office:bodx')));
+  assert.equal(result.outcome, 'salvaged');
+  assert.ok(codes(result).includes('ODF_NO_CONTENT'));
+});
+
+test('odf: an intact part is never judged on its names', async () => {
+  const result = await run(packOdf(replace(odfEntries('text'), 'styles.xml', (c) => c.replace(/office:styles/g, 'office:stymes'))));
+  assert.equal(result.outcome, 'noProblems');
 });
 
 test('odf: a wrong mimetype and a wrong root type follow the content', async () => {
@@ -398,4 +456,11 @@ test('odf: local headers LibreOffice would refuse next to a data descriptor are 
   assert.equal(result.outcome, 'repaired');
   assert.deepEqual(codes(result), ['ODF_ZIP_IRREGULAR']);
   await assertVerified(result);
+});
+
+test('odf: a damaged namespace name in the manifest is restored', async () => {
+  const result = await run(damagedPart('META-INF/manifest.xml', (c) => c.replace('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0', 'urn:oasis:names:tc:opendocument:xmlns:manifext:1.0')));
+  assert.ok(codes(result).includes('ODF_NAMESPACE_FIXED'));
+  const manifest = strFromU8((await assertVerified(result))['META-INF/manifest.xml']);
+  assert.match(manifest, /xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1\.0"/);
 });

@@ -2,7 +2,7 @@ import { strictRead } from '../zip-read.js';
 import { recoverEntries, mergeEntries, mergeCopies } from '../zip-recover.js';
 import { decodeXml, cleanChars, encodeUtf8 } from '../xml-clean.js';
 import { resolveHoles, spliceHoles } from '../xml-holes.js';
-import { repairXml, parseTree, documentElement, localName, elementChildren, getAttrLocal } from '../xml-repair.js';
+import { repairXml, parseTree, documentElement, localName, elementChildren, getAttrLocal, serializeTree } from '../xml-repair.js';
 import { repairNamespaces, repairDeclaration } from '../ns-repair.js';
 import { checkWellFormed } from '../verify.js';
 import { countLoss, sentenceFor, baseName } from '../report.js';
@@ -14,6 +14,7 @@ import { readManifest, checkManifest, listedInManifest } from './manifest.js';
 import { writeOdf } from './write.js';
 import { salvageOdf } from './salvage.js';
 import { auditZip } from './zip-audit.js';
+import { snapNamespaces, vocabularyIssue } from './vocabulary.js';
 import { ODF_TYPES, odfMime, subtypeOf, subtypeForExt, odfIdentity } from './identify.js';
 
 const STRUCTURAL = new Set(['NO_EOCD', 'BAD_CD', 'BAD_CD_ENTRY', 'BAD_LOCAL', 'NAME_MISMATCH', 'BAD_NAME', 'SHORT_DATA']);
@@ -213,14 +214,7 @@ async function processXml(ctx, part, env) {
       found.push(['XML_NAMESPACE_FIXED', { n: renamed.count }]);
     }
     if ((!repaired.hasRoot || !(await checkWellFormed(env, repaired.text))) && (part.state === 'partial' || part.state === 'crcMismatch')) repaired = await cutBack(env, text, repaired);
-    if (!repaired.hasRoot || !(await checkWellFormed(env, repaired.text))) {
-      ctx.lost.set(part.name, text);
-      ctx.parts.delete(part.name);
-      ctx.changed = true;
-      add(ctx, 'XML_UNRECOVERABLE', part.name);
-      for (const [code, data] of found) add(ctx, code, part.name, data);
-      return;
-    }
+    if (!repaired.hasRoot || !(await checkWellFormed(env, repaired.text))) return lose(ctx, part, text, found);
     text = repaired.text;
     changed = true;
     const s = repaired.stats;
@@ -228,9 +222,26 @@ async function processXml(ctx, part, env) {
     if (counted > 0) found.push(['XML_REPAIRED', { ...s, dropped: repaired.truncated ? 0 : s.dropped }]);
     if (repaired.truncated) found.push(['XML_TRUNCATED_CLOSED', { at: repaired.truncatedAt }]);
   }
+  if (ODF_XML_PART.test(part.name) && (part.state !== 'ok' || changed)) {
+    const snapped = snapNamespaces(text);
+    if (snapped.n > 0) {
+      text = snapped.text;
+      changed = true;
+      found.push(['ODF_NAMESPACE_FIXED', { n: snapped.n }]);
+    }
+    if (!/(^|\/)manifest\.xml$/.test(part.name) && vocabularyIssue(text) !== null) return lose(ctx, part, text, found);
+  }
   part.text = text;
   part.changed = changed;
   if (changed) ctx.changed = true;
+  for (const [code, data] of found) add(ctx, code, part.name, data);
+}
+
+function lose(ctx, part, text, found) {
+  ctx.lost.set(part.name, text);
+  ctx.parts.delete(part.name);
+  ctx.changed = true;
+  add(ctx, 'XML_UNRECOVERABLE', part.name);
   for (const [code, data] of found) add(ctx, code, part.name, data);
 }
 
@@ -294,6 +305,8 @@ function subdocuments(ctx) {
   return out;
 }
 
+const ODF_XML_PART = /(^|\/)(content|styles|meta|settings|manifest)\.xml$/;
+
 const VERSION_PARTS = ['content.xml', 'styles.xml', 'meta.xml', 'settings.xml'];
 
 function odfVersion(ctx, dir = '') {
@@ -331,34 +344,82 @@ function resolveRef(base, href) {
   return segments.join('/');
 }
 
-function danglingRefs(ctx) {
+const FRAME_CONTENT = new Set(['text-box', 'image', 'object', 'object-ole', 'applet', 'floating-frame', 'plugin', 'table']);
+
+function packageIndex(ctx) {
   const names = new Set(ctx.parts.keys());
   const dirs = new Set(['']);
   for (const name of names) {
     const segments = name.split('/');
     for (let i = 1; i < segments.length; i++) dirs.add(segments.slice(0, i).join('/'));
   }
+  return { names, dirs };
+}
+
+function isDangling(node, base, index) {
+  const href = localName(node.name) === 'a' ? null : getAttrLocal(node, 'href');
+  if (!href || href.startsWith('#') || EXTERNAL.test(href) || href.startsWith('/')) return false;
+  const target = resolveRef(base, href.split('#')[0]);
+  return target !== null && !index.names.has(target) && !index.dirs.has(target);
+}
+
+function walk(root, visitor) {
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    for (const child of node.children) {
+      if (child.type !== 'el') continue;
+      visitor(child, node);
+      stack.push(child);
+    }
+  }
+}
+
+function danglingRefs(ctx) {
+  const index = packageIndex(ctx);
   const out = [];
-  for (const name of names) {
+  for (const name of index.names) {
     if (!/(^|\/)(content|styles)\.xml$/.test(name)) continue;
     const root = treeOf(ctx, name);
     if (!root) continue;
     const base = name.slice(0, name.lastIndexOf('/') + 1);
     let n = 0;
-    const stack = [root];
-    while (stack.length) {
-      const node = stack.pop();
-      for (const child of node.children) {
-        if (child.type !== 'el') continue;
-        const href = localName(child.name) === 'a' ? null : getAttrLocal(child, 'href');
-        if (href && !href.startsWith('#') && !EXTERNAL.test(href) && !href.startsWith('/')) {
-          const target = resolveRef(base, href.split('#')[0]);
-          if (target !== null && !names.has(target) && !dirs.has(target)) n++;
-        }
-        stack.push(child);
-      }
-    }
+    walk(root, (child) => {
+      if (isDangling(child, base, index)) n++;
+    });
     if (n) out.push([name, n]);
+  }
+  return out;
+}
+
+function dropDanglingImages(ctx) {
+  const index = packageIndex(ctx);
+  const out = [];
+  for (const name of index.names) {
+    if (!/(^|\/)(content|styles)\.xml$/.test(name)) continue;
+    const root = treeOf(ctx, name);
+    if (!root) continue;
+    const base = name.slice(0, name.lastIndexOf('/') + 1);
+    const hits = [];
+    walk(root, (child, parent) => {
+      if (localName(child.name) === 'image' && localName(parent.name) === 'frame' && isDangling(child, base, index) && !elementChildren(child, 'binary-data').length) hits.push([child, parent]);
+    });
+    if (!hits.length) continue;
+    const frames = new Set();
+    for (const [image, frame] of hits) {
+      frame.children = frame.children.filter((child) => child !== image);
+      frames.add(frame);
+    }
+    for (const frame of frames) {
+      if (frame.children.some((child) => child.type === 'el' && FRAME_CONTENT.has(localName(child.name))) || !frame.parent) continue;
+      frame.parent.children = frame.parent.children.filter((child) => child !== frame);
+    }
+    const part = ctx.parts.get(name);
+    part.text = serializeTree(root.parent);
+    part.changed = true;
+    part.tree = undefined;
+    ctx.changed = true;
+    out.push([name, hits.length]);
   }
   return out;
 }
@@ -556,6 +617,7 @@ export async function repairOdf(identity, bytes, input, env, transfer = null) {
     } else ctx.parts.set('META-INF/manifest.xml', { name: 'META-INF/manifest.xml', data: encodeUtf8(checked.text), text: checked.text, changed: true, mtime: null, method: 8 });
   }
 
+  for (const [name, n] of dropDanglingImages(ctx)) add(ctx, 'ODF_IMAGE_DROPPED', name, { n });
   for (const [name, n] of danglingRefs(ctx)) add(ctx, 'REF_DANGLING', name, { n });
 
   const parts = [];

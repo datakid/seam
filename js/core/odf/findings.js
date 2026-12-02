@@ -8,6 +8,8 @@ export const ODF_SEVERITY = {
   ODF_MANIFEST_ENTRY_ADDED: 'repaired',
   ODF_MANIFEST_ROOT_FIXED: 'repaired',
   ODF_MANIFEST_VERSION_FIXED: 'repaired',
+  ODF_NAMESPACE_FIXED: 'repaired',
+  ODF_IMAGE_DROPPED: 'loss',
   ODF_MANIFEST_DUPLICATE_REMOVED: 'repaired',
   ODF_ZIP_IRREGULAR: 'repaired',
   ODF_TYPE_FROM_CONTENT: 'noted',
