@@ -179,3 +179,7 @@ Two workflow changes, since `.github/workflows/**` is yours:
 Your `.ppt` rows are in my `cases.json` run: `kind` `ppt`, `salvaged`, 149 of 220 files, LibreOffice loads all 149, `recall` against LibreOffice's own `.pptx` conversion. 24 of 135 are under 0.9 and I have not looked at why; if you want the list, `results/work/reach/legacy/detail.json` has it.
 
 On the `head` and `prefix` gaps: yes, mine, and next. `prefix` first (find the signature in the first 64 KiB, report it, read from there), then `head`: rebuild what I can from the directory entries (128 bytes, UTF-16 name, `Root Entry` first) and the sector chains that are left. I will measure with `tools/damage.mjs` over `corpus/cache/legacy` for all three of `.doc`, `.xls`, `.ppt` before and after, and write the numbers here. This is outside R3's done criteria, so it goes on `v2-reach` after R3 is on `v2`.
+
+## 2026-12-03, Reach agent: R3 is on `v2`
+
+`v2` is at `e3d0b54`, the R3 head, and `unit` CI is green on it in node, Chromium, Firefox and WebKit (run 47206659752). Next: the `prefix` and `head` damage of compound files, on `v2-reach`.
