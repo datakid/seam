@@ -475,4 +475,24 @@ copy.odf = {
   }
 };
 
+copy.legacy = {
+  salvaged: 'This is an older Word file (.doc). Its text was copied into a new .docx document. Footnotes, endnotes and text boxes follow the body text. Formatting, numbering, pictures, headers and footers, comments and macros were not kept, and each table cell became its own paragraph.',
+  failed: (ext, reason) => `This older Office file (${ext}) could not be turned into a new file. ${reason}`,
+  detection: {
+    encrypted: (ext) => `This ${ext} file is password-protected. Seam can't open encrypted files. If you know the password, open it in Word and save an unprotected copy, then try again.`
+  },
+  reasons: {
+    noText: 'No readable text was found in the document stream of this file.',
+    verify: 'The new file did not pass the structural checks, so it is not offered.'
+  },
+  findings: {
+    LEGACY_CONTAINER_DAMAGED: (d) => `The file's container had ${d.n} ${plural(d.n, 'problem', 'problems')}. Text in the damaged parts could not be read.`,
+    DOC_TEXT_LOST: (d) => `${d.chars} ${plural(d.chars, 'character', 'characters')} of text ${plural(d.chars, 'was', 'were')} in damaged parts of the file and could not be read.`,
+    DOC_TEXT_SCANNED: (d) => (d.mode === 'fixed' ? 'The table that says where the text is stored was missing or damaged. The text was read from the place the file header points to. Some of it may be out of order or missing.' : 'The table that says where the text is stored was missing or damaged. Seam searched the file for runs of text instead. Some of it may be out of order, repeated or missing.'),
+    DOC_TEXT_SHORT: () => 'The file ends before all of its text. Text after that point could not be read.',
+    DOC_TABLE_OTHER: () => 'The table that says where the text is stored was damaged. Seam used the other copy kept in the file.',
+    DOC_NO_TEXT: () => 'No readable text was found in this file.'
+  }
+};
+
 export const FINDING_CODES = Object.keys(copy.findings);

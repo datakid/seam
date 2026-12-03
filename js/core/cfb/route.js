@@ -2,6 +2,7 @@ import { readCfb } from './read.js';
 import { notSupportedResult } from '../report.js';
 import { repairOdf } from '../odf/repair.js';
 import { xlsResult } from '../legacy/xls-route.js';
+import { salvageDoc } from './legacy.js';
 
 const MINE = new Set(['LEGACY_DOC', 'LEGACY_XLS', 'LEGACY_PPT', 'CFB_UNKNOWN']);
 
@@ -25,6 +26,7 @@ export async function reachResult(identity, bytes, input = null, env = null, tra
   if (!MINE.has(identity.kind)) return null;
   const cfb = readCfb(bytes);
   const resolved = legacyIdentity(identity, cfb);
+  if (resolved.kind === 'LEGACY_DOC' && input && env) return salvageDoc(resolved, cfb, input, env);
   if (resolved.kind === 'LEGACY_XLS' && input && env) return xlsResult(resolved, cfb, input, env);
   return notSupportedResult(resolved);
 }

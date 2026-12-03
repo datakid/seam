@@ -1,0 +1,518 @@
+const WORD_97 = 0xa5ec;
+const FIB_FIRST_97 = 0xc1;
+const FLAG_COMPLEX = 0x0004;
+const FLAG_ENCRYPTED = 0x0100;
+const FLAG_TABLE_1 = 0x0200;
+const PAIR_CLX = 33;
+const MAX_PIECES = 1 << 20;
+const MIN_RUN = 24;
+
+const NARROW = new TextDecoder('windows-1252');
+const DECODERS = new Map([['windows-1252', NARROW]]);
+
+const LANGUAGE_CHARSETS = new Map([
+  [0x04, 'gbk'], [0x11, 'shift_jis'], [0x12, 'euc-kr'], [0x19, 'windows-1251'], [0x22, 'windows-1251'], [0x23, 'windows-1251'], [0x02, 'windows-1251'],
+  [0x08, 'windows-1253'], [0x1f, 'windows-1254'], [0x0d, 'windows-1255'], [0x01, 'windows-1256'], [0x25, 'windows-1257'], [0x26, 'windows-1257'], [0x27, 'windows-1257'],
+  [0x05, 'windows-1250'], [0x0e, 'windows-1250'], [0x15, 'windows-1250'], [0x18, 'windows-1250'], [0x1b, 'windows-1250'], [0x24, 'windows-1250'], [0x1a, 'windows-1250'],
+  [0x1e, 'windows-874'], [0x2a, 'windows-1258']
+]);
+
+const FONT_CHARSETS = new Map([[204, 'windows-1251'], [161, 'windows-1253'], [162, 'windows-1254'], [163, 'windows-1258'], [177, 'windows-1255'], [178, 'windows-1256'], [186, 'windows-1257'], [238, 'windows-1250'], [222, 'windows-874'], [128, 'shift_jis'], [129, 'euc-kr'], [134, 'gbk'], [136, 'big5']]);
+
+const DOUBLE_BYTE = new Set(['gbk', 'big5', 'shift_jis', 'euc-kr']);
+
+function fontCharsets(word) {
+  const fc = u32(word, 0xd0);
+  const lcb = u32(word, 0xd4);
+  const found = [];
+  if (fc < 0x40 || lcb < 8 || fc + lcb > word.length) return found;
+  let at = fc + 2;
+  const end = fc + lcb;
+  while (at < end) {
+    const size = word[at];
+    if (size < 6 || at + 1 + size > end) break;
+    const label = FONT_CHARSETS.get(word[at + 4]);
+    if (label) found.push(label);
+    at += 1 + size;
+  }
+  return found;
+}
+
+function highShare(word, from, to) {
+  const end = Math.min(to, word.length);
+  if (from < 0 || end <= from) return 0;
+  let high = 0;
+  for (let i = from; i < end; i++) if (word[i] >= 0x80) high++;
+  return high / (end - from);
+}
+
+function word6Charset(word, fcMin, fcMac) {
+  if (u16(word, 0x14) === 0x100) return 'macintosh';
+  const lang = charsetFor(u16(word, 0x06));
+  const candidates = [...fontCharsets(word), lang].filter((c) => c !== 'windows-1252');
+  const single = candidates.find((c) => !DOUBLE_BYTE.has(c));
+  const double = candidates.find((c) => DOUBLE_BYTE.has(c));
+  const plausible = double && highShare(word, fcMin, fcMac) >= 0.25;
+  if (double && plausible && (!single || candidates.indexOf(double) < candidates.indexOf(single))) return double;
+  return single || (plausible ? double : 'windows-1252');
+}
+
+function charsetFor(lid) {
+  if (lid === 0x0404 || lid === 0x0c04 || lid === 0x1404) return 'big5';
+  return LANGUAGE_CHARSETS.get(lid & 0xff) || 'windows-1252';
+}
+
+function decoderFor(label) {
+  if (!DECODERS.has(label)) {
+    try {
+      DECODERS.set(label, new TextDecoder(label));
+    } catch {
+      DECODERS.set(label, NARROW);
+    }
+  }
+  return DECODERS.get(label);
+}
+const WIDE = new TextDecoder('utf-16le');
+
+export const DOC_CODES = ['DOC_TEXT_LOST', 'DOC_TABLE_OTHER', 'DOC_TEXT_SCANNED', 'DOC_TEXT_SHORT'];
+
+function u16(bytes, at) {
+  return at >= 0 && at + 2 <= bytes.length ? bytes[at] | (bytes[at + 1] << 8) : 0;
+}
+
+function u32(bytes, at) {
+  return at >= 0 && at + 4 <= bytes.length ? (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0 : 0;
+}
+
+function sortedHoles(holes) {
+  return (holes || []).filter((h) => h && h[1] > h[0]).map((h) => [h[0], h[1]]).sort((a, b) => a[0] - b[0]);
+}
+
+function parseFib(word) {
+  if (word.length < 0x40) return null;
+  const ident = u16(word, 0);
+  const nFib = u16(word, 2);
+  const flags = u16(word, 0x0a);
+  const fib = { ident, nFib, flags, encrypted: (flags & FLAG_ENCRYPTED) !== 0, complex: (flags & FLAG_COMPLEX) !== 0, table: (flags & FLAG_TABLE_1) !== 0 ? '1Table' : '0Table', word97: false };
+  if (ident !== WORD_97 || nFib < FIB_FIRST_97) {
+    fib.fcMin = u32(word, 0x18);
+    fib.fcMac = u32(word, 0x1c);
+    fib.charset = word6Charset(word, fib.fcMin, fib.fcMac);
+    fib.fcClx = u32(word, 0x160);
+    fib.lcbClx = u32(word, 0x164);
+    fib.ccp = { text: u32(word, 0x34), ftn: u32(word, 0x38), hdd: u32(word, 0x3c), mcr: u32(word, 0x40), atn: u32(word, 0x44), edn: u32(word, 0x48), txbx: u32(word, 0x4c), hdrTxbx: u32(word, 0x50) };
+    fib.valid = ident === 0xa5dc || (nFib >= 0x62 && nFib < FIB_FIRST_97);
+    return fib;
+  }
+  fib.word97 = true;
+  const csw = u16(word, 32);
+  const rgLw = 34 + csw * 2 + 2;
+  const cslw = u16(word, 34 + csw * 2);
+  const lw = (i) => (i < cslw ? u32(word, rgLw + i * 4) : 0);
+  fib.ccp = { text: lw(3), ftn: lw(4), hdd: lw(5), mcr: lw(6), atn: lw(7), edn: lw(8), txbx: lw(9), hdrTxbx: lw(10) };
+  const countAt = rgLw + cslw * 4;
+  const pairs = u16(word, countAt);
+  const blob = countAt + 2;
+  fib.fcMin = u32(word, 0x18);
+  fib.fcMac = u32(word, 0x1c);
+  fib.fcClx = PAIR_CLX < pairs ? u32(word, blob + PAIR_CLX * 8) : 0;
+  fib.lcbClx = PAIR_CLX < pairs ? u32(word, blob + PAIR_CLX * 8 + 4) : 0;
+  fib.valid = true;
+  return fib;
+}
+
+function readPieces(table, fib, wordLength, plain) {
+  if (!table || !fib.lcbClx || fib.fcClx >= table.length) return null;
+  const end = Math.min(table.length, fib.fcClx + fib.lcbClx);
+  let at = fib.fcClx;
+  while (at < end) {
+    const kind = table[at];
+    if (kind === 1) {
+      at += 3 + u16(table, at + 1);
+      continue;
+    }
+    if (kind !== 2) return null;
+    const lcb = u32(table, at + 1);
+    const from = at + 5;
+    const to = Math.min(end, from + lcb);
+    const n = Math.floor((to - from - 4) / 12);
+    if (n < 1 || n > MAX_PIECES) return null;
+    const pieces = [];
+    let previous = u32(table, from);
+    if (previous !== 0) return null;
+    for (let i = 0; i < n; i++) {
+      const next = u32(table, from + (i + 1) * 4);
+      if (next < previous) return null;
+      const pcd = from + (n + 1) * 4 + i * 8;
+      const fc = u32(table, pcd + 2);
+      const base = fc & 0x3fffffff;
+      if (plain) pieces.push({ cp: previous, length: next - previous, offset: base, narrow: true, charset: fib.charset });
+      else {
+        const narrow = (fc & 0x40000000) !== 0;
+        pieces.push({ cp: previous, length: next - previous, offset: narrow ? Math.floor(base / 2) : base, narrow });
+      }
+      previous = next;
+    }
+    if (!pieces.some((p) => p.length > 0 && p.offset < wordLength)) return null;
+    return pieces;
+  }
+  return null;
+}
+
+function lostRanges(from, count, width, holes, limit) {
+  const stop = Math.min(count, Math.floor(Math.max(0, limit - from) / width));
+  const found = [];
+  for (const [a, b] of holes) {
+    if (b <= from || a >= from + stop * width) continue;
+    const first = Math.max(0, Math.floor((a - from) / width));
+    const last = Math.min(stop, Math.ceil((b - from) / width));
+    if (last > first) found.push([first, last]);
+  }
+  found.sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const r of found) {
+    const top = out[out.length - 1];
+    if (top && r[0] <= top[1]) top[1] = Math.max(top[1], r[1]);
+    else out.push([r[0], r[1], 'hole']);
+  }
+  for (const r of out) r[2] = 'hole';
+  if (stop < count) out.push([stop, count, 'end']);
+  return out;
+}
+
+function pieceSegments(word, holes, piece) {
+  const width = piece.narrow ? 1 : 2;
+  const segments = [];
+  const decode = (a, b) => {
+    const chunk = word.subarray(piece.offset + a * width, piece.offset + b * width);
+    return piece.narrow ? (piece.charset ? decoderFor(piece.charset) : NARROW).decode(chunk) : WIDE.decode(chunk);
+  };
+  let cursor = 0;
+  for (const [a, b, kind] of lostRanges(piece.offset, piece.length, width, holes, word.length)) {
+    if (a > cursor) segments.push({ text: decode(cursor, a), length: a - cursor });
+    segments.push({ text: null, kind, length: b - a });
+    cursor = b;
+  }
+  if (cursor < piece.length) segments.push({ text: decode(cursor, piece.length), length: piece.length - cursor });
+  return segments;
+}
+
+function assemble(word, holes, pieces) {
+  const out = [];
+  for (const piece of pieces) {
+    if (piece.length === 0) continue;
+    for (const segment of pieceSegments(word, holes, piece)) out.push(segment);
+  }
+  return out;
+}
+
+function takeRange(segments, from, to) {
+  const out = [];
+  let at = 0;
+  for (const segment of segments) {
+    const start = at;
+    const end = at + segment.length;
+    at = end;
+    if (end <= from) continue;
+    if (start >= to) break;
+    const a = Math.max(from, start) - start;
+    const b = Math.min(to, end) - start;
+    out.push(segment.text === null ? { lost: b - a, kind: segment.kind } : segment.text.slice(a, b));
+  }
+  return out;
+}
+
+const SPECIAL = new Map([
+  [0xf0b7, '•'],
+  [0xf0a7, '▪'],
+  [0xf0d8, '➢'],
+  [0xf0fc, '✓']
+]);
+
+function render(items, showCodes = false) {
+  const paragraphs = [];
+  const state = { lost: 0, short: false, fieldCodes: 0, objects: 0 };
+  let current = '';
+  let cell = false;
+  const fields = [];
+  let holeAt = null;
+  const visible = () => showCodes || fields.length === 0 || fields.every((f) => f === 'result');
+  const push = () => {
+    paragraphs.push(current);
+    current = '';
+  };
+  for (const item of items) {
+    if (typeof item === 'object') {
+      if (item.kind === 'hole') {
+        state.lost += item.lost;
+        holeAt = { paragraph: paragraphs.length, at: current.length };
+      } else state.short = true;
+      continue;
+    }
+    for (let i = 0; i < item.length; i++) {
+      const code = item.charCodeAt(i);
+      if (code === 0x13) {
+        fields.push('code');
+        continue;
+      }
+      if (code === 0x14) {
+        if (fields.length) fields[fields.length - 1] = 'result';
+        else {
+          if (holeAt && holeAt.paragraph === paragraphs.length && holeAt.at <= current.length) {
+            state.fieldCodes += current.length - holeAt.at;
+            current = current.slice(0, holeAt.at);
+          }
+          fields.push('result');
+        }
+        continue;
+      }
+      if (code === 0x15) {
+        fields.pop();
+        continue;
+      }
+      if (!visible()) {
+        state.fieldCodes++;
+        continue;
+      }
+      if (code === 0x0d) {
+        push();
+        cell = false;
+      } else if (code === 0x07) {
+        if (!(cell && current === '')) push();
+        cell = true;
+      } else if (code === 0x0c) {
+        if (current !== '') push();
+        cell = false;
+      } else if (code === 0x0b) {
+        current += '\n';
+        cell = false;
+      } else if (code === 0x09) {
+        current += '\t';
+        cell = false;
+      } else if (code === 0x1e) {
+        current += '‑';
+        cell = false;
+      } else if (code < 0x20) {
+        if (code === 0x01 || code === 0x08) state.objects++;
+      } else if (SPECIAL.has(code)) {
+        current += SPECIAL.get(code);
+        cell = false;
+      } else if (code === 0xfffe || code === 0xffff) {
+        continue;
+      } else if (code >= 0xd800 && code <= 0xdfff) {
+        const paired = code <= 0xdbff && i + 1 < item.length && (item.charCodeAt(i + 1) & 0xfc00) === 0xdc00;
+        if (paired) {
+          current += item[i] + item[i + 1];
+          cell = false;
+          i++;
+        }
+      } else {
+        current += item[i];
+        cell = false;
+      }
+    }
+  }
+  if (current !== '') push();
+  while (paragraphs.length && paragraphs[paragraphs.length - 1] === '') paragraphs.pop();
+  return { paragraphs, ...state };
+}
+
+function printableNarrow(b) {
+  return (b >= 0x20 && b < 0x7f) || b === 0x09 || b === 0x0d || b === 0x0b || b === 0x0c || (b >= 0xa0 && b <= 0xff) || b === 0x91 || b === 0x92 || b === 0x93 || b === 0x94 || b === 0x96 || b === 0x97 || b === 0x85 || b === 0x95;
+}
+
+function looksLikeText(text) {
+  let letters = 0;
+  let spaces = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c >= 0xc0) letters++;
+    else if (c === 0x20) spaces++;
+  }
+  return letters >= text.length * 0.5 && spaces >= text.length * 0.04;
+}
+
+function scanRuns(word, holes) {
+  const masked = new Uint8Array(word);
+  for (const [a, b] of holes) masked.fill(0, a, Math.min(b, masked.length));
+  const runs = [];
+  let from = -1;
+  for (let i = 0; i <= masked.length; i++) {
+    const ok = i < masked.length && printableNarrow(masked[i]);
+    if (ok && from < 0) from = i;
+    if (!ok && from >= 0) {
+      if (i - from >= MIN_RUN) runs.push(NARROW.decode(masked.subarray(from, i)));
+      from = -1;
+    }
+  }
+  from = -1;
+  const wide = [];
+  for (let i = 0; i + 1 <= masked.length; i += 2) {
+    const ok = i + 1 < masked.length && masked[i + 1] === 0 && printableNarrow(masked[i]);
+    if (ok && from < 0) from = i;
+    if (!ok && from >= 0) {
+      if ((i - from) / 2 >= MIN_RUN) wide.push(WIDE.decode(masked.subarray(from, i)));
+      from = -1;
+    }
+  }
+  const pick = (list) => list.filter(looksLikeText);
+  const a = pick(runs);
+  const b = pick(wide);
+  const size = (list) => list.reduce((n, s) => n + s.length, 0);
+  return size(b) > size(a) ? b : a;
+}
+
+function fixedRange(word, holes, fib) {
+  const from = fib.fcMin;
+  const to = Math.min(fib.fcMac, word.length);
+  if (!fib.valid || from < 0x40 || from >= to || to - from < MIN_RUN) return null;
+  const sample = word.subarray(from, Math.min(to, from + 4096));
+  let zeros = 0;
+  for (let i = 1; i < sample.length; i += 2) if (sample[i] === 0) zeros++;
+  const wide = zeros > sample.length / 2 * 0.6;
+  const count = wide ? Math.floor((to - from) / 2) : to - from;
+  const piece = { cp: 0, length: count, offset: from, narrow: !wide };
+  return { pieces: [piece], total: count };
+}
+
+function otherText(ccp) {
+  return { footnotes: ccp.ftn, headers: ccp.hdd, comments: ccp.atn, endnotes: ccp.edn, textboxes: ccp.txbx, headerTextboxes: ccp.hdrTxbx };
+}
+
+function stories(ccp, total) {
+  const footnotes = ccp.text;
+  const comments = footnotes + ccp.ftn + ccp.hdd + ccp.mcr;
+  const endnotes = comments + ccp.atn;
+  const textboxes = endnotes + ccp.edn;
+  const list = [
+    { name: 'footnotes', from: footnotes, to: footnotes + ccp.ftn },
+    { name: 'endnotes', from: endnotes, to: endnotes + ccp.edn },
+    { name: 'textboxes', from: textboxes, to: textboxes + ccp.txbx }
+  ];
+  return list.map((s) => ({ ...s, to: Math.min(s.to, total) })).filter((s) => s.to - s.from > 1 && s.from < total);
+}
+
+function lateStories(ccp, total) {
+  const headers = ccp.text + ccp.ftn;
+  const comments = headers + ccp.hdd + ccp.mcr;
+  const headerTextboxes = comments + ccp.atn + ccp.edn + ccp.txbx;
+  const list = [
+    { name: 'headers', from: headers, to: headers + ccp.hdd },
+    { name: 'comments', from: comments, to: comments + ccp.atn },
+    { name: 'headerTextboxes', from: headerTextboxes, to: headerTextboxes + ccp.hdrTxbx }
+  ];
+  return list.map((s) => ({ ...s, to: Math.min(s.to, total) })).filter((s) => s.to - s.from > 1 && s.from < total);
+}
+
+function emptyResult(status, findings = [], extra = {}) {
+  return { status, paragraphs: [], findings, stats: { mode: null, chars: 0, paragraphs: 0, lost: 0, fieldCodes: 0, objects: 0, pieces: 0, nFib: 0, other: null, ...extra } };
+}
+
+export function readDoc(streams, options = {}) {
+  const findings = [];
+  const wordStream = streams && streams.word;
+  if (!wordStream || !wordStream.bytes || wordStream.bytes.length === 0) return emptyResult('unreadable');
+  const word = wordStream.bytes;
+  const holes = sortedHoles(wordStream.holes);
+  const fib = parseFib(word);
+  if (!fib) return emptyResult('unreadable');
+  if (fib.encrypted) return emptyResult('encrypted', [], { nFib: fib.nFib });
+  let pieces = null;
+  let segments = null;
+  let mode = null;
+  let main = fib.ccp.text;
+  const extra = [];
+  const late = [];
+  let short = false;
+
+  if (fib.word97) {
+    const names = [fib.table, fib.table === '1Table' ? '0Table' : '1Table'];
+    for (const name of names) {
+      const table = streams[name] && streams[name].bytes;
+      pieces = readPieces(table, fib, word.length);
+      if (pieces) {
+        if (name !== fib.table) findings.push({ code: 'DOC_TABLE_OTHER', data: { used: name, wanted: fib.table } });
+        break;
+      }
+    }
+    if (pieces) mode = 'pieces';
+  } else if (fib.valid) {
+    if (fib.complex) pieces = readPieces(word, fib, word.length, (fib.flags & 0x1000) === 0);
+    if (pieces) mode = 'pieces';
+    else if (fib.fcMin >= 0x40 && fib.ccp.text > 0) {
+      pieces = [{ cp: 0, length: fib.ccp.text, offset: fib.fcMin, narrow: true, charset: fib.charset }];
+      mode = 'word6';
+    }
+  }
+
+  if (pieces) segments = assemble(word, holes, pieces);
+  let items;
+  if (segments) {
+    const total = segments.reduce((n, s) => n + s.length, 0);
+    if (main === 0 || main > total) {
+      if (main > total) short = true;
+      main = total;
+    }
+    items = takeRange(segments, 0, main);
+    if (mode === 'pieces') for (const story of stories(fib.ccp, total)) extra.push({ name: story.name, items: takeRange(segments, story.from, story.to) });
+    if (mode === 'pieces') for (const story of lateStories(fib.ccp, total)) late.push({ name: story.name, items: takeRange(segments, story.from, story.to) });
+  } else {
+    let scanned = null;
+    const fixed = fib.word97 ? fixedRange(word, holes, fib) : null;
+    if (fixed && !fib.complex) {
+      const text = assemble(word, holes, fixed.pieces);
+      scanned = takeRange(text, 0, fib.ccp.text > 0 && fib.ccp.text < fixed.total ? fib.ccp.text : fixed.total);
+      mode = 'fixed';
+    }
+    if (!scanned || scanned.every((x) => typeof x === 'object' || x.trim() === '')) {
+      const runs = scanRuns(word, holes);
+      scanned = runs.length ? runs.map((r) => r + '\r') : [];
+      mode = 'scan';
+    }
+    findings.push({ code: 'DOC_TEXT_SCANNED', data: { mode } });
+    items = scanned;
+  }
+
+  if (options.everything && segments) {
+    const total = segments.reduce((n, segment) => n + segment.length, 0);
+    return { status: 'ok', paragraphs: render(takeRange(segments, 0, total), true).paragraphs, findings: [], stats: { mode } };
+  }
+  const rendered = render(items);
+  const carried = {};
+  const chooseStories = () => {
+    if (rendered.paragraphs.some((p) => p.trim() !== '')) return extra;
+    if (extra.some((story) => render(story.items).paragraphs.some((p) => p.trim() !== ''))) return extra;
+    return extra.concat(late);
+  };
+  for (const story of chooseStories()) {
+    const part = render(story.items);
+    if (late.includes(story)) part.paragraphs = part.paragraphs.filter((p) => p.trim() !== '');
+    if (!part.paragraphs.length) continue;
+    carried[story.name] = part.paragraphs.reduce((n, p) => n + p.length, 0);
+    rendered.paragraphs.push('', ...part.paragraphs);
+    rendered.lost += part.lost;
+    rendered.short = rendered.short || part.short;
+    rendered.fieldCodes += part.fieldCodes;
+    rendered.objects += part.objects;
+  }
+  if (rendered.lost > 0) findings.push({ code: 'DOC_TEXT_LOST', data: { chars: rendered.lost } });
+  if (rendered.short || short) findings.push({ code: 'DOC_TEXT_SHORT', data: {} });
+  const chars = rendered.paragraphs.reduce((n, p) => n + p.length, 0);
+  return {
+    status: rendered.paragraphs.some((p) => p.trim() !== '') ? 'ok' : 'empty',
+    paragraphs: rendered.paragraphs,
+    findings,
+    stats: {
+      mode,
+      chars,
+      paragraphs: rendered.paragraphs.length,
+      lost: rendered.lost,
+      fieldCodes: rendered.fieldCodes,
+      objects: rendered.objects,
+      pieces: pieces ? pieces.length : 0,
+      nFib: fib.nFib,
+      carried,
+      other: otherText(fib.ccp)
+    }
+  };
+}

@@ -70,9 +70,9 @@ test('legacy ppt: a password-protected presentation is detected and not opened',
   assert(result.sentence.includes('password-protected'), 'sentence');
 });
 
-test('legacy ppt: a compound file without a PowerPoint stream is still only detected', async () => {
+test('legacy ppt: a compound file without a PowerPoint stream is left to the Word path', async () => {
   const result = await run('Old.doc', buildCfb([{ path: 'WordDocument', data: new Uint8Array(600) }]).bytes);
-  eq(result.outcome, 'notSupported');
+  eq(result.outcome, 'failed');
   eq(result.detected.kind, 'LEGACY_DOC');
 });
 
