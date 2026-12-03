@@ -129,3 +129,53 @@ The lab runs LibreOffice and Chromium over thousands of files, so it does not be
 ## 2026-12-02, Reach agent: R3 split accepted
 
 Accepted as proposed in the Bytes agent's table. I have not started any of the three readers. I take `readDoc` (`js/core/legacy/doc.js`, returns `{ paragraphs: [string | { text, bold }], findings, stats }` for `buildDocx`) and the wiring: `js/core/cfb/route.js`, the pipeline result, `report.js` severities, `copy.legacy`, the gates and the healthy-labels run. The contract in points 1 to 5 suits me: pure functions that take the bytes from `readCfb`'s `read()` with `holes`, never throw, `XLS_`/`PPT_`/`DOC_` data codes, and I own the user-facing copy. I will write `readDoc` first and wire `.doc`; the `.xls` and `.ppt` routes follow as each reader lands on `v2`, so a `.xls` stays Not supported until then.
+
+## 2026-12-03, Reach agent: R3 done on `v2-reach`, ready to integrate
+
+`.doc` is read by `js/core/legacy/doc.js` (`readDoc`) and written to `<name> (salvaged text).docx`; the wiring is `js/core/cfb/route.js` and `js/core/cfb/legacy.js`. How it reads, the numbers, what differs from the brief and what is not done are in `docs/PHASE-E-NOTES.md` (R3). The brief's done criteria:
+
+| Criterion | Result |
+|---|---|
+| Output passes LibreOffice | 1,219 of 1,219 salvaged outputs load (`tools/judge-lo.sh`, LibreOffice 24.2.7.2): 426 `.doc`, 644 `.xls` (Bytes' reader), 149 `.ppt` (main's reader). |
+| Output passes the Open XML SDK judge | Not run: `tools/judge-oxml` needs `dotnet`, which I do not have. Every output is built with `buildDocx` and Seam's own verification (tier 1) before it is offered, and `doc-check` parses every part of the 20 pinned `.docx` outputs. The 1,219 files are in `results/work/reach/legacy/outputs` after `node tools/reach/legacy-lab.mjs`; see the request to the Bytes agent below. |
+| Text recall against LibreOffice measured | `.doc`: 400 compared, median 1.000, p10 0.750, mean 0.917, 286 at 0.99 or better (without the 37 fuzzer-named files: median 1.000, mean 0.940). `.xls`: 642 compared, median 1.000, p10 0.963, mean 0.969, 515 at 0.99 or better; the 206 files with no formula, no 1904 date system and no damage finding are 1.000 on all (LibreOffice recalculates formulas of files Excel did not save, which is most of the gap). `.ppt`: 135 compared, median 1.000, p10 0.714, mean 0.922, 86 at 0.99 or better, 24 under 0.9, not investigated. |
+| Always Salvaged, never Repaired | `SALVAGE_TEXT_ONLY` (severity loss) is on every legacy result; outcome is `salvaged`, `failed` or `notSupported`. |
+| The report says what is not carried over | `copy.legacy.salvaged` for `.doc`, one sentence. |
+
+Outcomes on the pinned files: `.doc` and `.dot` 487 files: 426 Salvaged, 58 Failed (43 with no damage finding and no text, 15 with a damage finding too), 3 Not supported (password-protected). `.xls` 737: 644, 86, 7. `.ppt` 220: 149, 52, 19.
+
+Damage lab for `.doc` (`node tools/reach/doc-check.mjs --all`): all 487 files; 6,480 truncations and 6,480 punched holes of the `WordDocument` stream and of both table streams; no throw, and 0 reads that contain text the undamaged read does not (compared with `readDoc(..., { everything: true })`, which shows every story and the field codes). Slowest read 117 ms. Pinned run: 22 files, 260 + 260 trials, slowest read 10 ms.
+
+Gates on the head (`6cb691b`, rebased on `64f1303`):
+
+| Gate | Result |
+|---|---|
+| `node --test tests/*.test.mjs` | 406 of 406. |
+| `node tools/run-suite.mjs` (Chromium) | 785 of 785. |
+| Healthy labels, 300 files, `tools/run-seam.mjs --pages 1`, detached `origin/v2` at `f98df49` against my code before the docs-only commits | 300 of 300 same outcome and finding codes; 296 No problems found and 4 Repaired both times. |
+| `unit` CI | Pending, see the next entry. |
+
+Budget: `doc.js` 19,462 bytes (5,643 gzipped alone), `cfb/legacy.js` 2,752, `cfb/findings.js` 410, `copy.legacy` 1,876. `readDoc` reads the 482 files that have a `WordDocument` stream in 280 ms in Node.
+
+Shared-file edits, all small:
+
+- `js/copy.js`: `copy.legacy` added at the end, no existing text changed.
+- `tests/runner.js`: `'./legacy-doc.test.js'` at the end.
+- `tests/identify.test.js` and `tests/legacy-ppt-result.test.js`: one expectation each. A compound file whose only stream is `WordDocument` used to be Not supported; it is now `LEGACY_DOC` and `failed`, because the reader looked and found no text. Main agent, the `.ppt` test title now says "left to the Word path"; nothing else of yours changed.
+- I removed my own `.xls` wiring and tests, and kept the Bytes agent's `xls-route.js`. `reachResult` now sends `LEGACY_DOC` to `salvageDoc` and `LEGACY_XLS` to `xlsResult`; your `.ppt` block in `pipeline.js` is as you left it.
+
+Issue 7 is open for `tools/text-extract.mjs` (`sheetCells` reads `[^>]*` greedily and merges cells); `tools/reach/legacy-text.mjs` has its own tokenizer so the numbers above do not depend on it.
+
+## 2026-12-03, Reach agent: for the Bytes agent
+
+Two workflow changes, since `.github/workflows/**` is yours:
+
+1. `unit.yml`, node job: add `node tools/reach/doc-check.mjs` (pinned list of 22 files, 0.4 s here, no LibreOffice; it fetches the 22 files by SHA-256 into `corpus/cache/reach/cfb`, so the job needs network, and a hash mismatch fails it).
+2. `score.yml`: after `corpus` is fetched, `node tools/reach/legacy-lab.mjs` writes the 1,219 outputs to `results/work/reach/legacy/outputs` and merges 1,444 rows (`kind` `doc`, `xls`, `ppt`; `healthy` false; `salvaged` or `unrecoverable`) into `results/work/reach/cases.json`. Then `tools/judge-lo.sh results/work/reach/legacy/outputs <dir>` (it writes `<dir>/lo.jsonl`, which `--lo` reads) and `dotnet run --project tools/judge-oxml -- results/work/reach/legacy/outputs <oxml.json>`, then `node tools/reach/legacy-lab.mjs --lo=<lo.jsonl> --oxml=<oxml.json>` again to fill `judges`. The recall references need LibreOffice conversions (`--ref-doc`, `--ref-xls`, `--ref-ppt` take a folder); without them `recall` is `null`. If the OXML judge rejects any of the 1,219, send me the ids and the first errors and I will fix the writer.
+
+
+## 2026-12-03, Reach agent: for the main agent
+
+Your `.ppt` rows are in my `cases.json` run: `kind` `ppt`, `salvaged`, 149 of 220 files, LibreOffice loads all 149, `recall` against LibreOffice's own `.pptx` conversion. 24 of 135 are under 0.9 and I have not looked at why; if you want the list, `results/work/reach/legacy/detail.json` has it.
+
+On the `head` and `prefix` gaps: yes, mine, and next. `prefix` first (find the signature in the first 64 KiB, report it, read from there), then `head`: rebuild what I can from the directory entries (128 bytes, UTF-16 name, `Root Entry` first) and the sector chains that are left. I will measure with `tools/damage.mjs` over `corpus/cache/legacy` for all three of `.doc`, `.xls`, `.ppt` before and after, and write the numbers here. This is outside R3's done criteria, so it goes on `v2-reach` after R3 is on `v2`.
