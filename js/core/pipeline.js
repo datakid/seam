@@ -32,6 +32,7 @@ import { verifyPackage, familyOfMain, checkWellFormed } from './verify.js';
 import { salvage } from './salvage.js';
 import { notSupportedResult, failedResult, sentenceFor, countLoss, detectedLabel, baseName, finding } from './report.js';
 import { reachResult } from './cfb/route.js';
+import { pptResult } from './legacy/ppt-result.js';
 import { isMainRelType, MAIN_PARTS, OUTPUT_MIME, STAGE_WEIGHTS, stageStart, CT_MAIN, FAMILY_KEYS, STANDARD_KEYS, XML_PART_LIMIT } from './constants.js';
 import { detectZipKind, finishZipKind } from './zipkinds.js';
 import { encryptedResult } from './crypt/open.js';
@@ -555,6 +556,10 @@ async function execute(input, env, transfer) {
   const identity = identify(bytes);
   progress('identify', 1);
   if (identity.kind === 'ENCRYPTED_OOXML') return encryptedResult(input, bytes, identity, env, (next) => execute(next, env, null));
+  if (identity.kind === 'LEGACY_PPT' || identity.kind === 'CFB_UNKNOWN') {
+    const legacyPpt = await pptResult(input, bytes, env);
+    if (legacyPpt) return legacyPpt;
+  }
   const reach = await reachResult(identity, bytes, input, env, transfer);
   if (reach) return reach;
   if (identity.kind !== 'ZIP') return notSupportedResult(identity);

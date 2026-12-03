@@ -146,6 +146,7 @@ export const copy = {
     },
     partial: 'Repaired the file structure. Some content could not be recovered. See Lost below.',
     salvaged: 'The file structure could not be rebuilt. Text was recovered into a new file.',
+    legacyText: 'Seam does not repair older .ppt files. The text of the slides was copied into a new .pptx file. Layout, images and formatting were not kept.',
     failed(reason) {
       return `This file could not be repaired. ${reason}`;
     }
@@ -179,6 +180,7 @@ export const copy = {
       return `This is an older binary Office file (${ext}). This version of Seam only repairs .docx, .xlsx and .pptx files.`;
     },
     CFB_UNKNOWN: 'This is a Microsoft compound file but not a recognised Office document.',
+    LEGACY_PPT_ENCRYPTED: 'This is a password-protected older PowerPoint file (.ppt). Seam cannot open it.',
     other(type) {
       return `This file is a ${type}, not an Office document. Its extension may be wrong.`;
     },
@@ -329,6 +331,18 @@ export const copy = {
     ENCRYPTED_SHORT: () => 'The protected content ends before the size recorded in the file. Everything that could be read was kept.',
     ENCRYPTED_INTEGRITY: () => 'The integrity check stored in the file does not match its content. The file may have been changed or damaged.',
     VERIFY_FAILED: (d) => `The repaired file failed structural check ${d.check}. It was discarded.`,
+    PPT_NO_RECORDS: () => 'No readable PowerPoint records were found in this file.',
+    PPT_NO_DOCUMENT: () => 'The part of the file that lists the slides was not found.',
+    PPT_TRUNCATED: (d) => `The file ends before its last ${plural(d.n, 'record', 'records')}. Text after that point is lost.`,
+    PPT_HOLE_SKIPPED: (d) => `${d.n} ${plural(d.n, 'record', 'records')} in a damaged area ${d.n === 1 ? 'was' : 'were'} skipped.`,
+    PPT_TEXT_CUT: (d) => `${d.n} ${plural(d.n, 'text block', 'text blocks')} ended early and ${d.n === 1 ? 'was' : 'were'} cut short.`,
+    PPT_READ_ERROR: () => 'An error stopped the reading of this presentation part way. The text read until then was kept.',
+    PPT_SLIDE_LIST_MISSING: (d) => `The list of slides was lost, so ${d.n} ${plural(d.n, 'slide was', 'slides were')} rebuilt from the slide records.`,
+    PPT_ENCRYPTED: () => 'This presentation is password-protected.',
+    PPT_RESYNC: (d) => `Skipped ${d.n} ${plural(d.n, 'byte', 'bytes')} in ${d.count} ${plural(d.count, 'place', 'places')} to find the next readable record.`,
+    PPT_SLIDES_PAIRED_BY_ORDER: () => 'The table that links slides to their text could not be read. Text boxes were matched to slides by their order.',
+    PPT_SLIDES_ADDED: (d) => `${d.n} more ${plural(d.n, 'slide', 'slides')} found outside the slide list and added at the end.`,
+    PPT_EARLIER_SAVES_IGNORED: (d) => `The file holds ${d.n} earlier ${plural(d.n, 'save', 'saves')} of the presentation. Only the latest was read.`,
     SALVAGE_TEXT_ONLY: () => 'Only text could be recovered. Formatting, images, formulas and layout were not kept.',
     INTERNAL_ERROR: () => 'Seam hit an unexpected error while processing this file. The original is unchanged.',
     TIMEOUT: () => 'Processing took longer than 120 seconds and was stopped. The original is unchanged.'
