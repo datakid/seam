@@ -167,3 +167,65 @@ Size and time. `js/core/odf` is 60,567 bytes (16,701 gzipped when each file is c
 - The vocabulary check covers the `office:` namespace only; a damaged name in `text:`, `table:` or `style:` is not checked, and the lab found none that LibreOffice refused.
 - The 8 pinned files above, and any damage LibreOffice 24.2.7 refuses for a reason that is not in the package rules or the ones in this section.
 - Firefox and WebKit were not run locally; `unit` CI runs all three.
+
+## R3: older Word files, and the check of the three legacy readers
+
+| Item | State |
+|---|---|
+| `js/core/legacy/doc.js` | `readDoc(streams)` reads the text of a Word 97 to 2003 file (and Word 6 and 95) from the `WordDocument` stream and the `0Table` or `1Table` stream, and returns `{ status, paragraphs, findings, stats }`. It never throws and allocates nothing from a size the file declares. |
+| `js/core/cfb/legacy.js`, `findings.js` | `salvageDoc` turns the read into a verified `<name> (salvaged text).docx` with `buildDocx` and `verifyPackage`, labels it Salvaged with `SALVAGE_TEXT_ONLY`, and carries the reader's findings. A protected file is Not supported, a file with no text is Failed. |
+| `js/core/cfb/route.js` | One line sends a resolved `LEGACY_DOC` to `salvageDoc`. The `.xls` line is the Bytes agent's (`xlsResult`) and `.ppt` stays in `pipeline.js` (`pptResult`). |
+| `js/copy.js` | `copy.legacy`: the Salvaged sentence, the Failed sentence, the encrypted sentence and the `DOC_*` and container findings. |
+| `tools/reach/doc-check.mjs` | Pinned files, fidelity of the `.docx`, and the truncation and hole sweep (CI step proposed in the notes). |
+| `tools/reach/legacy-lab.mjs` | Runs Seam over every legacy file in `corpus/reach/cfb.json` (`.doc`, `.dot`, `.xls`, `.ppt`), writes the outputs for the judges and the rows of `results/work/reach/cases.json`, and prints recall per kind against LibreOffice. `legacy-text.mjs` holds the token readers it and `doc-check.mjs` share. |
+| Tests | `tests/legacy-doc.test.mjs` (Node, 25) and `tests/legacy-doc.test.js` (browser), with `tests/support/reach/doc-build.mjs` building Word files in code. |
+
+### How `.doc` is read
+
+- The FIB (file information block) gives the flags (`fComplex`, `fEncrypted`, which table stream), the lengths of the stories (`ccpText`, footnotes, headers, comments, endnotes, text boxes, header text boxes) and the offset of the Clx. The Clx holds the piece table: for each run of characters, where it sits in the `WordDocument` stream and whether it is 8-bit (cp1252) or UTF-16LE.
+- Text is cut by story. The body comes first; footnotes, endnotes and text boxes follow it, each after an empty paragraph. Headers, footers, comments and header text boxes are used only when nothing else has text, because they are mostly repeated boilerplate.
+- Controls: `\r` ends a paragraph, a cell or row mark (`\x07`) ends a table paragraph, `\x0b` is a line break, `\x0c` a page or section break, `\x09` a tab. A field keeps its result and drops its instruction. Picture and object placeholders, the characters U+FFFE and U+FFFF, and lone surrogates are dropped; they cannot be written into XML.
+- Damage. A byte range the CFB reader marked as a hole removes only the characters that lie in it (`DOC_TEXT_LOST`, with the count). A stream that ends early gives the text before the end (`DOC_TEXT_SHORT`). The table stream has two names; when the one the FIB points to is gone or has no piece table, the other is tried (`DOC_TABLE_OTHER`). When no piece table can be read, the text is read from the range the FIB names in `fcMin` and `fcMac` (`DOC_TEXT_SCANNED`, `fixed`), and when that gives nothing, from runs of printable text at least 24 characters long (`scan`). A field-begin mark lost in a hole would let the field's instruction text show; the next separator with no begin takes the text back to the hole.
+- Word 6 and 95 (nFib 101 to 105) keep 8-bit text in a code page. The page is chosen from the Macintosh flag, then from the font table's charset bytes and the document language. A double-byte page (GBK, Big5, Shift-JIS, Korean) is used only when at least a quarter of the text bytes are above 0x7f; without that rule a German file with one Japanese font in its table was read as Shift-JIS. Fast-saved Word 95 files keep a piece table inside the `WordDocument` stream; with the "extended characters" flag set, its pieces follow the Word 97 rules.
+- The output has one paragraph per paragraph of the file and no formatting. The report says so on every result, and says what is carried (footnotes, endnotes, text boxes after the body) and what is not.
+
+### Measured
+
+Corpus: the 487 `.doc` and `.dot` files and the 737 `.xls` and 220 `.ppt` files pinned in `corpus/reach/cfb.json` (LibreOffice `core` at `2e885d0`, Apache POI test data). Judge: LibreOffice 24.2.7.2. The recall reference is LibreOffice's own conversion of the same file: `--convert-to txt` for `.doc` (25 s limit), `--convert-to xlsx` for `.xls`, `--convert-to pptx` for `.ppt`. Recall is measured on the salvaged outputs that have a non-empty reference (400 of 426 `.doc`, 642 of 644 `.xls`, 135 of 149 `.ppt`; the others have none because LibreOffice produced no text for them or timed out). It is the share of the reference's whitespace-separated tokens found, in order, in Seam's output (`tools/text-extract.mjs` `recall`); numbers are compared to 15 significant digits.
+
+| Kind | Files | Salvaged | Failed | Not supported | Salvaged outputs loaded by LibreOffice | Recall median | p10 | Mean | At least 0.99 |
+|---|---|---|---|---|---|---|---|---|---|
+| `.doc`, `.dot` (Reach) | 487 | 426 | 58 | 3 | 426 of 426 | 1.000 | 0.750 | 0.917 | 286 of 400 |
+| `.xls` (Bytes) | 737 | 644 | 86 | 7 | 644 of 644 | 1.000 | 0.963 | 0.969 | 515 of 642 |
+| `.ppt` (main) | 220 | 149 | 52 | 19 | 149 of 149 | 1.000 | 0.714 | 0.922 | 86 of 135 |
+
+- No file threw. The slowest `.doc` read in the sweep took 117 ms. All 1,444 rows (487 + 737 + 220) are in `results/work/reach/cases.json`; `judges.oxml` is `null` for all of them, because the Open XML SDK judge is CI only and no workflow runs it on these outputs yet.
+- `.doc`, 363 files that are not named after a fuzzer: median 1.000, mean 0.940, 276 at 0.99 or more. The 47 below 0.9 are list and chapter numbering (LibreOffice writes "1.", "a)" and the Chinese list labels; the file only holds the numbering definition), footnote and endnote marks, conditional-field results that LibreOffice evaluates, and the Word 6 Chinese files (`ooo17498-1` to `-4`, `ooo8726-1`). The 37 fuzzer-named files: median 0.950, mean 0.695.
+- `.xls`: of the 642 files with a reference, the 206 with no formulas, no 1904 date system and no damage finding are 1.000 on every file. The 422 with formulas have a mean of 0.960, because LibreOffice recalculates the formulas of files that Excel did not save and Seam keeps the stored result. The 12 files with damage findings have a mean of 0.836.
+- `.ppt`: 24 of 135 are under 0.9. I did not look at why; the reader is the main agent's.
+- Failed `.doc` (58): 43 have no damage finding and no readable text (an empty body, or a body that is only list labels); 14 have a damaged container as well (7 where the text was looked for by scanning, 3 where the file ends early, 4 with nothing else); 1 ends early. The 3 Not supported are password-protected.
+
+Checks on the reader (`node tools/reach/doc-check.mjs --all --ref=<LibreOffice txt exports>`): over all 487 files, 6,480 truncations and 6,480 punched holes, applied to the `WordDocument` stream and to the two table streams, produced 0 reads with text that an undamaged read of the same file does not hold (that read is `readDoc(streams, { everything: true })`: every story, field instructions visible). The `.docx` of all 425 salvaged `.doc` files is well-formed XML in every part and holds exactly the reader's tokens. Without arguments the tool checks 22 pinned files: status, mode, character count, paragraph count and a SHA-256 of the text.
+
+What the sweep found, each now fixed and tested: U+FFFE and U+FFFF in wide text made the `.docx` fail verification (the reader said ok, the pipeline said failed); a file whose only text was whitespace was called ok; a hole over a field-begin mark made the instruction text visible; and a Word 6 file with a Japanese font in its table was decoded as Shift-JIS.
+
+Healthy labels over the 300 files (`tools/run-seam.mjs --pages 1`): see the notes for the final run against `origin/v2`.
+
+Budget. `js/core/legacy/doc.js` is 19,462 bytes (5,643 gzipped alone), `js/core/cfb/legacy.js` 2,752 and `findings.js` 410; `js/copy.js` grows by 1,876 bytes. `readDoc` reads the 482 files that have a `WordDocument` stream in 280 ms in Node.
+
+### Differences from the brief
+
+- Judges: LibreOffice judged every salvaged output (`tools/judge-lo.sh`, 60 s limit, no timeouts). The Open XML SDK judge has not run on them. `.github/workflows/**` is the Bytes agent's; the step is proposed in `NOTES-FROM-REACH.md`.
+- The brief gives Reach all the wiring. The Bytes agent wired `.xls` (`xlsResult`, with its copy in `copy.legacyXls` and severities in `report.js`) and the main agent wired `.ppt` (`pptResult`, called from `pipeline.js`) while I worked on `.doc`. I kept both as they landed. Their finding is `SALVAGE_TEXT_ONLY`, and the `.doc` result uses the same one, with its sentence in `copy.legacy.salvaged`.
+- The output names differ by kind: `(salvaged text).docx`, `(salvaged text).pptx` and `(salvaged).xlsx`.
+- The `.doc` reader returns plain strings, not `{ text, bold }`: nothing in the file is read for formatting.
+
+### Not done in R3
+
+- Formatting of any kind: styles, bold, tables as tables, lists as lists, pictures, headers and footers (except as a fallback), comments, tracked changes, macros, fields as fields.
+- Text that the file does not hold: automatic numbering, bullets, page numbers, the evaluated result of a conditional field.
+- Footnote and endnote reference marks in the body, so a note's text sits after the body with no link to where it belongs.
+- Word 6 files in a double-byte code page that LibreOffice reads differently from Seam (the five named above).
+- Password-protected files (RC4 and the XOR obfuscation): Not supported, as in the brief.
+- A file whose FIB identifier is neither Word 97's nor Word 6 and 95's: nothing is read.
+- The Open XML SDK judge on the outputs; see "Differences".
