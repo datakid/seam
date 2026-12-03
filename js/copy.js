@@ -174,6 +174,11 @@ export const copy = {
     label: 'Password',
     open: 'Open with password'
   },
+  legacyXls: {
+    empty: 'This is an older Excel file (.xls). Its sheets hold no text or numbers, so there was nothing to copy into a new workbook.',
+    salvaged: 'This is an older Excel file (.xls). Its text, numbers and the results of its formulas were copied into a new .xlsx workbook. Formatting, formulas, images and charts were not kept.',
+    encrypted: 'This is an older Excel file (.xls) that is protected with a password. Seam cannot open this kind of protection.'
+  },
   detection: {
     ENCRYPTED_OOXML: 'This file is password-protected. Enter the password to open it. The password is used on this device only and is never sent anywhere.',
     legacy(ext) {
@@ -344,6 +349,24 @@ export const copy = {
     PPT_SLIDES_ADDED: (d) => `${d.n} more ${plural(d.n, 'slide', 'slides')} found outside the slide list and added at the end.`,
     PPT_EARLIER_SAVES_IGNORED: (d) => `The file holds ${d.n} earlier ${plural(d.n, 'save', 'saves')} of the presentation. Only the latest was read.`,
     SALVAGE_TEXT_ONLY: () => 'Only text could be recovered. Formatting, images, formulas and layout were not kept.',
+    XLS_NO_BOF: () => 'No Excel workbook data was found at the start of the file.',
+    XLS_ENCRYPTED: () => 'The workbook is protected with a password in the older Excel scheme. Seam cannot open it.',
+    XLS_VERSION: () => 'The workbook was saved in an Excel format that is too old for Seam to read.',
+    XLS_READ_FAILED: () => 'The workbook could not be read to the end.',
+    XLS_SHEETS_LOST: () => 'The list of sheets is damaged. The sheets were found by scanning the file and are named Sheet1, Sheet2 and so on.',
+    XLS_SHEET_MOVED: () => 'The list of sheets pointed at the wrong place in the file. The sheets were found by scanning for them.',
+    XLS_SHEET_LOST: (d) => (d.name ? `Sheet "${d.name}" could not be found in the file and is not in the new workbook.` : 'A sheet could not be found in the file and is not in the new workbook.'),
+    XLS_SHEET_CUT: (d) => (d.name ? `Sheet "${d.name}" is cut short. The rest of it could not be told apart from the sheets around it and was left out.` : 'A sheet is cut short. The rest of it could not be told apart from the sheets around it and was left out.'),
+    XLS_SHEET_UNSURE: (d) => (d.name ? `Sheet "${d.name}" lies across damage and could not be matched to its place in the file. It was left out so that cells of other sheets do not end up in it.` : 'A sheet lies across damage and could not be matched to its place in the file. It was left out so that cells of other sheets do not end up in it.'),
+    XLS_SHEET_NAME_FIXED: (d) => (d.name ? `A sheet name was not valid in Excel. It is now "${d.name}".` : 'A sheet name was not valid in Excel and was changed.'),
+    XLS_RECORD_IN_HOLE: () => 'Some data lies in damaged parts of the file and could not be read. The cells stored there are missing.',
+    XLS_RECORD_BAD: () => 'Some damaged records were skipped. The cells stored in them are missing.',
+    XLS_TRUNCATED: () => 'The file ends early. Everything before the end was read.',
+    XLS_STRINGS_SHORT: () => 'The table that holds the text of the workbook is damaged. The text before the damage was kept.',
+    XLS_STRING_MISSING: (d) => (d.name ? `Text cells in sheet "${d.name}" pointed at text that is no longer in the file and were left out.` : 'Text cells pointed at text that is no longer in the file and were left out.'),
+    XLS_CELL_BAD: (d) => (d.name ? `Some cells in sheet "${d.name}" held values that could not be used and were left out.` : 'Some cells held values that could not be used and were left out.'),
+    XLS_CHARS_REMOVED: () => 'Control characters that a workbook cannot store were removed from the text.',
+    XLS_DATES_UNSURE: () => 'The date setting or the cell formats are damaged, so dates in this workbook may be off by four years.',
     INTERNAL_ERROR: () => 'Seam hit an unexpected error while processing this file. The original is unchanged.',
     TIMEOUT: () => 'Processing took longer than 120 seconds and was stopped. The original is unchanged.'
   },

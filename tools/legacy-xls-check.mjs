@@ -60,7 +60,7 @@ function wellFormed(text) {
 const env = { isWellFormed: async (text) => wellFormed(text), progress: () => {} };
 const failures = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
-const counts = { files: 0, cells: 0, packages: 0, truncations: 0, holes: 0, invented: 0, slowest: 0 };
+const counts = { files: 0, cells: 0, packages: 0, truncations: 0, holes: 0, zeroed: 0, invented: 0, slowest: 0 };
 
 async function fetchFile(path, hash) {
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -127,7 +127,13 @@ function damaged(name, stream, whole, kind, seed) {
   let bytes = stream.bytes;
   let holes = stream.holes;
   if (kind === 'cut') bytes = bytes.subarray(0, Math.floor(next() * bytes.length));
-  else {
+  else if (kind === 'zero') {
+    if (bytes.length < 1200) return;
+    const from = Math.floor(next() * (bytes.length - 300));
+    const to = Math.min(bytes.length, from + 300 + Math.floor(next() * 6000));
+    bytes = bytes.slice();
+    bytes.fill(0, from, to);
+  } else {
     const from = Math.floor(next() * bytes.length);
     const to = Math.min(bytes.length, from + 1 + Math.floor(next() * (next() < 0.5 ? 64 : 6000)));
     bytes = bytes.slice();
@@ -148,7 +154,7 @@ function damaged(name, stream, whole, kind, seed) {
       break;
     }
   }
-  counts[kind === 'cut' ? 'truncations' : 'holes']++;
+  counts[kind === 'cut' ? 'truncations' : kind === 'zero' ? 'zeroed' : 'holes']++;
 }
 
 async function check(path, hash, expect) {
@@ -192,6 +198,7 @@ async function check(path, hash, expect) {
     const id = parseInt(hash.slice(0, 6), 16);
     for (let i = 0; i < trials; i++) damaged(name, stream, lines, 'cut', id + i);
     for (let i = 0; i < trials; i++) damaged(name, stream, lines, 'hole', id + 100000 + i);
+    for (let i = 0; i < trials; i++) damaged(name, stream, lines, 'zero', id + 200000 + i);
   }
 }
 
@@ -221,6 +228,7 @@ if (everything && existsSync(cacheDir)) {
         const id = parseInt(sha256(bytes).slice(0, 6), 16);
         for (let i = 0; i < Math.max(6, trials >> 1); i++) damaged(name, stream, lines, 'cut', id + i);
         for (let i = 0; i < Math.max(6, trials >> 1); i++) damaged(name, stream, lines, 'hole', id + 100000 + i);
+        for (let i = 0; i < Math.max(6, trials >> 1); i++) damaged(name, stream, lines, 'zero', id + 200000 + i);
       }
     } catch (error) {
       fail(name, String(error && error.message ? error.message : error).slice(0, 200));

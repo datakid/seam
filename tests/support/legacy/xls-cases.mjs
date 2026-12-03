@@ -124,9 +124,24 @@ export function cases(t) {
     const built = buildXls({ sheets: [{ name: 'S', cells }] });
     const target = built.map.sheets[0].records.filter((r) => r.type === T.NUMBER)[5];
     const bytes = built.bytes.slice();
-    bytes.fill(0xff, target.at, target.at + 4);
+    bytes.fill(0xff, target.at, target.at + 2);
     const out = readXls(bytes);
     t.eq(cellsOf(out.sheets[0]), cells.map((c, i) => `A${i + 1}:n:${i + 1}`).filter((_, i) => i !== 5));
+    t.assert(codes(out).includes('XLS_RECORD_BAD'));
+  });
+
+  add('a header destroyed in both type and length never lets a wrong value through', () => {
+    const cells = Array.from({ length: 12 }, (_, i) => ({ row: i, col: 0, n: i + 1 }));
+    const built = buildXls({ sheets: [{ name: 'S', cells }] });
+    const target = built.map.sheets[0].records.filter((r) => r.type === T.NUMBER)[5];
+    const bytes = built.bytes.slice();
+    bytes.fill(0xff, target.at, target.at + 4);
+    const out = readXls(bytes);
+    const got = cellsOf(out.sheets[0]);
+    const all = cells.map((c, i) => `A${i + 1}:n:${i + 1}`);
+    t.assert(got.every((line) => all.includes(line)));
+    t.assert(!got.includes('A6:n:6'));
+    t.assert(got.length >= 9);
     t.assert(codes(out).includes('XLS_RECORD_BAD'));
   });
 
@@ -193,9 +208,26 @@ export function cases(t) {
   });
 
   add('control characters in text are removed and reported', () => {
-    const out = readXls(buildXls({ sheets: [{ name: 'S', cells: [{ row: 0, col: 0, s: 'a\u0001b\u0000c\u001fd' }, { row: 0, col: 1, label: 'x\u0002y' }] }] }).bytes);
+    const out = readXls(buildXls({ sheets: [{ name: 'S', cells: [{ row: 0, col: 0, s: 'a\u0001b\u0002c\u001fd' }, { row: 0, col: 1, label: 'x\u0002y' }] }] }).bytes);
     t.eq(cellsOf(out.sheets[0]), ['A1:inlineStr:abcd', 'B1:inlineStr:xy']);
     t.assert(codes(out).includes('XLS_CHARS_REMOVED'));
+  });
+
+  add('text with a zero character is damaged, so the cell is left out instead of keeping half of it', () => {
+    const out = readXls(buildXls({ sheets: [{ name: 'S', cells: [{ row: 0, col: 0, s: 'whole' }, { row: 0, col: 1, s: 'cut\u0000\u0000\u0000' }, { row: 0, col: 2, label: 'half\u0000' }, { row: 0, col: 3, s: 'after' }] }] }).bytes);
+    t.eq(cellsOf(out.sheets[0]), ['A1:inlineStr:whole', 'D1:inlineStr:after']);
+    t.assert(codes(out).includes('XLS_STRING_MISSING'));
+    t.assert(!codes(out).includes('XLS_CHARS_REMOVED'));
+  });
+
+  add('a number whose bytes were zeroed down to a denormal is dropped, zero itself stays', () => {
+    const built = buildXls({ sheets: [{ name: 'S', cells: [{ row: 0, col: 0, n: 0 }, { row: 0, col: 1, n: 1.1 }, { row: 0, col: 2, n: 2 }] }] });
+    const target = built.map.sheets[0].records.filter((r) => r.type === T.NUMBER)[1];
+    const bytes = built.bytes.slice();
+    bytes.fill(0, target.at + 4 + 6 + 6, target.at + target.length);
+    const out = readXls(bytes);
+    t.eq(cellsOf(out.sheets[0]), ['A1:n:0', 'C1:n:2']);
+    t.assert(codes(out).includes('XLS_CELL_BAD'));
   });
 
   add('a cell outside the 256 columns is dropped and reported', () => {

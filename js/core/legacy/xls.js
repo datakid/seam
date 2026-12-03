@@ -31,6 +31,8 @@ export const XLS_CODES = [
   'XLS_SHEETS_LOST',
   'XLS_SHEET_MOVED',
   'XLS_SHEET_LOST',
+  'XLS_SHEET_CUT',
+  'XLS_SHEET_UNSURE',
   'XLS_SHEET_NAME_FIXED',
   'XLS_RECORD_IN_HOLE',
   'XLS_RECORD_BAD',
@@ -44,6 +46,8 @@ export const XLS_CODES = [
 ];
 
 const MAX_TYPE = 0x1200;
+const MIN_ZERO_RUN = 256;
+const VALUE_TYPES = new Set([LABELSST, NUMBER, RK, MULRK, BOOLERR, LABEL, FORMULA, FORMULA3, FORMULA4, STRING]);
 const MAX_COL = 255;
 const MAX_SHEET_NAME = 31;
 const CELL_LENGTH = new Map([[LABELSST, 10], [NUMBER, 14], [RK, 10], [BOOLERR, 8], [BLANK, 6]]);
@@ -104,14 +108,30 @@ function isDateFormat(text) {
   return /[dmyhs]/i.test(bare.replace(/e[+-]/gi, '').replace(/general/gi, ''));
 }
 
+function zeroRuns(bytes) {
+  const runs = [];
+  let from = -1;
+  for (let i = 0; i <= bytes.length; i++) {
+    if (i < bytes.length && bytes[i] === 0) {
+      if (from < 0) from = i;
+    } else if (from >= 0) {
+      if (i - from >= MIN_ZERO_RUN) runs.push([from, i]);
+      from = -1;
+    }
+  }
+  return runs;
+}
+
 class Stream {
   constructor(bytes, holes) {
     this.bytes = bytes;
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.length = bytes.length;
     this.holes = (holes || []).map((h) => (Array.isArray(h) ? [h[0], h[1]] : [h.from, h.to])).sort((a, b) => a[0] - b[0]);
+    this.zeros = zeroRuns(bytes);
     this.findings = [];
     this.quiet = false;
+    this.drifted = false;
     this.seen = new Set();
     this.stats = { sheets: 0, cells: 0, strings: 0, skipped: 0, resyncs: 0, dateCells: 0 };
   }
@@ -142,6 +162,31 @@ class Stream {
       if (pos < hole[1]) return hole;
     }
     return null;
+  }
+
+  zeroAt(pos) {
+    for (const run of this.zeros) {
+      if (run[0] > pos) return null;
+      if (pos < run[1]) return run;
+    }
+    return null;
+  }
+
+  zeroCut(from, to) {
+    for (const run of this.zeros) {
+      if (run[0] >= to) return -1;
+      if (run[1] > from) return Math.max(run[0], from);
+    }
+    return -1;
+  }
+
+  touchesZeros(from, to) {
+    if (from >= to) return false;
+    for (const run of this.zeros) {
+      if (run[0] >= to) return false;
+      if (run[1] > from) return true;
+    }
+    return false;
   }
 
   touchesHole(from, to) {
@@ -176,6 +221,30 @@ class Stream {
       if (next === this.length) return true;
       if (!this.plausibleHeader(next)) return false;
       next += 4 + this.u16(next + 2);
+    }
+    return true;
+  }
+
+  followsOk(from) {
+    let at = from;
+    let spent = false;
+    for (let i = 0; i < 3; i++) {
+      if (at === this.length) return true;
+      if (at + 4 > this.length) return false;
+      const type = this.u16(at);
+      const len = this.u16(at + 2);
+      if (type === 0 && len === 0) {
+        at += 4;
+        continue;
+      }
+      if (type !== 0 && type <= MAX_TYPE) {
+        if (at + 4 + len > this.length) return len <= 8224;
+        at += 4 + len;
+        continue;
+      }
+      if (spent) return false;
+      spent = true;
+      at += 4 + len;
     }
     return true;
   }
@@ -215,10 +284,18 @@ class Stream {
         at = this.resync(hole[1]);
         continue;
       }
+      const zero = this.zeroAt(at);
+      if (zero) {
+        if (zero[1] >= this.length) return null;
+        this.note('XLS_RECORD_IN_HOLE');
+        at = this.resync(zero[1]);
+        continue;
+      }
       const type = this.u16(at);
       const len = this.u16(at + 2);
       if (type === 0 || type > MAX_TYPE) {
         this.note('XLS_RECORD_BAD');
+        if (!this.quiet) this.drifted = true;
         const end = at + 4 + len;
         at = this.chainFrom(end) ? end : this.resync(at + 1);
         continue;
@@ -227,7 +304,13 @@ class Stream {
         this.note('XLS_TRUNCATED');
         return { type, start: at, body: at + 4, len: this.length - at - 4, end: this.length, cut: true };
       }
-      if (this.touchesHole(at + 4, at + 4 + len)) {
+      if (VALUE_TYPES.has(type) && !this.followsOk(at + 4 + len)) {
+        this.note('XLS_RECORD_BAD');
+        if (!this.quiet) this.drifted = true;
+        at = this.resync(at + 1);
+        continue;
+      }
+      if (this.touchesHole(at + 4, at + 4 + len) || (VALUE_TYPES.has(type) && this.touchesZeros(at + 4, at + 4 + len))) {
         this.note('XLS_RECORD_IN_HOLE');
         if (!this.quiet) this.stats.skipped++;
         at += 4 + len;
@@ -322,8 +405,12 @@ function readUnicodeString(seg, cchBytes) {
 }
 
 function readSst(st, first, ranges) {
-  const parts = [st.bytes.subarray(first.body, first.body + first.len)];
-  for (const range of ranges) parts.push(st.bytes.subarray(range.body, range.body + range.len));
+  const parts = [];
+  for (const range of [first, ...ranges]) {
+    const cut = st.zeroCut(range.body, range.body + range.len);
+    parts.push(st.bytes.subarray(range.body, cut < 0 ? range.body + range.len : cut));
+    if (cut >= 0) break;
+  }
   const seg = new Segments(parts);
   const strings = [];
   try {
@@ -347,6 +434,7 @@ function readSst(st, first, ranges) {
 }
 
 function cleanText(st, text) {
+  if (text.indexOf('\u0000') !== -1) return null;
   if (!UNSAFE.test(text)) return text;
   let out = '';
   let removed = false;
@@ -490,7 +578,7 @@ function findSheets(st, globals) {
   if (listed.length === 0) {
     st.note('XLS_SHEETS_LOST');
     const starts = scanWorksheets(st, globals.end || 0);
-    return { list: starts.map((start) => ({ start, name: '', hidden: 0, headLost: false })), bounds: starts };
+    return { list: starts.map((start) => ({ start, name: '', hidden: 0, headLost: false, tail: true, end: -1 })), bounds: starts };
   }
   const edges = globals.sheets
     .map((sheet) => sheet.pos)
@@ -501,10 +589,11 @@ function findSheets(st, globals) {
     const ok = at + 12 <= st.length && st.u16(at) === BOF && !st.touchesHole(at, at + 12) && st.u16(at + 6) === 0x0010;
     return ok ? at : -1;
   });
-  if (starts.every((start) => start >= 0)) return { list: listed.map((sheet, i) => ({ start: starts[i], name: sheet.name, hidden: sheet.hidden, headLost: false })), bounds: withEdges(starts) };
+  if (starts.every((start) => start >= 0)) return { list: listed.map((sheet, i) => ({ start: starts[i], name: sheet.name, hidden: sheet.hidden, headLost: false, tail: true, end: -1 })), bounds: withEdges(starts) };
   st.note('XLS_SHEET_MOVED');
   const used = new Set(starts.filter((start) => start >= 0));
-  const spare = scanWorksheets(st, globals.end || 0).filter((start) => !used.has(start));
+  const scanned = scanWorksheets(st, globals.end || 0);
+  const spare = scanned.filter((start) => !used.has(start));
   const open = starts.filter((start) => start < 0).length;
   const list = listed.map((sheet, i) => {
     if (starts[i] >= 0) return { start: starts[i], name: sheet.name, hidden: sheet.hidden, headLost: false };
@@ -513,7 +602,14 @@ function findSheets(st, globals) {
     if (spare.length === open) return { start: spare.shift(), name: sheet.name, hidden: sheet.hidden, headLost: false };
     return { start: -1, name: sheet.name, hidden: sheet.hidden, headLost: false };
   });
-  return { list, bounds: withEdges(list.map((sheet) => sheet.start)) };
+  const known = new Set(edges);
+  list.forEach((sheet, i) => {
+    const at = globals.sheets.indexOf(listed[i]);
+    const after = globals.sheets[at + 1];
+    sheet.end = after ? after.pos : -1;
+    sheet.tail = !after || known.has(after.pos) || (listed[i + 1] === after && list[i + 1].start >= 0);
+  });
+  return { list, bounds: withEdges([...list.map((sheet) => sheet.start), ...scanned]) };
 }
 
 function structureOf(st, start, limit) {
@@ -553,7 +649,7 @@ function depthFrom(structure, at) {
   return Math.max(1, structure.suffix[low]);
 }
 
-function readWorksheet(st, globals, start, index, limit, headLost) {
+function readWorksheet(st, globals, start, index, limit, headLost, tail, end) {
   const cells = new Map();
   const isDate = (ixfe) => {
     const ifmt = globals.xfBroken ? undefined : globals.xf[ixfe];
@@ -576,7 +672,7 @@ function readWorksheet(st, globals, start, index, limit, headLost) {
     st.stats.cells++;
   };
   const number = (row, col, ixfe, value) => {
-    if (!Number.isFinite(value)) {
+    if (!Number.isFinite(value) || (value !== 0 && Math.abs(value) < 1e-300)) {
       st.note('XLS_CELL_BAD', { sheet: index });
       return;
     }
@@ -589,16 +685,31 @@ function readWorksheet(st, globals, start, index, limit, headLost) {
     }
     put(row, col, 'n', String(shown), date ? { date: true } : null);
   };
-  const text = (row, col, value) => put(row, col, 'inlineStr', cleanText(st, value));
+  const text = (row, col, value) => {
+    const clean = cleanText(st, value);
+    if (clean === null) st.note('XLS_STRING_MISSING', { sheet: index });
+    else put(row, col, 'inlineStr', clean);
+  };
 
   let pos = start;
   let depth = headLost ? 1 : 0;
   let pending = null;
   let structure = null;
+  st.drifted = false;
+  let closed = -1;
+  let ended = 'stream';
   for (;;) {
     const record = st.next(pos);
-    if (!record || record.start >= limit) break;
+    if (!record) break;
+    if (record.start >= limit) {
+      ended = 'limit';
+      break;
+    }
     if (record.start !== pos && depth > 0) {
+      if (!tail && st.drifted) {
+        st.note('XLS_SHEET_CUT', { sheet: index });
+        break;
+      }
       if (!structure) structure = structureOf(st, start, limit);
       depth = depthFrom(structure, record.start);
     }
@@ -609,7 +720,11 @@ function readWorksheet(st, globals, start, index, limit, headLost) {
     }
     if (record.type === EOF) {
       depth--;
-      if (depth <= 0) break;
+      if (depth <= 0) {
+        ended = 'eof';
+        closed = record.end;
+        break;
+      }
       continue;
     }
     if (depth !== 1 || record.cut) continue;
@@ -682,6 +797,13 @@ function readWorksheet(st, globals, start, index, limit, headLost) {
       }
     }
   }
+  if (!tail && ((ended === 'eof' && closed !== end) || ended === 'limit')) {
+    let count = 0;
+    for (const line of cells.values()) count += line.size;
+    st.stats.cells -= count;
+    st.note('XLS_SHEET_UNSURE', { sheet: index });
+    return new Map();
+  }
   return cells;
 }
 
@@ -724,12 +846,12 @@ export function readXls(input, options = {}) {
       const name = sheetName(sheet.name, i, used);
       if (sheet.name !== '' && name !== sheet.name) st.note('XLS_SHEET_NAME_FIXED', { sheet: i });
       if (sheet.start < 0) {
-        st.note('XLS_SHEET_LOST', { sheet: i });
+        st.note('XLS_SHEET_LOST', { sheet: i, name: sheet.name });
         return;
       }
       let limit = Infinity;
       for (const bound of bounds) if (bound > sheet.start && bound < limit) limit = bound;
-      const cells = readWorksheet(st, globals, sheet.start, i, limit, sheet.headLost);
+      const cells = readWorksheet(st, globals, sheet.start, i, limit, sheet.headLost, sheet.tail, sheet.end);
       sheets.push({ name, rows: toRows(cells), hidden: sheet.hidden !== 0, index: i, at: sheet.start });
       st.stats.sheets++;
     });

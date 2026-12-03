@@ -1,8 +1,7 @@
 import { readCfb } from './read.js';
 import { notSupportedResult } from '../report.js';
 import { repairOdf } from '../odf/repair.js';
-
-export { readXls } from '../legacy/xls.js';
+import { xlsResult } from '../legacy/xls-route.js';
 
 const MINE = new Set(['LEGACY_DOC', 'LEGACY_XLS', 'LEGACY_PPT', 'CFB_UNKNOWN']);
 
@@ -24,5 +23,8 @@ export function legacyIdentity(identity, cfb) {
 export async function reachResult(identity, bytes, input = null, env = null, transfer = null) {
   if (identity.kind === 'ODF' && input && env) return repairOdf(identity, bytes, input, env, transfer);
   if (!MINE.has(identity.kind)) return null;
-  return notSupportedResult(legacyIdentity(identity, readCfb(bytes)));
+  const cfb = readCfb(bytes);
+  const resolved = legacyIdentity(identity, cfb);
+  if (resolved.kind === 'LEGACY_XLS' && input && env) return xlsResult(resolved, cfb, input, env);
+  return notSupportedResult(resolved);
 }

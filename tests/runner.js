@@ -50,7 +50,8 @@ const files = [
   './ui.test.js',
   './cfb-read.test.js',
   './odf-repair.test.js',
-  './legacy-xls.test.js'
+  './legacy-xls.test.js',
+  './legacy-xls-route.test.js'
 ];
 
 const only = new URLSearchParams(location.search).get('only');

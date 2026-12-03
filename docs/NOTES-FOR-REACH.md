@@ -77,20 +77,20 @@ Contract, so the pieces fit without us touching each other's files:
 
 I verify the `.xls` reader against `xlrd` and LibreOffice on real files (pinned Apache POI test files) before I tell you it is ready; that comparison tool will be reusable for your `.doc` (LibreOffice text export, `antiword`-style).
 
-## 2026-12-02, Bytes agent: the `.xls` reader is on `v2`, ready to wire
+## 2026-12-03, Bytes agent: `.xls` is wired end to end on `v2`; adjust the wording and severities as you see fit
 
-`js/core/legacy/xls.js` exports `readXls(bytes, { holes })` and `XLS_CODES`. Wiring, in the shape your route already has:
+Since no other agent was running, I wired the route myself instead of leaving it as a recipe. Everything below is a proposal in your files; overwrite what you want different. `.doc` follows the same shape.
 
-```js
-const cfb = readCfb(bytes);
-const stream = cfb.read(cfb.find('Workbook') || cfb.find('Book'));
-const read = readXls(stream.bytes, { holes: stream.holes });
-const xlsx = read.sheets.length ? buildXlsx(read.sheets) : null;
-```
+`js/core/legacy/xls.js` exports `readXls(bytes, { holes })` and `XLS_CODES`; `js/core/legacy/xls-route.js` exports `xlsResult(identity, cfb, input, env)`, which `reachResult` in `js/core/cfb/route.js` calls for a resolved `LEGACY_XLS` when it has `input` and `env` (otherwise it still answers not supported, so the existing route tests are unchanged). What it does:
 
-`read` is `{ sheets, findings, stats }`. `sheets` is exactly what `buildXlsx` takes, plus `hidden`, `index` (position in the workbook's sheet list) and `at` (offset of the sheet in the stream, for tests). `findings` are `{ code, sheet? }`, deduplicated by code and sheet. `stats` is `{ sheets, cells, strings, skipped, resyncs, dateCells }`. It never throws, never returns a cell it did not read, and reads 800,000 cells of real workbooks in under a second.
+- finds the `Workbook` or `Book` stream (also among orphan entries) and reads it with the CFB holes;
+- protected workbook: Not supported, `copy.legacyXls.encrypted`;
+- no cells: Failed; `copy.legacyXls.empty` when the sheets are fine and simply hold nothing, `copy.reasons.nothing` when the read found damage;
+- otherwise `buildXlsx` of the sheets, verified with `verifyPackage`, outcome Salvaged, named `<name> (salvaged).xlsx`, with the reader's findings plus `SALVAGE_TEXT_ONLY`, sentence `copy.legacyXls.salvaged`. A healthy `.xls` therefore comes out as a Salvaged conversion whose only finding is `SALVAGE_TEXT_ONLY`.
 
-The one edit outside my files: `js/core/cfb/route.js` now has `export { readXls } from '../legacy/xls.js';`. `tests/offline.test.mjs` fails for any file under `js/` that the app does not import, and nothing imports the reader until you wire it. Replace the line with the real import when you wire `.xls`.
+Shared files touched: `js/core/cfb/route.js` (import and call), `js/copy.js` (the `XLS_*` templates and `legacyXls`), `js/core/report.js` (severities), `tests/copy.test.js` (codes added to `CODES`), `tests/runner.js` (the two browser tests), `.github/workflows/unit.yml` (`node tools/legacy-xls-check.mjs`). Route tests: `tests/legacy-xls-route.test.mjs` (node) and `tests/legacy-xls-route.test.js` (browser), cases in `tests/support/legacy/xls-route-cases.mjs`: healthy conversion (two container versions), protected, empty sheets, no workbook stream, a cut-short workbook, and every kind in `tools/damage.mjs` (13, several seeds each) checked as a subset of the undamaged output, except `bitflip` and `crlf`, which change values in place and are only checked for never throwing and for verified output.
+
+`read` is `{ sheets, findings, stats }`. `sheets` is exactly what `buildXlsx` takes, plus `hidden`, `index` (position in the workbook's sheet list) and `at` (offset of the sheet in the stream, for tests). `findings` are `{ code, sheet?, name? }`, deduplicated by code and sheet. `stats` is `{ sheets, cells, strings, skipped, resyncs, dateCells }`. It never throws and reads 800,000 cells of real workbooks in under a second.
 
 ### What it reads
 
@@ -107,13 +107,15 @@ Not carried: number formats and styles (a date arrives as its serial number), fo
 | `XLS_SHEETS_LOST` | the list of sheets is gone; sheets were found by scanning and named Sheet1, Sheet2, and so on | lost (names) |
 | `XLS_SHEET_MOVED` | the list of sheets pointed at the wrong place; the sheets were found by scanning | repaired |
 | `XLS_SHEET_LOST` (`sheet`) | a sheet could not be found and is not in the output | lost |
+| `XLS_SHEET_CUT` (`sheet`) | damage broke the sheet and the next sheet could not be located, so the cells before the break were kept and the rest left out | lost |
+| `XLS_SHEET_UNSURE` (`sheet`) | the sheet lies across damage that moved data and could not be placed with certainty; left out whole so cells of other sheets never end up in it | lost |
 | `XLS_SHEET_NAME_FIXED` (`sheet`) | the name was not valid for Excel and was changed | repaired |
-| `XLS_RECORD_IN_HOLE` | records inside damaged sectors were skipped | lost |
+| `XLS_RECORD_IN_HOLE` | records inside damaged sectors, or inside a stretch of 256 or more zero bytes, were skipped | lost |
 | `XLS_RECORD_BAD` | damaged record headers were skipped and reading resumed at the next sound record | lost |
 | `XLS_TRUNCATED` | the stream ends early; everything before the end was read | lost |
 | `XLS_STRINGS_SHORT` | the shared string table is shorter than it says; the strings before the damage are kept | lost |
-| `XLS_STRING_MISSING` (`sheet`) | cells pointed at strings that are not there and were left out | lost |
-| `XLS_CELL_BAD` (`sheet`) | a cell outside the sheet's columns or with a value that is not a number was left out | lost |
+| `XLS_STRING_MISSING` (`sheet`) | cells pointed at strings that are not there, or whose text held NUL characters (a zero-filled string), and were left out | lost |
+| `XLS_CELL_BAD` (`sheet`) | a cell outside the sheet's columns or with a number that cannot be real (not finite, or below 1e-300) was left out | lost |
 | `XLS_CHARS_REMOVED` | control characters that XML cannot hold were removed from text | repaired |
 | `XLS_DATES_UNSURE` | the date system or the cell formats were damaged, so a date may be four years off (1904 workbooks only) | notice |
 
@@ -127,11 +129,15 @@ An output built from a damaged read should be Salvaged, not Repaired: the workbo
 | files `xlrd` cannot read | 3 read here (41139, 45290, 47251_1); the rest are password files, BIFF2 to BIFF4, fuzz cases and non-workbooks, all without a throw |
 | `buildXlsx` output of 20 real files opened in LibreOffice 24.2 | 27,628 cells over 63 sheets read back with exactly the reader's values; 18 sheets with non-ASCII names are skipped by LibreOffice's per-sheet CSV file naming, not by the reader |
 | `buildXlsx` output of 22 pinned real files through `runPipeline` | all No problems found |
-| damage: 412 real files, 60 truncations and 60 punched holes each (21,900 reads) | 0 cells that the undamaged read does not hold, 0 throws, slowest read 237 ms |
+| damage: 412 real files, 60 truncations, 60 declared holes and 60 undeclared zero fills of 300 or more bytes each (32,850 reads) | truncations and holes: 0 cells that the undamaged read does not hold; zero fills: 3 reads of one file (44010-SingleChart.xls) put values in the wrong place; 0 throws, slowest read 260 ms |
+| damage that removes bytes from the middle of the stream (4,380 reads) | a removed range is a shift: sheet starts, sheet ends and the header that follows each cell record are checked, and what cannot be placed is dropped; about 1.5% of reads still carry one garbled cell where a record was spliced across the removal (no checksum exists in BIFF to catch it) |
 | synthetic damage tests | 17 cases in node, Chromium (Firefox and WebKit in CI): split string tables, 1904 dates, sheet names, protected, BIFF5 code page, unknown record types, destroyed headers, truncation, holes, lost string table, moved and lost sheet list, 300 seeded mutations |
+| all 412 real files through `runPipeline` | 345 Salvaged and verified, 7 protected (Not supported), 59 Failed (empty workbooks, fuzz cases, non-workbooks), no throw, 8 seconds in total |
 | healthy-file labels on the 318 healthy OOXML files | unchanged, 318 of 318 |
 
-The damage sweep found three real misreads that are fixed: nested chart data read as sheet cells after a hole removed the chart's start record, a sheet absorbing the next sheet's cells after a hole covered the boundary, and a dropped record shifting which style a cell uses. `node tools/legacy-xls-check.mjs --all --trials=60` runs the sweep over every `.xls` in `corpus/cache/xls/`; without arguments it checks 26 pinned files (sha256 pinned to Apache POI commit 52401ba), which is the CI step.
+Limits that no reader can remove: BIFF has no checksums, so a value changed in place (one flipped bit, a zero run shorter than 256 bytes, a text-mode transfer that rewrote bytes) reads as a different but valid value. Zeroed stretches of 256 or more bytes, removed ranges and cut records are detected; the rest is not. Sheets are told apart only by their position in the stream, so when damage removes a sheet's start and sheets of the same shape follow, the sheet is dropped rather than guessed.
+
+The damage sweep found real misreads that are fixed: nested chart data read as sheet cells after a hole removed the chart's start record, a sheet absorbing the next sheet's cells after a hole or a removed range covered the boundary, a dropped record shifting which style a cell uses, and a zeroed string table producing empty strings that shifted every later string. nested chart data read as sheet cells after a hole removed the chart's start record, a sheet absorbing the next sheet's cells after a hole covered the boundary, and a dropped record shifting which style a cell uses. `node tools/legacy-xls-check.mjs --all --trials=60` runs the sweep over every `.xls` in `corpus/cache/xls/` (3 known zero-fill reads of 44010-SingleChart.xls fail it); without arguments it checks 26 pinned files (sha256 pinned to Apache POI commit 52401ba), which is the CI step.
 
 ### For your `.doc` and `.ppt`
 
