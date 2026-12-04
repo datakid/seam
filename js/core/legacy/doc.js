@@ -6,6 +6,8 @@ const FLAG_TABLE_1 = 0x0200;
 const PAIR_CLX = 33;
 const MAX_PIECES = 1 << 20;
 const MIN_RUN = 24;
+const ZERO_RUN = 16;
+const FIB_ZERO_RUN = 128;
 
 const NARROW = new TextDecoder('windows-1252');
 const DECODERS = new Map([['windows-1252', NARROW]]);
@@ -36,6 +38,16 @@ function fontCharsets(word) {
     at += 1 + size;
   }
   return found;
+}
+
+function fontTableLost(word, holes, zeros) {
+  const fc = u32(word, 0xd0);
+  const lcb = u32(word, 0xd4);
+  const touches = (list, a, b, size) => list.some(([x, y]) => y - x >= size && x < b && y > a);
+  if (touches(holes, 0xd0, 0xd8, 1) || touches(zeros, 0xd0, 0xd8, FIB_ZERO_RUN)) return true;
+  if (lcb < 8) return false;
+  if (fc < 0x40 || fc + lcb > word.length) return true;
+  return touches(holes, fc, fc + lcb, 1) || touches(zeros, fc, fc + lcb, 1);
 }
 
 function highShare(word, from, to) {
@@ -74,7 +86,7 @@ function decoderFor(label) {
 }
 const WIDE = new TextDecoder('utf-16le');
 
-export const DOC_CODES = ['DOC_TEXT_LOST', 'DOC_TABLE_OTHER', 'DOC_TEXT_SCANNED', 'DOC_TEXT_SHORT'];
+export const DOC_CODES = ['DOC_TEXT_LOST', 'DOC_TABLE_OTHER', 'DOC_TEXT_SCANNED', 'DOC_TEXT_SHORT', 'DOC_CODEPAGE_GUESSED'];
 
 function u16(bytes, at) {
   return at >= 0 && at + 2 <= bytes.length ? bytes[at] | (bytes[at + 1] << 8) : 0;
@@ -88,7 +100,21 @@ function sortedHoles(holes) {
   return (holes || []).filter((h) => h && h[1] > h[0]).map((h) => [h[0], h[1]]).sort((a, b) => a[0] - b[0]);
 }
 
-function parseFib(word) {
+function zeroRuns(word) {
+  const runs = [];
+  let from = -1;
+  for (let i = 0; i <= word.length; i++) {
+    const zero = i < word.length && word[i] === 0;
+    if (zero && from < 0) from = i;
+    if (!zero && from >= 0) {
+      if (i - from >= ZERO_RUN) runs.push([from, i]);
+      from = -1;
+    }
+  }
+  return runs;
+}
+
+function parseFib(word, holes, zeros) {
   if (word.length < 0x40) return null;
   const ident = u16(word, 0);
   const nFib = u16(word, 2);
@@ -98,6 +124,7 @@ function parseFib(word) {
     fib.fcMin = u32(word, 0x18);
     fib.fcMac = u32(word, 0x1c);
     fib.charset = word6Charset(word, fib.fcMin, fib.fcMac);
+    fib.charsetGuessed = fib.charset === 'windows-1252' && fontTableLost(word, holes, zeros);
     fib.fcClx = u32(word, 0x160);
     fib.lcbClx = u32(word, 0x164);
     fib.ccp = { text: u32(word, 0x34), ftn: u32(word, 0x38), hdd: u32(word, 0x3c), mcr: u32(word, 0x40), atn: u32(word, 0x44), edn: u32(word, 0x48), txbx: u32(word, 0x4c), hdrTxbx: u32(word, 0x50) };
@@ -159,13 +186,21 @@ function readPieces(table, fib, wordLength, plain) {
   return null;
 }
 
-function lostRanges(from, count, width, holes, limit) {
+function lostRanges(from, count, width, holes, limit, zeros = []) {
   const stop = Math.min(count, Math.floor(Math.max(0, limit - from) / width));
   const found = [];
   for (const [a, b] of holes) {
     if (b <= from || a >= from + stop * width) continue;
     const first = Math.max(0, Math.floor((a - from) / width));
     const last = Math.min(stop, Math.ceil((b - from) / width));
+    if (last > first) found.push([first, last]);
+  }
+  const end = from + stop * width;
+  for (const [a, b] of zeros) {
+    if (b <= from || a >= end) continue;
+    if (a > from && a >= end - width) continue;
+    const first = Math.max(0, Math.floor((a - from) / width));
+    const last = b >= end ? stop : Math.ceil((b - from) / width);
     if (last > first) found.push([first, last]);
   }
   found.sort((x, y) => x[0] - y[0]);
@@ -180,7 +215,7 @@ function lostRanges(from, count, width, holes, limit) {
   return out;
 }
 
-function pieceSegments(word, holes, piece) {
+function pieceSegments(word, holes, piece, zeros) {
   const width = piece.narrow ? 1 : 2;
   const segments = [];
   const decode = (a, b) => {
@@ -188,7 +223,7 @@ function pieceSegments(word, holes, piece) {
     return piece.narrow ? (piece.charset ? decoderFor(piece.charset) : NARROW).decode(chunk) : WIDE.decode(chunk);
   };
   let cursor = 0;
-  for (const [a, b, kind] of lostRanges(piece.offset, piece.length, width, holes, word.length)) {
+  for (const [a, b, kind] of lostRanges(piece.offset, piece.length, width, holes, word.length, zeros)) {
     if (a > cursor) segments.push({ text: decode(cursor, a), length: a - cursor });
     segments.push({ text: null, kind, length: b - a });
     cursor = b;
@@ -197,11 +232,11 @@ function pieceSegments(word, holes, piece) {
   return segments;
 }
 
-function assemble(word, holes, pieces) {
+function assemble(word, holes, pieces, zeros = []) {
   const out = [];
   for (const piece of pieces) {
     if (piece.length === 0) continue;
-    for (const segment of pieceSegments(word, holes, piece)) out.push(segment);
+    for (const segment of pieceSegments(word, holes, piece, zeros)) out.push(segment);
   }
   return out;
 }
@@ -243,9 +278,10 @@ function render(items, showCodes = false) {
   };
   for (const item of items) {
     if (typeof item === 'object') {
+      if (current !== '') push();
       if (item.kind === 'hole') {
         state.lost += item.lost;
-        holeAt = { paragraph: paragraphs.length, at: current.length };
+        holeAt = { paragraph: paragraphs.length, at: 0 };
       } else state.short = true;
       continue;
     }
@@ -332,7 +368,7 @@ function looksLikeText(text) {
   return letters >= text.length * 0.5 && spaces >= text.length * 0.04;
 }
 
-function scanRuns(word, holes) {
+function scanRuns(word, holes, narrowDecoder = NARROW) {
   const masked = new Uint8Array(word);
   for (const [a, b] of holes) masked.fill(0, a, Math.min(b, masked.length));
   const runs = [];
@@ -341,7 +377,7 @@ function scanRuns(word, holes) {
     const ok = i < masked.length && printableNarrow(masked[i]);
     if (ok && from < 0) from = i;
     if (!ok && from >= 0) {
-      if (i - from >= MIN_RUN) runs.push(NARROW.decode(masked.subarray(from, i)));
+      if (i - from >= MIN_RUN) runs.push(narrowDecoder.decode(masked.subarray(from, i)));
       from = -1;
     }
   }
@@ -414,7 +450,8 @@ export function readDoc(streams, options = {}) {
   if (!wordStream || !wordStream.bytes || wordStream.bytes.length === 0) return emptyResult('unreadable');
   const word = wordStream.bytes;
   const holes = sortedHoles(wordStream.holes);
-  const fib = parseFib(word);
+  const zeros = zeroRuns(word);
+  const fib = parseFib(word, holes, zeros);
   if (!fib) return emptyResult('unreadable');
   if (fib.encrypted) return emptyResult('encrypted', [], { nFib: fib.nFib });
   let pieces = null;
@@ -424,6 +461,7 @@ export function readDoc(streams, options = {}) {
   const extra = [];
   const late = [];
   let short = false;
+  let scanGuessed = false;
 
   if (fib.word97) {
     const names = [fib.table, fib.table === '1Table' ? '0Table' : '1Table'];
@@ -442,10 +480,11 @@ export function readDoc(streams, options = {}) {
     else if (fib.fcMin >= 0x40 && fib.ccp.text > 0) {
       pieces = [{ cp: 0, length: fib.ccp.text, offset: fib.fcMin, narrow: true, charset: fib.charset }];
       mode = 'word6';
+      if (fib.complex) findings.push({ code: 'DOC_TEXT_SCANNED', data: { mode: 'fixed' } });
     }
   }
 
-  if (pieces) segments = assemble(word, holes, pieces);
+  if (pieces) segments = assemble(word, holes, pieces, zeros);
   let items;
   if (segments) {
     const total = segments.reduce((n, s) => n + s.length, 0);
@@ -465,9 +504,11 @@ export function readDoc(streams, options = {}) {
       mode = 'fixed';
     }
     if (!scanned || scanned.every((x) => typeof x === 'object' || x.trim() === '')) {
-      const runs = scanRuns(word, holes);
+      const narrowFor = !fib.word97 && fib.charset && !DOUBLE_BYTE.has(fib.charset) ? decoderFor(fib.charset) : NARROW;
+      const runs = scanRuns(word, holes, narrowFor);
       scanned = runs.length ? runs.map((r) => r + '\r') : [];
       mode = 'scan';
+      if (fib.charsetGuessed && runs.some((r) => /[\u0080-\uffff]/.test(r))) scanGuessed = true;
     }
     findings.push({ code: 'DOC_TEXT_SCANNED', data: { mode } });
     items = scanned;
@@ -495,6 +536,7 @@ export function readDoc(streams, options = {}) {
     rendered.fieldCodes += part.fieldCodes;
     rendered.objects += part.objects;
   }
+  if (fib.charsetGuessed && (scanGuessed || (pieces && pieces.some((p) => p.narrow && p.charset && highShare(word, p.offset, p.offset + p.length) > 0)))) findings.push({ code: 'DOC_CODEPAGE_GUESSED', data: {} });
   if (rendered.lost > 0) findings.push({ code: 'DOC_TEXT_LOST', data: { chars: rendered.lost } });
   if (rendered.short || short) findings.push({ code: 'DOC_TEXT_SHORT', data: {} });
   const chars = rendered.paragraphs.reduce((n, p) => n + p.length, 0);

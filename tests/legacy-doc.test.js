@@ -21,7 +21,7 @@ test('doc: pieces of both widths are read in character order with fields and tab
 test('doc: a hole drops only the characters inside it', () => {
   const built = buildDocStreams({ text: 'abcdefghij\r' });
   const r = readDoc({ word: { bytes: built.word, holes: [[0x803, 0x806]] }, '1Table': { bytes: built.table, holes: [] } });
-  eq(r.paragraphs[0], 'abcghij');
+  eq(r.paragraphs.join('|'), 'abc|ghij');
   eq(r.findings[0].code, 'DOC_TEXT_LOST');
 });
 

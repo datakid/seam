@@ -82,10 +82,10 @@ test('doc: a password-protected document is reported as encrypted and no text is
   assert.deepEqual(r.paragraphs, []);
 });
 
-test('doc: text inside a hole is dropped, counted, and the text around it is kept', () => {
+test('doc: text inside a hole is dropped, counted, and the text on each side of it stays in its own paragraph', () => {
   const built = buildDocStreams({ text: 'abcdefghij\r' });
   const r = readDoc({ word: { bytes: built.word, holes: [[0x800 + 3, 0x800 + 6]] }, '1Table': { bytes: built.table, holes: [] } });
-  assert.deepEqual(r.paragraphs, ['abcghij']);
+  assert.deepEqual(r.paragraphs, ['abc', 'ghij']);
   assert.deepEqual(codes(r), ['DOC_TEXT_LOST']);
   assert.equal(r.findings[0].data.chars, 3);
 });
@@ -171,6 +171,78 @@ test('doc: a Word 6 document is read from the place the header names, in the cod
   assert.deepEqual(russian.paragraphs, ['\u041f\u0440\u0438\u0432\u0435\u0442']);
   const chinese = Uint8Array.from([0xc4, 0xe3, 0xba, 0xc3, 0x0d]);
   assert.deepEqual(readDoc({ word: { bytes: buildWord6({ bytes: chinese, fonts: [[134, 'SimSun']] }).word, holes: [] } }).paragraphs, ['\u4f60\u597d']);
+});
+
+test('doc: a run of zero bytes that no hole declares is treated as a hole', () => {
+  const built = buildDocStreams({ text: 'before' + 'X'.repeat(40) + 'after\r' });
+  built.word.fill(0, 0x800 + 6, 0x800 + 46);
+  const r = readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: built.table, holes: [] } });
+  assert.deepEqual(r.paragraphs, ['before', 'after']);
+  assert.deepEqual(codes(r), ['DOC_TEXT_LOST']);
+  assert.equal(r.findings[0].data.chars, 40);
+});
+
+test('doc: a zero fill over whole two-byte characters drops them and splits the paragraph', () => {
+  const built = buildDocStreams({ text: '\u0414\u0415' + '\u0416'.repeat(30) + '\u0417\u0418\r', wide: true });
+  built.word.fill(0, 0x800 + 4, 0x800 + 4 + 60);
+  const r = readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: built.table, holes: [] } });
+  assert.deepEqual(r.paragraphs, ['\u0414\u0415', '\u0417\u0418']);
+  assert.deepEqual(codes(r), ['DOC_TEXT_LOST']);
+  assert.equal(r.findings[0].data.chars, 30);
+});
+
+test('doc: two-byte text that ends in zero padding claims no loss', () => {
+  const built = buildDocStreams({ text: 'Plain words in two-byte units\r', wide: true });
+  const r = readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: built.table, holes: [] } });
+  assert.deepEqual(r.paragraphs, ['Plain words in two-byte units']);
+  assert.deepEqual(r.findings, []);
+});
+
+test('doc: text after a stream end never joins the paragraph that was cut', () => {
+  const built = buildDocStreams({ pieces: [{ text: 'tail\r', at: 0x1000 }, { text: 'head of a paragraph that is cut', at: 0x900 }, { text: ' and its end\r', at: 0x1200 }] });
+  const r = readDoc({ word: { bytes: built.word.subarray(0, 0x1100), holes: [] }, '1Table': { bytes: built.table, holes: [] } });
+  assert.ok(r.paragraphs.every((p) => !p.includes('cut and')));
+  assert.ok(codes(r).includes('DOC_TEXT_SHORT'));
+});
+
+const cyrillicBytes = () => Uint8Array.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2, 0x20, 0xec, 0xe8, 0xf0, 0x0d]);
+const word6Fonts = [[0, 'Times New Roman'], [204, 'Times New Roman Cyr']];
+const fontTableAt = (bytes) => 0x300 + bytes.length + 16;
+const narrowEnglish = () => new TextEncoder().encode('Plain English text\r');
+
+test('doc: a Word 6 document whose font table is readable carries no code page finding', () => {
+  const bytes = cyrillicBytes();
+  const r = readDoc({ word: { bytes: buildWord6({ bytes, fonts: word6Fonts }).word, holes: [] } });
+  assert.deepEqual(r.paragraphs, ['\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440']);
+  assert.deepEqual(r.findings, []);
+});
+
+test('doc: a Word 6 document that lost its font table says the code page is a guess when the text has accents or other scripts', () => {
+  const bytes = cyrillicBytes();
+  const at = fontTableAt(bytes);
+  const cut = readDoc({ word: { bytes: buildWord6({ bytes, fonts: word6Fonts }).word.subarray(0, at), holes: [] } });
+  assert.ok(codes(cut).includes('DOC_CODEPAGE_GUESSED'));
+  const zeroed = buildWord6({ bytes, fonts: word6Fonts }).word;
+  zeroed.fill(0, at, at + 20);
+  assert.ok(codes(readDoc({ word: { bytes: zeroed, holes: [] } })).includes('DOC_CODEPAGE_GUESSED'));
+  const holedBytes = buildWord6({ bytes, fonts: word6Fonts }).word;
+  holedBytes.fill(0, at + 2, at + 6);
+  assert.ok(codes(readDoc({ word: { bytes: holedBytes, holes: [[at + 2, at + 6]] } })).includes('DOC_CODEPAGE_GUESSED'));
+});
+
+test('doc: plain English text in a Word 6 document without a font table needs no code page finding', () => {
+  const built = buildWord6({ text: 'Plain English text\r' });
+  const r = readDoc({ word: { bytes: built.word.subarray(0, fontTableAt(narrowEnglish())), holes: [] } });
+  assert.deepEqual(r.paragraphs, ['Plain English text']);
+  assert.deepEqual(codes(r), []);
+});
+
+test('doc: a fast-saved Word 6 document without a readable piece table says it was read in file order', () => {
+  const built = buildWord6({ text: 'Fast saved text\r' });
+  built.word[0x0a] = 0x04;
+  const r = readDoc({ word: { bytes: built.word, holes: [] } });
+  assert.equal(r.stats.mode, 'word6');
+  assert.deepEqual(r.findings.map((f) => [f.code, f.data.mode]), [['DOC_TEXT_SCANNED', 'fixed']]);
 });
 
 const docFile = (options, items = []) => {
