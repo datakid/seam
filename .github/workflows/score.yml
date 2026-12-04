@@ -142,7 +142,7 @@ jobs:
   legacy:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -155,10 +155,14 @@ jobs:
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress
       - run: node tools/reach/legacy-lab.mjs
-      - run: tools/lo-reference.sh corpus/cache/reach/cfb results/work/reach/legacy/ref-doc txt:Text doc,dot
-      - run: tools/lo-reference.sh corpus/cache/reach/cfb results/work/reach/legacy/ref-xls xlsx xls
-      - run: tools/lo-reference.sh corpus/cache/reach/cfb results/work/reach/legacy/ref-ppt pptx ppt
-      - run: tools/judge-lo.sh results/work/reach/legacy/outputs results/work/reach/legacy/judge-lo
+      - name: LibreOffice references and judge, in parallel
+        run: |
+          d=results/work/reach/legacy
+          tools/lo-reference.sh corpus/cache/reach/cfb $d/ref-doc txt:Text doc,dot &
+          tools/lo-reference.sh corpus/cache/reach/cfb $d/ref-xls xlsx xls &
+          tools/lo-reference.sh corpus/cache/reach/cfb $d/ref-ppt pptx ppt &
+          tools/judge-lo.sh $d/outputs $d/judge-lo &
+          wait
       - run: dotnet run --project tools/judge-oxml -c Release -- results/work/reach/legacy/outputs results/work/reach/legacy/judge-oxml.json
       - run: node tools/reach/legacy-lab.mjs --ref-doc=results/work/reach/legacy/ref-doc --ref-xls=results/work/reach/legacy/ref-xls --ref-ppt=results/work/reach/legacy/ref-ppt --lo=results/work/reach/legacy/judge-lo/lo.jsonl --oxml=results/work/reach/legacy/judge-oxml.json
       - uses: actions/upload-artifact@v4
