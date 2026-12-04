@@ -32,7 +32,7 @@ function attr(tagText, name) {
 
 function sheetCells(xml, shared) {
   const out = [];
-  const re = /<(?:[A-Za-z0-9]+:)?c(\s[^>]*)?(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?c>)/g;
+  const re = /<(?:[A-Za-z0-9]+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?c>)/g;
   let m;
   while ((m = re.exec(xml))) {
     const head = m[1] || '';

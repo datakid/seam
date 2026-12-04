@@ -23,6 +23,13 @@ test('shared strings, inline strings and numbers come out of cells', () => {
   assert.deepEqual(tokens, ['alpha', 'beta', '42', 'inline', 'text', 'alpha']);
 });
 
+test('a self-closing cell does not swallow the cell after it', () => {
+  const sst = '<sst><si><t>test1</t></si><si><t>test2</t></si></sst>';
+  const sheet = '<worksheet><sheetData><row><c r="A1" s="1"/><c r="B1" s="2" t="s"><v>0</v></c><c r="C1" s="1"/><c r="D1" t="s"><v>1</v></c><c r="E1"/></row></sheetData></worksheet>';
+  const { tokens } = extractText(pack({ 'xl/sharedStrings.xml': sst, 'xl/worksheets/sheet1.xml': sheet }));
+  assert.deepEqual(tokens, ['test1', 'test2']);
+});
+
 test('slides are read in numeric order', () => {
   const slide = (t) => `<p:sld><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p:sld>`;
   const { tokens } = extractText(pack({ 'ppt/slides/slide10.xml': slide('ten'), 'ppt/slides/slide2.xml': slide('two') }));
