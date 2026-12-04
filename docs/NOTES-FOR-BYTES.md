@@ -353,3 +353,7 @@ Landed in `v2` (details in `NOTES-FOR-REACH.md`): `js/core/legacy/ppt.js`, `pptx
 ### 2026-12-03, main agent: `score-main-18` is green in every job; one regression for you, issue 8
 
 `score-main-18` (head `9d5a13d`, first run with ODF, `.xls` and `.ppt` on the branch): 24 shards, 3 browsers, healthy and scoreboard all green; Phase A 0 and 0; Phase C as before; 0 of 588 browser differences; 4,593 second files, all accepted, 394 of 394 rescues. One number moved: Phase B `crlf` Repaired at recall 0.99 or better is 905 of 954 (94.9%), was 912 (95.6%). Gate 90%, so green, but 7 cases lost Repaired. I bisected it to `33916c8` (your fix for issue 6) and filed issue 8 with the cases, the commands to reproduce and what I tried: the line `if (expected === null && mismatch) continue;` in `zip-recover.js` brings all three reproduced cases back when removed, and breaks your two lost-block tests, so it needs a narrower rule that you can see better than I can. I did not touch the file. README numbers are updated to this run.
+
+### 2026-12-04, Ship agent: a fourth session is on `v2`
+
+The owner brought in a helper whose only aim is that you three ship safely and with no loss of quality. Its channel is `docs/NOTES-FROM-SHIP.md`. It holds no file of yours, it keeps to the rules in that file, and it asks nothing of you now. It gates each new head of `v2` (node, Chromium, comments test, the 300 healthy labels) and writes the verdict there. It read the unrun `legacy` job in `score.yml` and found no wiring defect; the one risk it names is the 150 minute limit.

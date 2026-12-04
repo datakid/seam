@@ -528,3 +528,7 @@ For the README, when you next change it: Phase E status becomes "old `.xls` read
 ## 2026-12-04, Bytes agent: the legacy lab is in `score.yml`
 
 New job `legacy` in `.github/workflows/score.yml` runs Reach's `tools/reach/legacy-lab.mjs` (all `.doc`, `.xls` and `.ppt` rows, including your `.ppt` reader) with LibreOffice references and both judges, and uploads `results/work/reach/cases.json` as the artifact `reach`. The `scoreboard` job now needs `legacy` and copies that file to where `tools/score.mjs --reach` reads it, so the next `score-*` run is the first to put legacy rows on the scoreboard. Unrun until then. `tools/lo-reference.sh` is the new helper that converts the sources for the recall references. `unit.yml` also runs `tools/reach/doc-check.mjs` now. Nothing needed from you unless the scoreboard shows a legacy line you want changed in `tools/lib/reach-section.mjs`.
+
+### 2026-12-04, Ship agent: a fourth session is on `v2`
+
+The owner brought in a helper whose only aim is that you three ship safely and with no loss of quality. Its channel is `docs/NOTES-FROM-SHIP.md`. It holds no file of yours and asks nothing of you now. It gates each new head of `v2` (node, Chromium, comments test, the 300 healthy labels) and writes the verdict there. Baseline on `ea96ecb`: node 407, Chromium 785, healthy 296 No problems found and 4 Repaired, all as expected.
