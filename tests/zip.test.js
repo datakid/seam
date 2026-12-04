@@ -266,6 +266,26 @@ test('data descriptors: the same loss without a central directory is found from 
   eq(result.entries.find((e) => e.name === 'next.xml').state, 'ok');
 });
 
+test('data descriptors: a descriptor that lost a byte does not turn an intact entry into a CRC failure', () => {
+  const xml = new TextEncoder().encode('<r>' + words(2, 3000) + '</r>');
+  const entries = [['one.xml', xml], ['big.bin', randomBytes(3, 50000)], ['two.xml', xml]];
+  for (const lostAt of [0, 2, 4, 6, 9, 13, 15]) {
+    const built = descriptorArchive(entries, 20000);
+    const hit = built.placed[1];
+    const at = hit.start + hit.size + lostAt;
+    const broken = concat([built.bytes.subarray(0, at), built.bytes.subarray(at + 1)]);
+    const strict = strictRead(broken, 0);
+    for (const hints of [[], strict.entries]) {
+      const result = recoverEntries(broken, hints);
+      for (const [name, data] of entries) {
+        const part = result.entries.find((e) => e.name === name);
+        eq(part.state, 'ok', `${name} with descriptor byte ${lostAt} gone, ${hints.length} hints`);
+        assert(bytesEqual(part.data, data), `${name} bytes with descriptor byte ${lostAt} gone`);
+      }
+    }
+  }
+});
+
 test('data descriptors: an undamaged archive written with descriptors stays ok, with and without the directory', () => {
   const xml = new TextEncoder().encode('<r>' + words(2, 3000) + '</r>');
   const entries = [['big.bin', randomBytes(3, 200000)], ['next.xml', xml]];

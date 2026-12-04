@@ -104,6 +104,15 @@ function candidatesAfter(bytes, from) {
   return found;
 }
 
+function descriptorFramed(bytes, at, zip64) {
+  const next = at + (zip64 ? 24 : 16);
+  if (next >= bytes.length) return true;
+  if (next + 3 >= bytes.length || bytes[next] !== 0x50 || bytes[next + 1] !== 0x4b) return false;
+  const a = bytes[next + 2];
+  const b = bytes[next + 3];
+  return (a === 3 && b === 4) || (a === 1 && b === 2) || (a === 5 && b === 6);
+}
+
 function recoverEntry(bytes, header, hint) {
   const n = bytes.length;
   let h = header;
@@ -143,15 +152,18 @@ function recoverEntry(bytes, header, hint) {
   const candidates = candidatesAfter(bytes, h.dataStart);
   const hintedCrc = hint && hint.dataStart === h.dataStart && hint.crc ? hint.crc : null;
   let mismatch = null;
+  let mismatchFramed = true;
   for (const c of candidates) {
     let end = c.at;
     let expected = h.crc !== 0 ? h.crc : hintedCrc;
     let size = null;
     let next = c.at;
+    let framed = true;
     if (c.kind === 'descriptor') {
       expected = u32(bytes, c.at + 4);
       size = h.zip64 ? u32(bytes, c.at + 16) : u32(bytes, c.at + 12);
       next = c.at + 4;
+      framed = descriptorFramed(bytes, c.at, h.zip64);
     } else if (c.at - 12 >= h.dataStart && u32(bytes, c.at - 8) === c.at - 12 - h.dataStart) {
       end = c.at - 12;
       expected = u32(bytes, c.at - 12);
@@ -159,9 +171,10 @@ function recoverEntry(bytes, header, hint) {
     }
     const data = tryDecode(bytes.subarray(h.dataStart, end), h.method);
     if (!data) continue;
-    if (expected === null && mismatch) continue;
+    if (expected === null && mismatch && mismatchFramed) continue;
     if (expected === null || crc32(data) === expected) return { ...base, data, state: 'ok', expectedSize: data.length, nextPos: next };
     if (!mismatch) {
+      mismatchFramed = framed;
       mismatch = { ...base, data, state: 'crcMismatch', expectedSize: data.length, nextPos: next };
       if (h.method === 8) {
         const part = partialFrom(bytes.subarray(h.dataStart, end), h.method, size);
