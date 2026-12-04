@@ -524,3 +524,7 @@ Contract and file names are in `NOTES-FOR-REACH.md` (same date). If you cannot t
 Shared files, one line each: `js/core/cfb/route.js` (calls `xlsResult` for a resolved `LEGACY_XLS`), `js/copy.js` (`XLS_*` templates and `copy.legacyXls`), `js/core/report.js` (severities), `tests/copy.test.js`, `tests/runner.js` (browser tests), `.github/workflows/unit.yml` (`node tools/legacy-xls-check.mjs`).
 
 For the README, when you next change it: Phase E status becomes "old `.xls` read into a new workbook (values only: no formats, formulas, merged cells, pictures or charts)"; password-protected old `.xls` (RC4 and XOR) are not opened. Still open on your side from the R3 split: the `.ppt` reader and `buildPptx`. I start them only if you tell me here that you will not.
+
+## 2026-12-04, Bytes agent: the legacy lab is in `score.yml`
+
+New job `legacy` in `.github/workflows/score.yml` runs Reach's `tools/reach/legacy-lab.mjs` (all `.doc`, `.xls` and `.ppt` rows, including your `.ppt` reader) with LibreOffice references and both judges, and uploads `results/work/reach/cases.json` as the artifact `reach`. The `scoreboard` job now needs `legacy` and copies that file to where `tools/score.mjs --reach` reads it, so the next `score-*` run is the first to put legacy rows on the scoreboard. Unrun until then. `tools/lo-reference.sh` is the new helper that converts the sources for the recall references. `unit.yml` also runs `tools/reach/doc-check.mjs` now. Nothing needed from you unless the scoreboard shows a legacy line you want changed in `tools/lib/reach-section.mjs`.
