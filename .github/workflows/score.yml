@@ -139,6 +139,51 @@ jobs:
           cp "$d/judge-lo-in/lo.jsonl" "stage/shard-${{ matrix.shard }}-lo-in.jsonl" || true
           gh release upload "$GITHUB_REF_NAME" stage/* --repo "$GITHUB_REPOSITORY" --clobber
 
+  legacy:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress
+      - run: node tools/reach/legacy-lab.mjs
+      - run: tools/lo-reference.sh corpus/cache/reach/cfb results/work/reach/legacy/ref-doc txt:Text doc,dot
+      - run: tools/lo-reference.sh corpus/cache/reach/cfb results/work/reach/legacy/ref-xls xlsx xls
+      - run: tools/lo-reference.sh corpus/cache/reach/cfb results/work/reach/legacy/ref-ppt pptx ppt
+      - run: tools/judge-lo.sh results/work/reach/legacy/outputs results/work/reach/legacy/judge-lo
+      - run: dotnet run --project tools/judge-oxml -c Release -- results/work/reach/legacy/outputs results/work/reach/legacy/judge-oxml.json
+      - run: node tools/reach/legacy-lab.mjs --ref-doc=results/work/reach/legacy/ref-doc --ref-xls=results/work/reach/legacy/ref-xls --ref-ppt=results/work/reach/legacy/ref-ppt --lo=results/work/reach/legacy/judge-lo/lo.jsonl --oxml=results/work/reach/legacy/judge-oxml.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reach
+          path: |
+            results/work/reach/cases.json
+            results/work/reach/legacy/detail.json
+            results/work/reach/legacy/judge-oxml.json
+            results/work/reach/legacy/judge-lo/lo.jsonl
+          retention-days: 14
+      - name: Publish legacy data
+        if: ${{ always() && github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p stage
+          d=results/work/reach
+          cp "$d/cases.json" stage/legacy-cases.json || true
+          cp "$d/legacy/detail.json" stage/legacy-detail.json || true
+          cp "$d/legacy/judge-oxml.json" stage/legacy-oxml.json || true
+          cp "$d/legacy/judge-lo/lo.jsonl" stage/legacy-lo.jsonl || true
+          gh release upload "$GITHUB_REF_NAME" stage/* --repo "$GITHUB_REPOSITORY" --clobber
+
   browsers:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -169,7 +214,7 @@ jobs:
           retention-days: 14
 
   scoreboard:
-    needs: [plan, healthy, damaged, browsers]
+    needs: [plan, healthy, damaged, browsers, legacy]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
@@ -189,6 +234,7 @@ jobs:
         run: |
           mkdir -p results/work/shards results/work/cmp
           [ -d results/work/artifacts/healthy ] && mv results/work/artifacts/healthy results/work/healthy || true
+          if [ -f results/work/artifacts/reach/cases.json ]; then mkdir -p results/work/reach; cp results/work/artifacts/reach/cases.json results/work/reach/cases.json; fi
           for d in results/work/artifacts/damaged-*; do [ -d "$d" ] && mv "$d" "results/work/shards/$(basename "$d")"; done || true
           for b in chromium firefox webkit; do
             if [ -d results/work/artifacts/browser-$b ]; then mkdir -p results/work/cmp/$b; mv results/work/artifacts/browser-$b/seam.json results/work/cmp/$b/seam.json; fi
