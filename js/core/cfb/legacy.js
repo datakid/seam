@@ -40,7 +40,16 @@ function failed(identity, findings, reason) {
 }
 
 function containerFinding(cfb) {
-  return cfb.findings.length ? [legacyFinding('LEGACY_CONTAINER_DAMAGED', null, { n: cfb.findings.length })] : [];
+  const out = [];
+  const rebuilt = cfb.findings.some((f) => f.code === 'CFB_HEADER_REBUILT');
+  let others = 0;
+  for (const f of cfb.findings) {
+    if (f.code === 'CFB_PREFIX_DATA') out.push(legacyFinding('LEGACY_PREFIX_REMOVED', null, { bytes: Number(f.detail) }));
+    else if (f.code === 'CFB_HEADER_REBUILT') out.push(legacyFinding('LEGACY_HEADER_REBUILT'));
+    else if (!(rebuilt && (f.code === 'CFB_SIGNATURE' || (f.code === 'CFB_HEADER_FIELD' && f.detail === 'firstDirectorySector')))) others++;
+  }
+  if (others) out.push(legacyFinding('LEGACY_CONTAINER_DAMAGED', null, { n: others }));
+  return out;
 }
 
 export async function salvageDoc(identity, cfb, input, env) {

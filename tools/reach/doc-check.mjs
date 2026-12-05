@@ -22,7 +22,7 @@ const refDir = refArg ? resolve(refArg.slice(6)) : null;
 const printArg = args.find((a) => a.startsWith('--print='));
 
 const STATUSES = new Set(['ok', 'empty', 'encrypted', 'unreadable']);
-const MODES = new Set(['pieces', 'word6', 'fixed', 'scan', null]);
+const MODES = new Set(['pieces', 'word6', 'fixed', 'scan', 'table', null]);
 
 const PINNED = [
   ['libreoffice-svx_qa_unit_data_tdf124029_Arc_position.doc', {"status":"ok","mode":"pieces","chars":118,"paragraphs":3,"dump":"8a53df166136568b9ac9edc8cebccffa06e7e6a7270afffed788931de535c230","recall":1}],
@@ -164,7 +164,7 @@ function damage(name, streams, whole, everything, kind, seed, target) {
   if (problem) fail(where, problem);
   counts[kind === 'cut' ? 'truncations' : 'holes']++;
   if (target !== 'word' || whole.status !== 'ok' || result.status !== 'ok') return;
-  if (result.stats.mode === 'fixed' || result.stats.mode === 'scan') {
+  if (result.stats.mode === 'fixed' || result.stats.mode === 'scan' || result.stats.mode === 'table') {
     if (!result.findings.some((f) => f.code === 'DOC_TEXT_SCANNED')) fail(where, 'a scanned read carries no DOC_TEXT_SCANNED finding');
     return;
   }

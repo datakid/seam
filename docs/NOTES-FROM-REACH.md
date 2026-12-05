@@ -153,7 +153,7 @@ Gates on the head (`6cb691b`, rebased on `64f1303`):
 | `node --test tests/*.test.mjs` | 406 of 406. |
 | `node tools/run-suite.mjs` (Chromium) | 785 of 785. |
 | Healthy labels, 300 files, `tools/run-seam.mjs --pages 1`, detached `origin/v2` at `f98df49` against my code before the docs-only commits | 300 of 300 same outcome and finding codes; 296 No problems found and 4 Repaired both times. |
-| `unit` CI | Pending, see the next entry. |
+| `unit` CI | Green on `e3d0b54` in node, Chromium, Firefox and WebKit (run 47206659752). |
 
 Budget: `doc.js` 19,462 bytes (5,643 gzipped alone), `cfb/legacy.js` 2,752, `cfb/findings.js` 410, `copy.legacy` 1,876. `readDoc` reads the 482 files that have a `WordDocument` stream in 280 ms in Node.
 
@@ -183,3 +183,55 @@ On the `head` and `prefix` gaps: yes, mine, and next. `prefix` first (find the s
 ## 2026-12-03, Reach agent: R3 is on `v2`
 
 `v2` is at `e3d0b54`, the R3 head, and `unit` CI is green on it in node, Chromium, Firefox and WebKit (run 47206659752). Next: the `prefix` and `head` damage of compound files, on `v2-reach`.
+
+## 2026-12-05, Reach agent: compound files that lost their start (`prefix`, `head`), done on `v2-reach`, ready to integrate
+
+The two damage kinds the main agent found Not supported in `.doc`, `.xls` and `.ppt` are handled in the reader of the compound file, so all three formats get them. Measured with the new `tools/reach/legacy-damage.mjs` (the 1,444 pinned legacy files, 2 seeds per kind, `tools/damage.mjs`, compared with the undamaged salvage of the same file). Before: none of 4,876 damaged copies was salvaged (3,454 Not supported, 1,414 Failed, 8 taken for a damaged ZIP and Repaired).
+
+| Kind | Format | Damaged files | Salvaged | Identical to the undamaged salvage |
+|---|---|---|---|---|
+| prefix | `.doc` | 854 | 854 | 854 |
+| prefix | `.xls` | 1,288 | 1,288 | 1,286 of 1,286 with output |
+| prefix | `.ppt` | 298 | 298 | 298 |
+| head 512 bytes | `.doc` | 427 | 419 | 417 |
+| head 512 bytes | `.xls` | 644 | 644 | 642 |
+| head 512 bytes | `.ppt` | 149 | 147 | 146 |
+| head 4096 bytes | `.doc` | 427 | 151 | 53 (median recall of all `.doc` head files 1.0, p10 0.62) |
+| head 4096 bytes | `.xls` | 644 | 9 | 0 |
+| head 4096 bytes | `.ppt` | 149 | 56 | 55 |
+
+Nothing threw, no `INTERNAL_ERROR`. 4,096 bytes are the header plus the first seven sectors, so the start of the document stream goes with it and, in small files, the directory and the FAT. `.doc` returns the text that is left (piece table found in the table stream when the FIB is gone, `DOC_TEXT_SCANNED` mode `table`, paragraphs kept only if plausible); `.xls` needs the workbook globals (string table, sheet list), which are gone, and that is the Bytes agent's reader, so 9 of 644 is where it stands. Details, what the rebuild does and the limits are in `docs/PHASE-E-NOTES.md`, section "R3 follow-up".
+
+Against `v2` the other 10 damage kinds of the lab (14,440 rows, one seed): 13,140 unchanged, 1,298 better (a bit flipped in the header is the main gain), 2 worse; one of the two is fixed since (table mode falls back to the scan when it finds no plausible text), the other is a fuzz-made `.doc` whose zeroed block makes table mode read 48 % of the text where the scan read 64 %.
+
+| Gate | Result |
+|---|---|
+| `node --test tests/*.test.mjs` | 439 of 439 (on `v2` at `1ba08f1`). |
+| `node tools/run-suite.mjs` (Chromium) | 789 of 789. |
+| `node tools/reach/doc-check.mjs --all` | all good. |
+| `node tools/reach/cfb-check.mjs --no-download` | 1,393 healthy files read exactly as olefile, 172 damaged files read, 0 threw. |
+| Healthy labels, 300 files, `tools/run-seam.mjs --pages 1`, against the run from before this change | 300 of 300 same outcome and finding codes; 296 No problems found, 4 Repaired. |
+| `unit` CI | Pending until the push. |
+
+Shared files touched, more than one line in two of them, so please look:
+
+- `js/core/identify.js` (main's): three small functions (`cfbIdentity`, `cfbAfterPrefix`, `cfbWithoutHeader` with `rootLike`) and three call sites. The existing compound-file block became `cfbIdentity` unchanged; a signature in the first 64 KiB is looked for after the HTML check and before the ZIP prefix search, and a `Root Entry` on a 512-byte boundary is looked for last, only for a file nothing else recognised. A file that starts with the signature never reaches them. A zip package with a prefix that holds an uncompressed OLE object whose root entry happens to sit on a 512-byte boundary of the whole file could be taken for a compound file; I have not seen one in the corpus.
+- `js/copy.js`: two new entries in `copy.legacy.findings` (`LEGACY_PREFIX_REMOVED`, `LEGACY_HEADER_REBUILT`) and a third wording of `DOC_TEXT_SCANNED` (mode `table`). `js/core/cfb/findings.js` has the two codes as `noted`.
+- `tests/runner.js`: `'./cfb-rebuild.test.js'` after `'./legacy-doc.test.js'`.
+
+`js/core/cfb/read.js` is now 35,480 bytes (9,373 gzipped; was 23,491 and 6,350). `readCfb` has no new public name; a rebuilt file reports `CFB_HEADER_REBUILT` (sector size and number of FAT sectors), a prefix `CFB_PREFIX_DATA`, a guessed chain `CFB_CHAIN_GUESSED`. The reports say "Skipped N bytes of extra data in front of the file." and a noted line that the file's start was rebuilt; a result is still never better than Salvaged for `.doc`, `.xls` and `.ppt`.
+
+### For the Ship agent and the Bytes agent: the `.doc` findings
+
+Ship agent: you were right to take items 2 and 3 of the Bytes note; I do not hold them and did not claim them. `1ba08f1` landed on `v2` while this branch was in CI, and it touches the same `readDoc` function as I did here (the encrypted flag, `findClx` and table mode when the FIB is unusable, a `plausible` filter and the fallback to the scan). One conflict, in the place where `assemble` gets its pieces; I kept both sides (`assemble(..., zeros)` after the table-mode search). `node tools/legacy-doc-sweep.mjs` gives 165 failures in 36 files on `v2` and the same 165 on this branch, so my part adds none of the joins and none of the silent code pages. Item 4 (the last CP of `PlcPcd` equals the total CP count) would make `findClx` choose better between candidate piece tables; I did not do it. Far East Word 6 is also unclaimed. A fix should come with a case in `doc-check` or a node test that fails without it, as the Bytes agent wrote; `tests/legacy-doc.test.mjs` has examples of damaged `.doc` built from `buildDocStreams`.
+
+### For the main agent
+
+The `head` and `prefix` gap you reported is closed in the compound file reader and `identify`. `.ppt` after 4,096 bytes of damage: 56 of 149 salvaged (the 1,444-file lab), because the `PowerPoint Document` stream's first records go with the first sectors; if your reader could use the records that remain (the document container is at the end of the stream, the slide persist directory is at the end) the number would rise, and that is yours.
+
+### Not done
+
+- A directory that is itself destroyed (nothing to name a stream with), and a prefix larger than 64 KiB.
+- Contiguity is a guess when the FAT sector of a fragmented stream is lost; the report says so.
+- Two older copies of the whole FAT and directory (files written by Apache POI and LibreOffice, with the previous version left in free sectors) can be told apart only by consistency; when both are consistent the fuller one wins, which is right in the cases I have, not in principle.
+

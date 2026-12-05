@@ -227,5 +227,53 @@ Budget. `js/core/legacy/doc.js` is 19,462 bytes (5,643 gzipped alone), `js/core/
 - Footnote and endnote reference marks in the body, so a note's text sits after the body with no link to where it belongs.
 - Word 6 files in a double-byte code page that LibreOffice reads differently from Seam (the five named above).
 - Password-protected files (RC4 and the XOR obfuscation): Not supported, as in the brief.
-- A file whose FIB identifier is neither Word 97's nor Word 6 and 95's: nothing is read.
+- A file whose FIB identifier is neither Word 97's nor Word 6 and 95's: read only through the table or scanning fallbacks of the follow-up below, never through the header.
 - The Open XML SDK judge on the outputs; see "Differences".
+
+## R3 follow-up: damage at the start of a compound file
+
+The main agent's damage lab found two kinds that no legacy reader could survive, because the file was no longer recognised as a compound file: `prefix` (an error page of 250 bytes in front) and `head` (the first 512 or 4096 bytes replaced by random bytes). Before this, none of the 4,876 damaged copies of the `.doc`, `.xls` and `.ppt` files that Seam salvages undamaged was salvaged: 3,454 were Not supported, 1,414 Failed, and 8 were taken for a damaged ZIP package and Repaired as one, wrongly.
+
+### What was added
+
+- `readCfb` looks for the signature in the first 64 KiB when the file does not start with it, skips what is in front (`CFB_PREFIX_DATA`, with the byte count) and reads on from there. A file that does start with the signature is never searched, so a signature inside a stream is not taken for the start of the file.
+- When the header is not a header, `readCfb` rebuilds one (`CFB_HEADER_REBUILT`):
+  - Sector size 512 or 4096: the first `Root Entry` found on a sector boundary says where the directory is; when both sizes fit, the one whose FAT sectors mark themselves (`0xFFFFFFFD` at their own number) wins.
+  - FAT sectors are the sectors whose 128 (or 1,024) entries are all valid sector numbers or the special values and that show chains (runs of consecutive numbers), a `0xFFFFFFFD` mark, or, as a weaker sign, plenty of distinct numbers. Their order is read from the content: a FAT sector for sectors `r*128..` holds mostly `i+1+r*128`; failing that, the marks must point at FAT sectors; failing that, sector order, and only when the number of such sectors fits the free places.
+  - A sector with chains but no mark whose numbers are all below the size of the mini stream is the mini FAT, not a FAT sector; when several such sectors exist, the one that starts a chain of exactly the length the mini stream needs and whose FAT entry is in use is taken. Of several `Root Entry` sectors, the one the rebuilt FAT marks as used is the directory (an entry counts as a root only if it has a name, so a block of stream data that happens to start with a type byte of 5 is not one).
+  - Older copies of the FAT or the directory are common in files written by Apache POI and LibreOffice (an earlier version of the file, left behind in sectors that are now free). Several FAT sectors can claim the same place, so the set of FAT sectors is chosen as a whole: a self-mark that contradicts the order the entries show is not trusted, a sector that another FAT sector lists as "FAT sector" beats one that nobody lists, and a copy that calls a sector with FAT contents "data" loses to one that calls it "free".
+  - Where the FAT says nothing (`UNKNOWN`, as opposed to "free" or "end"), a chain is continued as if contiguous, for the directory only while the next sector still looks like directory entries, for streams only inside the file and over sectors nobody has claimed (`CFB_CHAIN_GUESSED`). This only happens after a rebuild, so a healthy or otherwise damaged file reads exactly as before.
+- `identify` finds a compound file behind a prefix (before the ZIP and HTML branches would claim it) and one without its header (a `Root Entry` on a 512-byte boundary, tried last, only for files that nothing else recognised).
+- `readDoc`: a damaged FIB no longer reads as encrypted (the flag counts only when the identifier is a Word one), and when the FIB cannot be used the piece table is searched for in the table streams (`DOC_TEXT_SCANNED`, mode `table`; all stories in character order, so footnotes and headers are mixed in). In that mode a paragraph is kept only if it is mostly printable ASCII, or mostly one script; the rest is counted as lost. Without that filter the lab showed random bytes returned as text and called Salvaged.
+- Reports: `LEGACY_PREFIX_REMOVED` ("Skipped N bytes of extra data in front of the file.") and `LEGACY_HEADER_REBUILT`, both noted. The generic container count no longer includes them or the signature error that a rebuild explains.
+
+### Measured
+
+`node tools/reach/legacy-damage.mjs --kinds=prefix,head --seeds=2`, over the 1,444 pinned legacy files, each damaged twice per kind with `tools/damage.mjs`; compared with the undamaged salvage of the same file (identical means the same text tokens, in order).
+
+| Kind | Format | Damaged files | Before | After: Salvaged | After: identical to undamaged |
+|---|---|---|---|---|---|
+| prefix | `.doc` | 854 | 0 | 854 | 854 |
+| prefix | `.xls` | 1,288 | 0 | 1,288 | 1,288 |
+| prefix | `.ppt` | 298 | 0 | 298 | 298 |
+| head, 512 bytes | `.doc` | 427 | 0 | 419 | 417 |
+| head, 512 bytes | `.xls` | 644 | 0 | 644 | 642 |
+| head, 512 bytes | `.ppt` | 149 | 0 | 147 | 146 |
+| head, 4096 bytes | `.doc` | 427 | 0 | 151 | 53 (recall of the rest: median 1.0, p10 0.62 over all `.doc` head files) |
+| head, 4096 bytes | `.xls` | 644 | 0 | 9 | 0 |
+| head, 4096 bytes | `.ppt` | 149 | 0 | 56 | 55 |
+
+Nothing threw and there was no `INTERNAL_ERROR`. The `.doc` head files with 512 bytes damaged that are still not salvaged (8 of 427) are small or broken originals (most are fuzzer-made files of a few KiB whose directory holds no usable root once the header is gone, and in four of the 4,096-byte cases the damage covers the whole file). The two `.ppt` ones are of the same kind. The other damage kinds of the lab, measured over 14,440 rows against v2 before this change, did not get worse in 14,438 and got better in 1,298 (a bit flipped in the header is the main gain); the two that got worse were `zero512` cases, one of which is fixed (table mode now falls back to the scan when it finds no plausible text) and one fuzz-made `.doc` where table mode reads 48 % of the text and the old scan 64 %.
+
+Why 4096 bytes cost so much: those bytes are the header and the first seven sectors, which for Word, Excel and PowerPoint files is where the document stream starts (the Word header, the Excel workbook globals, the first PowerPoint records) and, in small files, where the directory and the FAT are. For `.doc` the text of a small file is inside them: the reader returns what is left and counts the rest as lost. For `.xls` the Bytes agent's reader needs the workbook globals, which are gone; that is not something the container can give back.
+
+Gates on this change: `cfb-check` (the R1 comparison with olefile over 1,565 files) unchanged at 1,393 healthy files read exactly and 172 damaged files read; `doc-check --all` clean (6,480 + 6,480 trials, 0 reads with text the undamaged read does not hold); healthy labels 300 of 300 unchanged (296 No problems found, 4 Repaired); node 431 tests, Chromium 789.
+
+Sizes: `read.js` 35,480 bytes (9,373 gzipped, was 23,491 and 6,350), `doc.js` 21,851 (6,245 gzipped, was 19,462 and 5,636), `identify.js` 6,354 (2,049 gzipped), `legacy.js` 3,250 (1,249 gzipped).
+
+### Not done
+
+- A directory that is itself destroyed. No file name, no stream: nothing to read (the unit tests build such a file on purpose).
+- Contiguity is a guess. A fragmented stream whose FAT sector is lost reads wrong sectors; the report says the chains were guessed, and for `.doc` the checks that follow (piece table inside the stream, text that is mostly printable) keep most of the wrong data out, but not all of it.
+- A prefix that is not an error page of under 64 KiB: the signature is looked for in the first 64 KiB only.
+- `.xls` and `.ppt` after a 4096-byte head: the readers are the Bytes agent's and the main agent's.

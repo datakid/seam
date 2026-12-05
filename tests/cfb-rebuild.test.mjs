@@ -1,0 +1,151 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readCfb, CFB_CODES } from '../js/core/cfb/read.js';
+import { identify } from '../js/core/identify.js';
+import { buildCfb, patternBytes } from './support/reach/cfb-build.mjs';
+import { ERROR_PAGE } from '../tools/damage.mjs';
+
+const ITEMS = [
+  { path: 'WordDocument', data: patternBytes(9000, 1) },
+  { path: '1Table', data: patternBytes(5000, 2) },
+  { path: '\u0005SummaryInformation', data: patternBytes(400, 3) },
+  { path: 'ObjectPool/_123/\u0001Ole', data: patternBytes(20, 4) },
+  { path: 'ObjectPool/_123/CONTENTS', data: patternBytes(70000, 5) },
+  { path: 'Data', data: patternBytes(6000, 6) }
+];
+
+const LAYOUTS = [['v3', {}], ['v4', { version: 4 }], ['FAT at the end', { fatAtEnd: true }], ['scattered v3', { scatter: 7 }], ['scattered v4', { version: 4, scatter: 9 }], ['directory last', { directoryLast: true, fatAtEnd: true }]];
+const html = new TextEncoder().encode(ERROR_PAGE);
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const joined = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+};
+const codes = (cfb) => cfb.findings.map((f) => f.code);
+
+for (const [label, options] of LAYOUTS) {
+  test(`cfb prefix: a ${label} file behind an error page reads like the file itself`, () => {
+    const { bytes } = buildCfb(ITEMS, options);
+    const cfb = readCfb(joined(html, bytes));
+    assert.equal(cfb.ok, true);
+    assert.deepEqual(codes(cfb), ['CFB_PREFIX_DATA']);
+    assert.equal(cfb.findings[0].detail, String(html.length));
+    for (const item of ITEMS) assert.ok(same(cfb.read(item.path).bytes, item.data), item.path);
+  });
+
+  test(`cfb head: a ${label} file with the first 512 bytes replaced gives back every stream`, () => {
+    const { bytes } = buildCfb(ITEMS, options);
+    const hurt = bytes.slice();
+    hurt.set(patternBytes(512, 77), 0);
+    const cfb = readCfb(hurt);
+    assert.equal(cfb.ok, true);
+    assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+    for (const f of cfb.findings) assert.ok(CFB_CODES.includes(f.code), f.code);
+    for (const item of ITEMS) {
+      const got = cfb.read(item.path);
+      assert.ok(got && same(got.bytes, item.data), item.path);
+    }
+  });
+}
+
+test('cfb head: with the first 4096 bytes replaced the streams that were not there still read exactly', () => {
+  const { bytes } = buildCfb(ITEMS, { fatAtEnd: true, directoryLast: true });
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(4096, 5), 0);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+  for (const item of ITEMS.filter((i) => i.path !== 'WordDocument')) assert.ok(same(cfb.read(item.path).bytes, item.data), item.path);
+  const word = cfb.read('WordDocument').bytes;
+  assert.ok(same(word.subarray(4096 - 512), ITEMS[0].data.subarray(4096 - 512)), 'the rest of the first stream');
+});
+
+test('cfb head: a lost FAT is replaced by contiguous chains and the guess is reported', () => {
+  const { bytes } = buildCfb(ITEMS, { directoryLast: true });
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(4096, 11), 0);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+  assert.ok(codes(cfb).includes('CFB_CHAIN_GUESSED'));
+  assert.ok(same(cfb.read('ObjectPool/_123/CONTENTS').bytes, ITEMS[4].data));
+});
+
+test('cfb head: a stale FAT sector in front of the real one is not taken for it', () => {
+  const { bytes, map } = buildCfb(ITEMS, { fatAtEnd: true, directoryLast: true });
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(512, 31), 0);
+  const stale = new DataView(hurt.buffer, 512, 512);
+  for (let i = 0; i < 128; i++) stale.setUint32(i * 4, 0xffffffff, true);
+  stale.setUint32(0, 0xfffffffd, true);
+  stale.setUint32(4, 0xfffffffe, true);
+  assert.ok(!map.fatSids.includes(0));
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+  for (const item of ITEMS.filter((i) => i.path !== 'WordDocument')) assert.ok(same(cfb.read(item.path).bytes, item.data), item.path);
+});
+
+test('cfb head: a root-like entry with no name inside stream data is not taken for the root', () => {
+  const { bytes } = buildCfb(ITEMS, { directoryLast: true, fatAtEnd: true });
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(512, 41), 0);
+  hurt.fill(0, 512, 512 + 128);
+  const view = new DataView(hurt.buffer, 512, 128);
+  hurt[512 + 66] = 5;
+  view.setUint32(68, 0xffffffff, true);
+  view.setUint32(72, 0xffffffff, true);
+  view.setUint32(76, 0, true);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  for (const item of ITEMS.filter((i) => i.path !== 'WordDocument')) assert.ok(same(cfb.read(item.path).bytes, item.data), item.path);
+});
+
+test('cfb head: a file that is not a compound file is still not one', () => {
+  const noise = patternBytes(20000, 3);
+  const cfb = readCfb(noise);
+  assert.equal(cfb.ok, false);
+  assert.ok(!codes(cfb).includes('CFB_HEADER_REBUILT'));
+  assert.ok(!codes(readCfb(new Uint8Array(900))).includes('CFB_HEADER_REBUILT'));
+});
+
+test('cfb prefix: a signature inside a stream is not taken for the start of the file', () => {
+  const inner = buildCfb([{ path: 'Inner', data: patternBytes(5000, 8) }]).bytes;
+  const { bytes } = buildCfb([{ path: 'Holder', data: inner }, { path: 'Other', data: patternBytes(300, 9) }]);
+  const damaged = bytes.slice();
+  damaged[28] = 0;
+  damaged[29] = 0;
+  const cfb = readCfb(damaged);
+  assert.ok(!codes(cfb).includes('CFB_PREFIX_DATA'));
+  assert.ok(same(cfb.read('Holder').bytes, inner));
+});
+
+test('identify: a compound file behind an error page, or without its header, is still one', () => {
+  const items = [{ path: 'WordDocument', data: patternBytes(5000, 1) }, { path: '1Table', data: patternBytes(5000, 2) }];
+  const { bytes } = buildCfb(items, {});
+  const behind = identify(joined(html, bytes));
+  assert.equal(behind.kind, 'LEGACY_DOC');
+  assert.equal(behind.prefix, html.length);
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(512, 4), 0);
+  const headless = identify(hurt);
+  assert.equal(headless.kind, 'LEGACY_DOC');
+  assert.equal(headless.headerLost, true);
+  const sheet = buildCfb([{ path: 'Workbook', data: patternBytes(5000, 1) }], {}).bytes.slice();
+  sheet.set(patternBytes(512, 4), 0);
+  assert.equal(identify(sheet).kind, 'LEGACY_XLS');
+});
+
+test('identify: files that merely mention a compound file are not taken for one', () => {
+  const { bytes } = buildCfb([{ path: 'WordDocument', data: patternBytes(5000, 1) }], {});
+  const page = new TextEncoder().encode(`<html><body>${'x'.repeat(40)}</body></html>`);
+  assert.equal(identify(page).kind, 'HTML');
+  const zip = joined(new Uint8Array([0x50, 0x4b, 3, 4]), patternBytes(100, 2), bytes);
+  assert.equal(identify(zip).kind, 'ZIP');
+  assert.equal(identify(patternBytes(70000, 12)).kind, 'UNKNOWN');
+});

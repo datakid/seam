@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readDoc, DOC_CODES } from '../js/core/legacy/doc.js';
 import { reachResult } from '../js/core/cfb/route.js';
 import { identify } from '../js/core/identify.js';
-import { buildCfb } from './support/reach/cfb-build.mjs';
+import { buildCfb, patternBytes } from './support/reach/cfb-build.mjs';
 import { buildDocStreams, buildWord6, streamsFor } from './support/reach/doc-build.mjs';
 import { nodeEnv } from './support/reach/node-env.mjs';
 import { strictRead } from '../js/core/zip-read.js';
@@ -117,6 +117,48 @@ test('doc: without a piece table and without a usable header, runs of text are f
   assert.equal(r.status, 'ok');
   assert.equal(r.stats.mode, 'scan');
   assert.deepEqual(r.paragraphs, ['This sentence survives although every pointer to it is gone from the file.']);
+});
+
+test('doc: when the start of the Word stream is destroyed the text is found through the piece table', () => {
+  const built = buildDocStreams({ pieces: [{ text: 'The surviving paragraph is long enough to read.\r', at: 0x1000 }] });
+  built.word.set(patternBytes(0x400, 5), 0);
+  const r = readDoc(streamsFor(built));
+  assert.equal(r.status, 'ok');
+  assert.equal(r.stats.mode, 'table');
+  assert.deepEqual(r.paragraphs, ['The surviving paragraph is long enough to read.']);
+  assert.deepEqual(r.findings.map((f) => f.code), ['DOC_TEXT_SCANNED']);
+  assert.equal(r.findings[0].data.mode, 'table');
+});
+
+test('doc: noise where the text used to be is not returned as text', () => {
+  const built = buildDocStreams({ pieces: [{ text: 'Words that the damage has overwritten.\r', at: 0x100 }, { text: 'Words that are still here and readable.\r', at: 0x1000 }] });
+  built.word.set(patternBytes(0x400, 6), 0);
+  const r = readDoc(streamsFor(built));
+  assert.equal(r.paragraphs.length, 1);
+  assert.ok(r.paragraphs[0].endsWith('Words that are still here and readable.'));
+  assert.ok(!r.paragraphs.join('').includes('overwritten'));
+  assert.ok(r.paragraphs[0].length < 50);
+  const none = buildDocStreams({ pieces: [{ text: 'Only text, and the damage has overwritten it.\r', at: 0x100 }] });
+  none.word.set(patternBytes(0x400, 8), 0);
+  const gone = readDoc(streamsFor(none));
+  assert.equal(gone.status, 'empty');
+  assert.ok(codes(gone).includes('DOC_TEXT_LOST'));
+});
+
+test('doc: when the piece table points only at noise, runs of text elsewhere in the stream are still found', () => {
+  const built = buildDocStreams({ pieces: [{ text: 'Words that the damage has overwritten.\r', at: 0x100 }], wordLength: 0x3000 });
+  built.word.set(patternBytes(0x400, 9), 0);
+  built.word.set(new TextEncoder().encode('A separate run of readable words that no piece points to.\r'), 0x2000);
+  const r = readDoc(streamsFor(built));
+  assert.equal(r.status, 'ok');
+  assert.equal(r.stats.mode, 'scan');
+  assert.ok(r.paragraphs.join('').includes('A separate run of readable words'));
+  assert.equal(r.findings.find((f) => f.code === 'DOC_TEXT_SCANNED').data.mode, 'scan');
+});
+
+test('doc: random bytes where the header was do not make a document look password-protected', () => {
+  const r = read({ text: 'Some readable words in a damaged file.\r', encrypted: true, ident: 0x1234, noClx: true });
+  assert.notEqual(r.status, 'encrypted');
 });
 
 test('doc: a document with no text says so', () => {

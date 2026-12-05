@@ -488,11 +488,13 @@ copy.legacy = {
   findings: {
     LEGACY_CONTAINER_DAMAGED: (d) => `The file's container had ${d.n} ${plural(d.n, 'problem', 'problems')}. Text in the damaged parts could not be read.`,
     DOC_TEXT_LOST: (d) => `${d.chars} ${plural(d.chars, 'character', 'characters')} of text ${plural(d.chars, 'was', 'were')} in damaged parts of the file and could not be read.`,
-    DOC_TEXT_SCANNED: (d) => (d.mode === 'fixed' ? 'The table that says where the text is stored was missing or damaged. The text was read from the place the file header points to. Some of it may be out of order or missing.' : 'The table that says where the text is stored was missing or damaged. Seam searched the file for runs of text instead. Some of it may be out of order, repeated or missing.'),
+    DOC_TEXT_SCANNED: (d) => (d.mode === 'table' ? 'The start of the Word stream, which says how the file is laid out, was damaged. The text was found through the table that says where it is stored, so footnotes, headers and similar text may be mixed in.' : d.mode === 'fixed' ? 'The table that says where the text is stored was missing or damaged. The text was read from the place the file header points to. Some of it may be out of order or missing.' : 'The table that says where the text is stored was missing or damaged. Seam searched the file for runs of text instead. Some of it may be out of order, repeated or missing.'),
     DOC_TEXT_SHORT: () => 'The file ends before all of its text. Text after that point could not be read.',
     DOC_CODEPAGE_GUESSED: () => 'The part of the file that names the character set of its text was damaged, so Seam read the text as Western European. Letters outside basic English, such as accents or Cyrillic, may be wrong.',
     DOC_TABLE_OTHER: () => 'The table that says where the text is stored was damaged. Seam used the other copy kept in the file.',
-    DOC_NO_TEXT: () => 'No readable text was found in this file.'
+    DOC_NO_TEXT: () => 'No readable text was found in this file.',
+    LEGACY_PREFIX_REMOVED: (d) => `Skipped ${d.bytes} ${plural(d.bytes, 'byte', 'bytes')} of extra data in front of the file.`,
+    LEGACY_HEADER_REBUILT: () => 'The start of the file was damaged, so the index of where its parts are stored was rebuilt from what was left. Some parts may be missing or out of place.'
   }
 };
 

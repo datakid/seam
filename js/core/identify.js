@@ -69,17 +69,42 @@ const WORKBOOK = utf16le('Workbook');
 const BOOK = utf16le('Book');
 const POWERPOINT = utf16le('PowerPoint Document');
 
+function cfbIdentity(bytes) {
+  if (indexOfBytes(bytes, ENC) !== -1) return { kind: 'ENCRYPTED_OOXML' };
+  if (indexOfBytes(bytes, WORD) !== -1) return { kind: 'LEGACY_DOC', ext: '.doc' };
+  if (indexOfBytes(bytes, WORKBOOK) !== -1 || indexOfBytes(bytes, BOOK) !== -1) return { kind: 'LEGACY_XLS', ext: '.xls' };
+  if (indexOfBytes(bytes, POWERPOINT) !== -1) return { kind: 'LEGACY_PPT', ext: '.ppt' };
+  return { kind: 'CFB_UNKNOWN' };
+}
+
+function cfbAfterPrefix(bytes) {
+  const to = Math.min(bytes.length, 65536 + SIG.CFB.length);
+  const at = indexOfBytes(bytes, SIG.CFB, 1, to);
+  return at === -1 ? null : { ...cfbIdentity(bytes), prefix: at, prefixGarbage: at };
+}
+
+function rootLike(bytes, at) {
+  if (at + 128 > bytes.length || bytes[at + 66] !== 5 || bytes[at + 67] > 1) return false;
+  const length = bytes[at + 64] | (bytes[at + 65] << 8);
+  if (length < 2 || length > 64 || length % 2 !== 0 || (bytes[at] | bytes[at + 1]) === 0) return false;
+  let odd = 0;
+  for (let i = 68; i < 80; i += 4) {
+    const id = (bytes[at + i] | (bytes[at + i + 1] << 8) | (bytes[at + i + 2] << 16) | (bytes[at + i + 3] << 24)) >>> 0;
+    if (id !== 0xffffffff && id > 0xffff) odd++;
+  }
+  return odd <= 1;
+}
+
+function cfbWithoutHeader(bytes) {
+  for (let at = 512; at + 128 <= bytes.length; at += 512) if (rootLike(bytes, at)) return { ...cfbIdentity(bytes), headerLost: true };
+  return null;
+}
+
 export function identify(bytes) {
   const n = bytes.length;
   if (n === 0 || isAllZero(bytes)) return { kind: 'EMPTY' };
 
-  if (startsWith(bytes, SIG.CFB)) {
-    if (indexOfBytes(bytes, ENC) !== -1) return { kind: 'ENCRYPTED_OOXML' };
-    if (indexOfBytes(bytes, WORD) !== -1) return { kind: 'LEGACY_DOC', ext: '.doc' };
-    if (indexOfBytes(bytes, WORKBOOK) !== -1 || indexOfBytes(bytes, BOOK) !== -1) return { kind: 'LEGACY_XLS', ext: '.xls' };
-    if (indexOfBytes(bytes, POWERPOINT) !== -1) return { kind: 'LEGACY_PPT', ext: '.ppt' };
-    return { kind: 'CFB_UNKNOWN' };
-  }
+  if (startsWith(bytes, SIG.CFB)) return cfbIdentity(bytes);
 
   const odf = odfIdentity(bytes);
   if (odf) return odf;
@@ -98,6 +123,8 @@ export function identify(bytes) {
   const lead = skipLeading(bytes);
   const head = latin1(bytes, lead, lead + 512).toLowerCase();
   if (head.startsWith('<html') || head.startsWith('<!doctype html')) {
+    const behindPage = cfbAfterPrefix(bytes);
+    if (behindPage) return behindPage;
     const packageAt = indexOfBytes(bytes, SIG.LOCAL, 0, Math.min(n, 1024 * 1024));
     if (packageAt > 0) return { kind: 'ZIP', prefix: packageAt, prefixGarbage: packageAt };
     return { kind: 'HTML', type: 'HTML' };
@@ -107,6 +134,10 @@ export function identify(bytes) {
     if (probe.includes('<w:document') || probe.includes('pkg:package')) return { kind: 'FLAT_OPC_XML' };
   }
 
+  const behindPrefix = cfbAfterPrefix(bytes);
+  if (behindPrefix) return behindPrefix;
+  const headless = cfbWithoutHeader(bytes);
+  if (headless) return headless;
   const prefixAt = indexOfBytes(bytes, SIG.LOCAL, 0, Math.min(n, 1024 * 1024));
   if (prefixAt > 0) return { kind: 'ZIP', prefix: prefixAt, prefixGarbage: prefixAt };
 

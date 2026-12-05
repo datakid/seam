@@ -14,11 +14,12 @@ const STAMP_FAT = 1;
 const STAMP_DIR = 2;
 const STAMP_MINIFAT = 3;
 const STAMP_MINI = 4;
+const PREFIX_REACH = 65536;
 
 export const CFB_CODES = [
   'CFB_SIGNATURE', 'CFB_HEADER_FIELD', 'CFB_TRUNCATED', 'CFB_DIFAT_BROKEN', 'CFB_FAT_MISSING',
   'CFB_CHAIN_LOOP', 'CFB_CHAIN_BAD', 'CFB_CHAIN_SHARED', 'CFB_STREAM_SHORT', 'CFB_STREAM_HOLES',
-  'CFB_SIZE_TOO_LARGE', 'CFB_DIR_BAD', 'CFB_DIR_LOOP', 'CFB_DIR_ORPHAN', 'CFB_MINI_BROKEN', 'CFB_NO_ROOT'
+  'CFB_SIZE_TOO_LARGE', 'CFB_DIR_BAD', 'CFB_DIR_LOOP', 'CFB_DIR_ORPHAN', 'CFB_MINI_BROKEN', 'CFB_NO_ROOT', 'CFB_PREFIX_DATA', 'CFB_HEADER_REBUILT', 'CFB_CHAIN_GUESSED'
 ];
 
 function asBytes(input) {
@@ -63,6 +64,7 @@ class Reader {
     this.fatGap = false;
     this.miniGap = false;
     this.quiet = false;
+    this.guess = false;
   }
 
   u16(at) {
@@ -122,6 +124,272 @@ class Reader {
     return header;
   }
 
+  looksFat(sid, limit = this.fileSectors + 1) {
+    const at = this.offset(sid);
+    const count = this.perSector;
+    const marks = [];
+    const distinct = new Set();
+    let runs = 0;
+    let top = 0;
+    let plain = 0;
+    let used = 0;
+    let previous = -2;
+    for (let i = 0; i < count; i++) {
+      const v = this.u32(at + i * 4);
+      if (v !== FREESECT) used++;
+      if (v === 0xfffffffd) marks.push(i);
+      if (v === FREESECT || v === ENDOFCHAIN || v === 0xfffffffd || v === 0xfffffffc) {
+        previous = -2;
+        continue;
+      }
+      if (v > limit) return null;
+      if (v === previous + 1) runs++;
+      if (v > top) top = v;
+      distinct.add(v);
+      plain++;
+      previous = v;
+    }
+    if (runs >= 4 || marks.length > 0) return { marks, runs, top, used, weak: false };
+    return plain >= 8 && distinct.size >= plain * 0.95 && !(distinct.has(0) && plain > distinct.size) ? { marks, runs, top, used, weak: true } : null;
+  }
+
+  rankByRuns(sid) {
+    const at = this.offset(sid);
+    const votes = new Map();
+    let counted = 0;
+    for (let i = 0; i < this.perSector; i++) {
+      const v = this.u32(at + i * 4);
+      if (v > MAXREGSECT) continue;
+      counted++;
+      const d = v - i - 1;
+      if (d >= 0 && d % this.perSector === 0) votes.set(d / this.perSector, (votes.get(d / this.perSector) || 0) + 1);
+    }
+    let best = -1;
+    let most = 0;
+    for (const [rank, n] of votes) if (n > most) {
+      best = rank;
+      most = n;
+    }
+    return most >= Math.max(3, counted / 4) ? best : -1;
+  }
+
+  rankByMarks(marks, own) {
+    let found = -1;
+    const top = Math.ceil(this.fileSectors / this.perSector);
+    for (let r = 0; r <= top; r++) {
+      if (!marks.every((j) => own.has(r * this.perSector + j))) continue;
+      if (found !== -1) return -1;
+      found = r;
+    }
+    return found;
+  }
+
+  rootCandidates() {
+    const out = [];
+    const limit = Math.min(this.fileSectors, this.sectorLimit);
+    for (let sid = 0; sid < limit; sid++) {
+      if (this.available(sid, 0, ENTRY_SIZE) < ENTRY_SIZE) continue;
+      if (this.rootLike(this.offset(sid))) out.push(sid);
+    }
+    return out;
+  }
+
+  rootLike(at) {
+    if (this.bytes[at + 66] !== 5 || this.bytes[at + 67] > 1) return false;
+    const length = this.u16(at + 64);
+    if (length < 2 || length > 64 || length % 2 !== 0 || this.u16(at) === 0) return false;
+    let odd = 0;
+    for (let i = 68; i < 80; i += 4) {
+      const id = this.u32(at + i);
+      if (id !== FREESECT && id > 0xffff) odd++;
+    }
+    return odd <= 1;
+  }
+
+  isRootName(at) {
+    const want = 'Root Entry';
+    if (this.u16(at + 64) !== want.length * 2 + 2) return false;
+    for (let i = 0; i < want.length; i++) if (this.u16(at + i * 2) !== want.charCodeAt(i)) return false;
+    return true;
+  }
+
+  assemble(ss) {
+    this.setup({ sectorSize: ss });
+    const roots = this.rootCandidates();
+    if (!roots.length) return null;
+    const anchors = roots.filter((sid) => this.isRootName(this.offset(sid)));
+    const miniCount = Math.ceil(Math.max(...(anchors.length ? anchors : roots).map((sid) => this.u32(this.offset(sid) + 120))) / MINI_SIZE);
+    const per = this.perSector;
+    const claims = new Map();
+    const loose = [];
+    const spare = [];
+    for (let sid = 0; sid < this.fileSectors; sid++) {
+      if (this.available(sid, 0, this.ss) < this.ss) continue;
+      const hit = this.looksFat(sid);
+      if (!hit) {
+        const mini = miniCount > this.fileSectors ? this.looksFat(sid, miniCount + 1) : null;
+        if (mini && !mini.marks.length && mini.runs >= 4) spare.push({ sid, marks: [], used: mini.used });
+        continue;
+      }
+      const c = { sid, marks: hit.marks, weak: hit.weak, used: hit.used, rank: -1, tier: 0 };
+      if (hit.marks.includes(sid % per)) {
+        const own = Math.floor(sid / per);
+        const byRuns = hit.weak ? -1 : this.rankByRuns(sid);
+        c.rank = byRuns >= 0 && byRuns !== own ? byRuns : own;
+        c.tier = c.rank === own ? 3 : 2;
+      } else if (!hit.weak) {
+        c.rank = this.rankByRuns(sid);
+        c.tier = hit.marks.length ? 2 : 1;
+      }
+      if (c.rank < 0) {
+        if (!hit.marks.length && hit.top < miniCount && !(this.fileSectors <= per && hit.used >= this.fileSectors * 0.9)) spare.push(c);
+        else loose.push(c);
+      } else if (!hit.marks.length && Math.abs(hit.used - Math.max(0, Math.min(per, miniCount - c.rank * per))) < Math.abs(hit.used - Math.max(0, Math.min(per, this.fileSectors - c.rank * per)))) {
+        spare.push(c);
+      } else {
+        if (!claims.has(c.rank)) claims.set(c.rank, []);
+        claims.get(c.rank).push(c);
+      }
+    }
+    const chosen = new Map();
+    const looking = [...claims.values()].flat().concat(loose).filter((c) => c.marks.length).map((c) => c.sid);
+    const clashes = (c) => {
+      let n = 0;
+      for (const sid of looking) {
+        if (Math.floor(sid / per) !== c.rank) continue;
+        const v = this.u32(this.offset(c.sid) + (sid % per) * 4);
+        if (v !== FREESECT && v !== 0xfffffffd) n++;
+      }
+      return n;
+    };
+    const marked = (c) => c.marks.map((j) => c.rank * per + j);
+    const ranks = [...claims.keys()];
+    const picks = new Map();
+    for (const rank of ranks) {
+      claims.get(rank).sort((x, y) => y.tier - x.tier || clashes(x) - clashes(y) || y.used - x.used || x.sid - y.sid);
+      picks.set(rank, claims.get(rank)[0]);
+    }
+    const competing = new Set([...claims.values()].flat().map((c) => c.sid));
+    const measure = () => {
+      const set = new Set([...picks.values()].map((c) => c.sid));
+      let agree = 0;
+      let clash = 0;
+      let used = 0;
+      for (const c of picks.values()) {
+        for (const sid of marked(c)) agree += set.has(sid) ? 1 : competing.has(sid) ? -3 : 0;
+        clash += clashes(c);
+        used += c.used;
+      }
+      return [agree, -clash, used];
+    };
+    const better = (a, b) => {
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+      return false;
+    };
+    for (let round = 0; round < 2; round++) {
+      for (const rank of ranks) {
+        const list = claims.get(rank);
+        if (list.length < 2) continue;
+        let top = picks.get(rank);
+        let score = measure();
+        for (const c of list.slice(0, 4)) {
+          picks.set(rank, c);
+          const next = measure();
+          if (better(next, score)) {
+            top = c;
+            score = next;
+          }
+        }
+        picks.set(rank, top);
+      }
+    }
+    for (const [rank, list] of claims) {
+      chosen.set(rank, picks.get(rank));
+      for (const c of list) {
+        if (c === picks.get(rank)) continue;
+        if (c.tier >= 2 || c.used >= per / 2) loose.push(c);
+        else spare.push(c);
+      }
+    }
+    const slots = Math.ceil(this.fileSectors / per);
+    const free = slots - chosen.size;
+    const fillable = loose.filter((c) => !c.weak || loose.length <= free);
+    let next = 0;
+    for (const c of loose.sort((x, y) => x.sid - y.sid)) {
+      if (!fillable.includes(c)) {
+        spare.push(c);
+        continue;
+      }
+      while (chosen.has(next)) next++;
+      if (next < slots) chosen.set(next, c);
+      else spare.push(c);
+    }
+    let score = 0;
+    for (const [, c] of chosen) {
+      const cover = chosen.get(Math.floor(c.sid / per));
+      if (cover && this.u32(this.offset(cover.sid) + (c.sid % per) * 4) === 0xfffffffd) score++;
+    }
+    return { ss, roots, chosen, spare, score, miniCount };
+  }
+
+  rebuild() {
+    if (this.length < 1024) return null;
+    let pick = this.assemble(512);
+    if (this.length % 4096 === 0) {
+      const other = this.assemble(4096);
+      if (other && (!pick || other.score > pick.score)) pick = other;
+    }
+    if (!pick) return null;
+    this.setup({ sectorSize: pick.ss });
+    const { chosen } = pick;
+    const top = chosen.size ? Math.max(...chosen.keys()) : -1;
+    const entryOf = (sid) => {
+      const c = chosen.get(Math.floor(sid / this.perSector));
+      return c ? this.u32(this.offset(c.sid) + (sid % this.perSector) * 4) : null;
+    };
+    const used = pick.roots.filter((sid) => {
+      const v = entryOf(sid);
+      return v !== null && v !== FREESECT;
+    });
+    const named = (sid) => this.isRootName(this.offset(sid));
+    const root = used.find(named) ?? pick.roots.find(named) ?? (used.length ? used[0] : pick.roots[pick.roots.length - 1]);
+    const difat = [];
+    for (let r = 0; r <= top; r++) difat.push(chosen.has(r) ? chosen.get(r).sid : FREESECT);
+    while (difat.length < HEADER_DIFAT) difat.push(FREESECT);
+    const spare = pick.spare.sort((a, b) => a.sid - b.sid);
+    const successors = new Set(spare.map((c) => entryOf(c.sid)).filter((v) => v !== null && v <= MAXREGSECT));
+    const spareSids = new Set(spare.map((c) => c.sid));
+    const want = Math.ceil(pick.miniCount / this.perSector);
+    const closed = (sid) => {
+      const seen = new Set();
+      for (let at = sid; spareSids.has(at) && !seen.has(at); ) {
+        seen.add(at);
+        const v = entryOf(at);
+        if (v === ENDOFCHAIN) return seen.size;
+        if (v === null || v > MAXREGSECT) return 0;
+        at = v;
+      }
+      return 0;
+    };
+    const whole = spare.filter((c) => !successors.has(c.sid) && closed(c.sid) === want);
+    const live = spare.filter((c) => entryOf(c.sid) !== FREESECT);
+    const pool = whole.length ? whole : live.length ? live : spare;
+    const head = pool.find((c) => !successors.has(c.sid)) || pool[0];
+    this.guess = true;
+    this.find('CFB_HEADER_REBUILT', '', `${pick.ss} ${chosen.size}`);
+    return {
+      major: pick.ss === 4096 ? 4 : 3,
+      sectorSize: pick.ss,
+      fatSectors: top + 1,
+      firstDir: root,
+      firstMiniFat: head ? head.sid : ENDOFCHAIN,
+      miniFatSectors: 0,
+      firstDifat: ENDOFCHAIN,
+      difatSectors: 0,
+      difat
+    };
+  }
+
   setup(header) {
     this.ss = header.sectorSize;
     this.perSector = this.ss / 4;
@@ -179,7 +447,7 @@ class Reader {
     if (header.fatSectors !== count) this.find('CFB_HEADER_FIELD', '', 'fatSectors');
     const slots = all.slice(0, count);
     if (count > lead) this.find('CFB_DIFAT_BROKEN', '', 'gap in the list');
-    const limit = Math.min(this.sectorLimit, slots.length * this.perSector);
+    const limit = this.guess ? this.sectorLimit : Math.min(this.sectorLimit, slots.length * this.perSector);
     const fat = new Uint32Array(limit).fill(UNKNOWN);
     for (let k = 0; k < slots.length; k++) {
       const base = k * this.perSector;
@@ -204,11 +472,12 @@ class Reader {
     for (const ds of difatSids) if (ds < limit) this.owner[ds] = STAMP_FAT;
   }
 
-  walk(start, stamp, need, table, owner, seen, limit) {
+  walk(start, stamp, need, table, owner, seen, limit, accept = null) {
     const sids = [];
     let sid = start;
     let end = 'end';
     let shared = false;
+    let guessed = false;
     while (sids.length < need) {
       if (sid === ENDOFCHAIN) {
         end = 'short';
@@ -232,8 +501,12 @@ class Reader {
       sids.push(sid);
       if (sids.length >= need) break;
       sid = table[sid];
+      if (sid === UNKNOWN && this.guess && accept && accept(sids[sids.length - 1] + 1, owner, stamp)) {
+        sid = sids[sids.length - 1] + 1;
+        guessed = true;
+      }
     }
-    return { sids, end, shared };
+    return { sids, end, shared, guessed };
   }
 
   chainEnd(result, path, what) {
@@ -247,6 +520,27 @@ class Reader {
       if (this.fatGap) this.truncated = true;
     }
     if (result.shared) this.find('CFB_CHAIN_SHARED', path, what);
+    if (result.guessed) this.find('CFB_CHAIN_GUESSED', path, what);
+  }
+
+  acceptData(sid, owner, stamp) {
+    return sid < this.fileSectors && (!owner[sid] || owner[sid] === stamp);
+  }
+
+  acceptDirectory(sid) {
+    if (sid >= this.fileSectors || this.available(sid, 0, this.ss) < this.ss) return false;
+    const at = this.offset(sid);
+    for (let i = 0; i < this.ss / ENTRY_SIZE; i++) {
+      const e = at + i * ENTRY_SIZE;
+      const type = this.bytes[e + 66];
+      const length = this.u16(e + 64);
+      if (type === 0) {
+        if (length !== 0) return false;
+        continue;
+      }
+      if (!TYPES[type] || length < 2 || length > 64 || length % 2 !== 0 || this.u16(e + length - 2) !== 0) return false;
+    }
+    return true;
   }
 
   layout(sids, declared, unit, place) {
@@ -305,7 +599,7 @@ class Reader {
         start = found;
       }
     }
-    const chain = this.walk(start, STAMP_DIR, this.sectorLimit, this.fat, this.owner, this.seen, this.sectorLimit);
+    const chain = this.walk(start, STAMP_DIR, this.sectorLimit, this.fat, this.owner, this.seen, this.sectorLimit, (sid) => this.acceptDirectory(sid));
     this.chainEnd(chain, '', 'directory');
     const perSector = this.ss / ENTRY_SIZE;
     const raw = [];
@@ -478,10 +772,31 @@ function emptyResult(reader, header) {
   };
 }
 
+function signatureAt(bytes) {
+  const last = Math.min(bytes.length - 8, PREFIX_REACH);
+  for (let at = 0; at <= last; at++) {
+    if (bytes[at] !== SIGNATURE[0]) continue;
+    let hit = true;
+    for (let i = 1; hit && i < 8; i++) if (bytes[at + i] !== SIGNATURE[i]) hit = false;
+    if (hit) return at;
+  }
+  return -1;
+}
+
 export function readCfb(input) {
-  const bytes = asBytes(input);
+  const whole = asBytes(input);
+  const start = signatureAt(whole);
+  if (start > 0) {
+    const behind = readFrom(whole.subarray(start), start);
+    if (behind.ok) return behind;
+  }
+  return readFrom(whole, 0);
+}
+
+function readFrom(bytes, start) {
   const reader = new Reader(bytes);
-  const header = reader.header();
+  if (start > 0) reader.find('CFB_PREFIX_DATA', '', String(start));
+  const header = reader.header() || reader.rebuild();
   if (!header) {
     reader.find('CFB_NO_ROOT', '', 'no header');
     return emptyResult(reader, null);
@@ -506,7 +821,7 @@ export function readCfb(input) {
   if (needsMini) {
     const rootDeclared = Math.min(root.declared, reader.sectorLimit * ss);
     if (root.declared > reader.length) reader.find('CFB_SIZE_TOO_LARGE', '', 'mini stream');
-    const chain = reader.walk(root.start, STAMP_MINI, Math.ceil(rootDeclared / ss), reader.fat, reader.owner, reader.seen, reader.sectorLimit);
+    const chain = reader.walk(root.start, STAMP_MINI, Math.ceil(rootDeclared / ss), reader.fat, reader.owner, reader.seen, reader.sectorLimit, (sid, owner, stamp) => reader.acceptData(sid, owner, stamp));
     reader.chainEnd(chain, '', 'mini stream');
     const laid = reader.layout(chain.sids, rootDeclared, ss, (sid, want) => reader.fatPlace(sid, want));
     container.sids = chain.sids;
@@ -514,11 +829,11 @@ export function readCfb(input) {
     container.holes = laid.holes;
     if (laid.size < root.declared || laid.holes.length) reader.find('CFB_MINI_BROKEN', '', 'mini stream');
 
-    const want = header.miniFatSectors > 0 ? Math.min(header.miniFatSectors, reader.sectorLimit) : reader.sectorLimit;
-    const fatChain = reader.walk(header.firstMiniFat, STAMP_MINIFAT, want, reader.fat, reader.owner, reader.seen, reader.sectorLimit);
+    const want = header.miniFatSectors > 0 ? Math.min(header.miniFatSectors, reader.sectorLimit) : reader.guess ? Math.max(1, Math.ceil(Math.ceil(rootDeclared / MINI_SIZE) / reader.perSector)) : reader.sectorLimit;
+    const fatChain = reader.walk(header.firstMiniFat, STAMP_MINIFAT, want, reader.fat, reader.owner, reader.seen, reader.sectorLimit, (sid, owner, stamp) => reader.acceptData(sid, owner, stamp));
     reader.chainEnd(fatChain, '', 'mini FAT');
     if (!fatChain.sids.length || fatChain.sids.length < header.miniFatSectors) reader.find('CFB_MINI_BROKEN', '', 'mini FAT');
-    miniLimit = Math.min(fatChain.sids.length * reader.perSector, Math.ceil(rootDeclared / MINI_SIZE));
+    miniLimit = reader.guess && !fatChain.sids.length ? Math.ceil(rootDeclared / MINI_SIZE) : Math.min(fatChain.sids.length * reader.perSector, Math.ceil(rootDeclared / MINI_SIZE));
     miniFat = new Uint32Array(miniLimit).fill(UNKNOWN);
     for (let k = 0; k < fatChain.sids.length; k++) {
       const base = k * reader.perSector;
@@ -559,12 +874,12 @@ export function readCfb(input) {
     if (declared === 0) return { mini: false, sids: [], size: 0, holes: [], complete: true, shared: false };
     if (declared < MINI_CUTOFF) {
       if (declared > root.declared) reader.find('CFB_SIZE_TOO_LARGE', path);
-      const chain = reader.walk(e.start, id, Math.ceil(declared / MINI_SIZE), miniFat, miniOwner, miniSeen, miniLimit);
+      const chain = reader.walk(e.start, id, Math.ceil(declared / MINI_SIZE), miniFat, miniOwner, miniSeen, miniLimit, (sid) => sid < miniLimit);
       reader.chainEnd(chain, path, 'mini');
       return finish(e, path, chain, reader.layout(chain.sids, declared, MINI_SIZE, miniPlace), true);
     }
     if (e.tooLarge || declared > reader.length) reader.find('CFB_SIZE_TOO_LARGE', path);
-    const chain = reader.walk(e.start, id, Math.ceil(Math.min(declared, reader.sectorLimit * ss) / ss), reader.fat, reader.owner, reader.seen, reader.sectorLimit);
+    const chain = reader.walk(e.start, id, Math.ceil(Math.min(declared, reader.sectorLimit * ss) / ss), reader.fat, reader.owner, reader.seen, reader.sectorLimit, (sid, owner, stamp) => reader.acceptData(sid, owner, stamp));
     reader.chainEnd(chain, path, '');
     return finish(e, path, chain, reader.layout(chain.sids, declared, ss, (sid, want) => reader.fatPlace(sid, want)), false);
   };

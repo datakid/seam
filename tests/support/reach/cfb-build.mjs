@@ -91,6 +91,10 @@ export function buildCfb(items, options = {}) {
     groups.push({ kind: 'ministream', count: Math.ceil(miniBytes / ss) });
   }
   for (const n of big) groups.push({ kind: 'stream', node: n, count: Math.ceil(n.data.length / ss) });
+  if (options.directoryLast) {
+    const rank = { stream: 0, ministream: 1, minifat: 2, dir: 3 };
+    groups.sort((x, y) => rank[x.kind] - rank[y.kind]);
+  }
   const content = groups.reduce((s, g) => s + g.count, 0);
   let fat = 1;
   let difat = 0;

@@ -165,23 +165,65 @@ function readPieces(table, fib, wordLength, plain) {
     const n = Math.floor((to - from - 4) / 12);
     if (n < 1 || n > MAX_PIECES) return null;
     const pieces = [];
-    let previous = u32(table, from);
-    if (previous !== 0) return null;
-    for (let i = 0; i < n; i++) {
-      const next = u32(table, from + (i + 1) * 4);
-      if (next < previous) return null;
-      const pcd = from + (n + 1) * 4 + i * 8;
-      const fc = u32(table, pcd + 2);
-      const base = fc & 0x3fffffff;
-      if (plain) pieces.push({ cp: previous, length: next - previous, offset: base, narrow: true, charset: fib.charset });
-      else {
-        const narrow = (fc & 0x40000000) !== 0;
-        pieces.push({ cp: previous, length: next - previous, offset: narrow ? Math.floor(base / 2) : base, narrow });
-      }
-      previous = next;
+    return piecesAt(table, from, n, wordLength, plain, fib.charset, false);
+  }
+  return null;
+}
+
+function piecesAt(table, from, n, wordLength, plain, charset, strict) {
+  const pieces = [];
+  let previous = u32(table, from);
+  if (previous !== 0) return null;
+  for (let i = 0; i < n; i++) {
+    const next = u32(table, from + (i + 1) * 4);
+    if (next < previous) return null;
+    const pcd = from + (n + 1) * 4 + i * 8;
+    const fc = u32(table, pcd + 2);
+    const base = fc & 0x3fffffff;
+    if (plain) pieces.push({ cp: previous, length: next - previous, offset: base, narrow: true, charset });
+    else {
+      const narrow = (fc & 0x40000000) !== 0;
+      pieces.push({ cp: previous, length: next - previous, offset: narrow ? Math.floor(base / 2) : base, narrow });
     }
-    if (!pieces.some((p) => p.length > 0 && p.offset < wordLength)) return null;
-    return pieces;
+    previous = next;
+  }
+  if (!pieces.some((p) => p.length > 0 && p.offset < wordLength)) return null;
+  if (strict && pieces.some((p) => p.length > 0 && p.offset + p.length * (p.narrow ? 1 : 2) > wordLength + 1)) return null;
+  return pieces;
+}
+
+const BLOCKS = [[0x370, 0x3ff], [0x400, 0x52f], [0x590, 0x6ff], [0xe00, 0xe7f], [0x3040, 0x30ff], [0x4e00, 0x9fff], [0xac00, 0xd7af]];
+
+function plausible(text) {
+  if (text.length < 3) return false;
+  let ascii = 0;
+  const counts = new Array(BLOCKS.length).fill(0);
+  let rest = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if ((c >= 0x20 && c < 0x7f) || c === 9) {
+      ascii++;
+      continue;
+    }
+    const at = BLOCKS.findIndex(([a, b]) => c >= a && c <= b);
+    if (at === -1) rest++;
+    else counts[at]++;
+  }
+  if (ascii >= text.length * 0.8) return true;
+  const other = text.length - ascii;
+  return other >= 3 && Math.max(...counts) >= other * 0.7 && rest <= other * 0.3;
+}
+
+function findClx(tables, wordLength) {
+  for (const table of tables) {
+    if (!table) continue;
+    for (let at = table.indexOf(2); at !== -1 && at + 5 <= table.length; at = table.indexOf(2, at + 1)) {
+      const lcb = u32(table, at + 1);
+      const n = (lcb - 4) / 12;
+      if (!Number.isInteger(n) || n < 1 || n > MAX_PIECES || at + 5 + lcb > table.length) continue;
+      const pieces = piecesAt(table, at + 5, n, wordLength, false, undefined, true);
+      if (pieces) return pieces;
+    }
   }
   return null;
 }
@@ -453,7 +495,7 @@ export function readDoc(streams, options = {}) {
   const zeros = zeroRuns(word);
   const fib = parseFib(word, holes, zeros);
   if (!fib) return emptyResult('unreadable');
-  if (fib.encrypted) return emptyResult('encrypted', [], { nFib: fib.nFib });
+  if (fib.encrypted && (fib.word97 || fib.valid)) return emptyResult('encrypted', [], { nFib: fib.nFib });
   let pieces = null;
   let segments = null;
   let mode = null;
@@ -484,6 +526,15 @@ export function readDoc(streams, options = {}) {
     }
   }
 
+  if (!pieces && !fib.word97 && !fib.valid) {
+    const found = findClx([streams['1Table'] && streams['1Table'].bytes, streams['0Table'] && streams['0Table'].bytes], word.length);
+    if (found) {
+      pieces = found;
+      mode = 'table';
+      main = 0;
+      findings.push({ code: 'DOC_TEXT_SCANNED', data: { mode } });
+    }
+  }
   if (pieces) segments = assemble(word, holes, pieces, zeros);
   let items;
   if (segments) {
@@ -518,7 +569,19 @@ export function readDoc(streams, options = {}) {
     const total = segments.reduce((n, segment) => n + segment.length, 0);
     return { status: 'ok', paragraphs: render(takeRange(segments, 0, total), true).paragraphs, findings: [], stats: { mode } };
   }
-  const rendered = render(items);
+  let rendered = render(items);
+  if (mode === 'table') {
+    const kept = rendered.paragraphs.filter((p) => plausible(p));
+    const runs = kept.some((p) => p.trim() !== '') ? [] : scanRuns(word, holes);
+    if (runs.length) {
+      mode = 'scan';
+      for (const f of findings) if (f.code === 'DOC_TEXT_SCANNED') f.data = { mode };
+      rendered = render(runs.map((r) => r + '\r'));
+    } else {
+      rendered.lost += rendered.paragraphs.reduce((n, p) => n + p.length, 0) - kept.reduce((n, p) => n + p.length, 0);
+      rendered.paragraphs = kept;
+    }
+  }
   const carried = {};
   const chooseStories = () => {
     if (rendered.paragraphs.some((p) => p.trim() !== '')) return extra;

@@ -52,7 +52,8 @@ const files = [
   './odf-repair.test.js',
   './legacy-xls.test.js',
   './legacy-xls-route.test.js',
-  './legacy-doc.test.js'
+  './legacy-doc.test.js',
+  './cfb-rebuild.test.js'
 ];
 
 const only = new URLSearchParams(location.search).get('only');
