@@ -46,7 +46,11 @@ const PINNED = [
   ['poi-document_password_tika_binaryrc4.doc', {"status":"encrypted","mode":null,"chars":0,"paragraphs":0,"dump":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","recall":null}],
   ['libreoffice-sw_qa_core_data_ww6_pass_hang-1.doc', {"status":"ok","mode":"word6","chars":1419,"paragraphs":19,"dump":"0cb56fed0c9709a18e93af06c76c3cb942d075c56bfcb50bef28c74d6bade080","recall":0.958}],
   ['libreoffice-sw_qa_extras_cjk_data_cjklist30.doc', {"status":"ok","mode":"pieces","chars":420,"paragraphs":20,"dump":"e5188dd7acfb17f7b62606e9bb79688a0ad06a7351e7f2fca6c4b3250374ed94","recall":0.75}],
-  ['libreoffice-sw_qa_core_data_ww6_pass_ofz-trailingpara.doc', {"status":"ok","mode":"word6","chars":2228,"paragraphs":542,"dump":"22c16267bea584c7859cb243775916234d8d649604895c010a581ff9fffe9915","recall":1}]
+  ['libreoffice-sw_qa_core_data_ww6_pass_ofz-trailingpara.doc', {"status":"ok","mode":"word6","chars":2228,"paragraphs":542,"dump":"22c16267bea584c7859cb243775916234d8d649604895c010a581ff9fffe9915","recall":1}],
+  ['libreoffice-sw_qa_core_data_ww6_pass_ooo17498-1.doc', {"status":"ok","mode":"word6","chars":180,"paragraphs":15,"dump":"f081e4cf0e2bf722bc94bc60bcec884da62c297b8f4b6caa4f8ac7ea0e7328e6","recall":1}],
+  ['libreoffice-sw_qa_core_data_ww6_pass_ooo17498-2.doc', {"status":"ok","mode":"word6","chars":145,"paragraphs":5,"dump":"bca5c3d9920dc5c6d5ed631ef7263f8b623413d1afd8df39672e0b6906f0d1b6","recall":1}],
+  ['libreoffice-sw_qa_core_data_ww6_pass_ooo17498-3.doc', {"status":"ok","mode":"word6","chars":91,"paragraphs":5,"dump":"04cab5143cf46eaeabde05d4346a3f47641b4b2767ca573fea411152fda2a48f","recall":1}],
+  ['libreoffice-sw_qa_core_data_ww6_pass_ooo17498-4.doc', {"status":"ok","mode":"word6","chars":111,"paragraphs":5,"dump":"85df70a79700a9967673c9b5fee0840754575c14512fba9be1da5d1d4ed640de","recall":1}]
 ];
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');

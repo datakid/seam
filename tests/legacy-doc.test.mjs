@@ -252,6 +252,42 @@ const word6Fonts = [[0, 'Times New Roman'], [204, 'Times New Roman Cyr']];
 const fontTableAt = (bytes) => 0x300 + bytes.length + 16;
 const narrowEnglish = () => new TextEncoder().encode('Plain English text\r');
 
+const japanese = [0x82b1, 0x82f1, 0x41, 0x0d, 0xb1, 0x1093, 0x0d];
+const japaneseFonts = [[0, 'Times New Roman'], [128, 'MS Mincho']];
+
+test('doc: Far East Word 6 text is read as 16-bit units in the code page of its font table', () => {
+  const r = readDoc({ word: { bytes: buildWord6({ units: japanese, fonts: japaneseFonts, ident: 0xa697, lid: 0x0411 }).word, holes: [] } });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.stats.mode, 'word6');
+  assert.deepEqual(r.paragraphs, ['\u3053\u3093A', '\uff71\u201c']);
+  assert.deepEqual(r.findings, []);
+});
+
+test('doc: each Far East Word 6 identifier reads its own double-byte code page', () => {
+  const korean = readDoc({ word: { bytes: buildWord6({ units: [0xbbf5, 0x0d], fonts: [[129, 'Batang']], ident: 0xa698 }).word, holes: [] } });
+  assert.deepEqual(korean.paragraphs, ['\uc0c8']);
+  const simplified = readDoc({ word: { bytes: buildWord6({ units: [0xb4b4, 0x0d], fonts: [[134, 'SimSun']], ident: 0xa699 }).word, holes: [] } });
+  assert.deepEqual(simplified.paragraphs, ['\u521b']);
+  const traditional = readDoc({ word: { bytes: buildWord6({ units: [0xabd8, 0x0d], fonts: [[136, 'PMingLiU']], ident: 0xa69a }).word, holes: [] } });
+  assert.deepEqual(traditional.paragraphs, ['\u5efa']);
+});
+
+test('doc: Far East Word 6 text whose font table is lost is read in the code page of the identifier and says so', () => {
+  const built = buildWord6({ units: japanese, fonts: japaneseFonts, ident: 0xa697 }).word;
+  built.fill(0, 0xd0, 0xd8);
+  const r = readDoc({ word: { bytes: built, holes: [] } });
+  assert.deepEqual(r.paragraphs, ['\u3053\u3093A', '\uff71\u201c']);
+  assert.ok(codes(r).includes('DOC_CODEPAGE_GUESSED'));
+});
+
+test('doc: a hole inside Far East Word 6 text removes whole characters', () => {
+  const built = buildWord6({ units: japanese, fonts: japaneseFonts, ident: 0xa697 }).word;
+  const r = readDoc({ word: { bytes: built, holes: [[0x301, 0x303]] } });
+  assert.ok(codes(r).includes('DOC_TEXT_LOST'));
+  assert.ok(r.paragraphs.join('').includes('A'));
+  assert.ok(!r.paragraphs.join('').includes('\u3093'));
+});
+
 test('doc: a Word 6 document whose font table is readable carries no code page finding', () => {
   const bytes = cyrillicBytes();
   const r = readDoc({ word: { bytes: buildWord6({ bytes, fonts: word6Fonts }).word, holes: [] } });

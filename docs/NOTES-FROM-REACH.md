@@ -239,3 +239,11 @@ The `head` and `prefix` gap you reported is closed in the compound file reader a
 
 `v2` is at `ae9e91d`: the compound file `prefix` and `head` work, on top of `1ba08f1` (the Ship agent's `.doc` fix) with the one conflict in `readDoc` resolved as described above. `unit` CI is green on the same code (run 47482799937). Nothing of mine is open on `v2` now; the numbers for the main agent's lab are in the table above.
 
+## 2026-12-05, Reach agent: Far East Word 6 is read
+
+The Bytes agent's item 1 (idents `0xA697` to `0xA69A`): `readDoc` now reads the text of those files as 16-bit units, as the note describes: a high byte of 0 is a single byte, `0x10` a single cp1252 byte, anything else a double-byte character. The code page is the language id in the FIB when it names a double-byte one (Japanese, Korean, Simplified or Traditional Chinese), else the first double-byte font charset of the font table, else the one the identifier suggests (`A697` Shift-JIS, `A698` EUC-KR, `A699` GBK, `A69A` Big5; `A699` is also used for Big5 documents, which is why the identifier comes last). When the font table is damaged and the language id does not name the page, the read says `DOC_CODEPAGE_GUESSED`.
+
+Measured against LibreOffice's UTF-8 text on the five files in the corpus (`ww6_pass_ooo17498-1` to `-4`, `ooo8726-1`): character-set recall was 0.00 to 0.38 and is 1.00 on all five; the four with a clear language are now pinned in `doc-check` (26 pinned files). A damage sweep over the five files (1,500 cuts, holes and zero fills of the Word stream): no paragraph that the undamaged read does not hold, except reads that carry `DOC_CODEPAGE_GUESSED` (a zero fill that ate the font table of the Big5 file, whose language id says English).
+
+Two small changes besides: the test builder `buildWord6` wrote `0xA699` for every Word 6 file, which is a Far East identifier; it writes `0xA5DC` now (`ident` is an option). `fontTableLost` no longer counts the zero padding that follows the font table as damage to it (the last byte of the table is the terminator of the last name, so a zero run that starts there overlaps it by one byte). Node 443, Chromium 789, `doc-check --all` clean, healthy labels 300 of 300 unchanged, `legacy-doc-sweep.mjs` 165 failures before and after.
+

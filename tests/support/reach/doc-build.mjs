@@ -94,7 +94,8 @@ export function buildDocStreams(options = {}) {
 
 export function buildWord6(options = {}) {
   const text = options.text || '';
-  const bytes = options.bytes || narrowBytes(text);
+  const units = options.units;
+  const bytes = options.bytes || (units ? Uint8Array.from(units.flatMap((u) => [u & 0xff, u >> 8])) : narrowBytes(text));
   const fcMin = 0x300;
   const fonts = options.fonts || [[0, 'Times New Roman'], [2, 'Symbol']];
   const fontData = [];
@@ -104,12 +105,12 @@ export function buildWord6(options = {}) {
   }
   const fontAt = fcMin + bytes.length + 16;
   const word = new Uint8Array(fontAt + fontData.length + 2 + 16);
-  put16(word, 0, 0xa699);
+  put16(word, 0, options.ident === undefined ? 0xa5dc : options.ident);
   put16(word, 2, 101);
   put16(word, 6, options.lid || 0x0409);
   put32(word, 0x18, fcMin);
   put32(word, 0x1c, fcMin + bytes.length);
-  put32(word, 0x34, bytes.length);
+  put32(word, 0x34, units ? units.length : bytes.length);
   word.set(bytes, fcMin);
   put32(word, 0xd0, fontAt);
   put32(word, 0xd4, fontData.length + 2);
