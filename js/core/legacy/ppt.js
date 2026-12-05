@@ -150,6 +150,11 @@ class Reader {
     }
     if (record.end - record.data < (record.length || 0)) this.cut++;
     let slice = this.bytes.subarray(record.data, end);
+    const zero = zeroCut(slice, record.type === RT.textChars ? 2 : 1);
+    if (zero !== -1) {
+      slice = slice.subarray(0, zero);
+      this.cut++;
+    }
     let value;
     if (record.type === RT.textChars) {
       if (slice.length % 2) slice = slice.subarray(0, slice.length - 1);
@@ -157,10 +162,29 @@ class Reader {
     } else {
       value = this.latin.decode(slice);
     }
+    value = value.replace(/\u0000/g, '');
+    if (zero !== -1 && value === '') return null;
     this.textAtoms++;
     this.characters += value.length;
     return value;
   }
+}
+
+function zeroCut(slice, width) {
+  const run = width * 8;
+  let count = 0;
+  for (let i = 0; i < slice.length; i++) {
+    if (slice[i] !== 0) {
+      count = 0;
+      continue;
+    }
+    count++;
+    if (count >= run) {
+      const start = i - count + 1;
+      return start - (width === 2 ? start % 2 : 0);
+    }
+  }
+  return -1;
 }
 
 function paragraphs(value) {

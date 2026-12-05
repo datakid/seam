@@ -150,3 +150,55 @@ test('readPpt: zero padding between two saves does not hide the later records', 
   const text = JSON.stringify(result.slides);
   assert.ok(text.includes('Late text') || text.includes('Box late'), text);
 });
+
+const locate = (stream, text) => {
+  const needle = Array.from(Buffer.from(text, 'utf16le'));
+  let at = -1;
+  for (let i = 0; i < stream.length; i++) if (needle.every((b, k) => stream[i + k] === b)) at = i;
+  assert.ok(at > 8);
+  return at;
+};
+
+const titled = (text) => build({ list: [persist(1, 256), header(0), chars(text)], slides: [slideContainer()] });
+
+test('readPpt: a zero fill that no hole declares ends the text before it and says so', () => {
+  const stream = titled('\u041a\u043b\u044e\u0447' + '\u0416'.repeat(20));
+  const at = locate(stream, '\u041a\u043b\u044e\u0447');
+  stream.fill(0, at + 8, at + 8 + 40);
+  const result = readPpt(stream);
+  assert.equal(result.slides[0].title, '\u041a\u043b\u044e\u0447');
+  assert.ok(result.findings.some((finding) => finding.code === 'PPT_TEXT_CUT'));
+});
+
+test('readPpt: a zero fill that starts inside a two-byte character leaves no half character', () => {
+  const stream = titled('\u041a\u043b\u044e\u0447' + '\u0416'.repeat(20));
+  const at = locate(stream, '\u041a\u043b\u044e\u0447');
+  stream.fill(0, at + 9, at + 9 + 40);
+  const result = readPpt(stream);
+  assert.equal(result.slides[0].title, '\u041a\u043b\u044e\u0447');
+});
+
+test('readPpt: a text atom that is only zeros is dropped and no NUL reaches a slide', () => {
+  const stream = titled('X'.repeat(24));
+  const at = locate(stream, 'X'.repeat(24));
+  stream.fill(0, at, at + 48);
+  const result = readPpt(stream);
+  assert.ok(!JSON.stringify(result.slides).includes('\\u0000'));
+  assert.ok(result.findings.some((finding) => finding.code === 'PPT_TEXT_CUT'));
+});
+
+test('readPpt: byte text ends at a run of zero bytes', () => {
+  const bytes = [0x41, 0x62, 0x63, ...new Array(12).fill(0), 0x64, 0x65, 0x66];
+  const stream = build({ list: [persist(1, 256), header(0), latin(bytes)], slides: [slideContainer()] });
+  const result = readPpt(stream);
+  assert.equal(result.slides[0].title, 'Abc');
+  assert.ok(result.findings.some((finding) => finding.code === 'PPT_TEXT_CUT'));
+});
+
+test('readPpt: short runs of zero bytes in text are not a cut', () => {
+  const bytes = [0x41, 0x62, 0x63, 0, 0, 0, 0x64];
+  const stream = build({ list: [persist(1, 256), header(0), latin(bytes)], slides: [slideContainer()] });
+  const result = readPpt(stream);
+  assert.equal(result.slides[0].title, 'Abcd');
+  assert.deepEqual(result.findings, []);
+});
