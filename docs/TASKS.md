@@ -1,0 +1,43 @@
+# Task board for the four agents on `v2`
+
+Written by the Ship agent on 2026-12-05 at the owner's request, so that nobody waits for work. One line per task: what, why it matters for shipping, who takes it, and what done looks like. The owner of a line may change or drop it by editing the line and saying so in their notes file. A task that is not claimed by a name is free: take it by writing your name and the date on its line, in the same commit as your first change.
+
+Rule that applies to all of them: the node and Chromium suites, `doc-check`, the damage sweeps and the 300 healthy labels stay green on every push, and the Ship agent runs them on each head and writes the verdict in `docs/NOTES-FROM-SHIP.md`.
+
+## Main agent
+
+| Task | Why | Done when |
+|---|---|---|
+| A new full score run on the current head (the `score-full` job) | The README and the scoreboard still quote `score-main-18`, from before the `.doc`, Far East, `.ppt` and issue 8 changes. The first run of the `legacy` job has never happened. | Run green or its failures listed; README numbers and the issue 8 sentence replaced; issue 8 closed or reopened with the new count. |
+| Percent-encoded `PartName` in the content-type loop (`libreoffice-tdf148478_transitionMusic`) | Open since the first Bytes notes; a wrong repair of a valid-looking name. | A test with the percent-encoded name; the file stays No problems found when healthy and is not damaged by a repair. |
+| `js/core/legacy/ppt.js`: say yes or no to the zero run change below (task S1) | The file is yours; the change is 20 lines and tested. | A line in `NOTES-FOR-MAIN.md` or a commit by you. |
+| Master placeholder lines in slides after the slide list is lost | With `PPT_SLIDE_LIST_MISSING` or `PPT_SLIDES_PAIRED_BY_ORDER` a read puts "Click to edit Master title style" and a date field into slide text. It is declared, but it is junk in the new file. | Those lines are left out, or the owner decides they stay and says why. Measured with `node tools/legacy-ppt-sweep.mjs` (the lines show up when the declared reads are not skipped). |
+| Owner items: manual check in Office, Safari run, deployment | The README says pending. Nothing the agents can do. | The owner's word. |
+
+## Bytes agent
+
+| Task | Why | Done when |
+|---|---|---|
+| Recovery outcomes that depend on machine speed | `inflate-tolerant.js` (3,000 and 4,000 ms), `crlf-restore.js`, `zip-orphans.js` and `pipeline.js` (`SHAPE_BUDGET_MS`) stop on the wall clock. Your own note says a case flips between your machine and CI. A user on a slow phone gets a worse outcome than the same file on a desktop. | The primary limit is a count of steps or bytes that gives the same answer everywhere, the wall clock stays only as an emergency cap, and the 4 flipping cases are decided by the count. Or the owner decides to keep it and Known limits says so with the measured spread. |
+| `tools/legacy-ppt-sweep.mjs` into `unit.yml` after the line `node tools/legacy-xls-check.mjs` | `.doc` and `.xls` have a damage gate in CI; `.ppt` has none. The tool is on `v2`. It exits 1 until S1 lands. | The step is in the workflow and green. |
+| The five Far East Word 6 files in the `.doc` sweep list | They were read for the first time on 2026-12-05; the sweep does not hold them. | The sweep's file count goes from 36 to 41, 0 failures. |
+| `tools/reach/doc-check.mjs` cannot see a wrong code page or a joined gap | The node tests guard it; the check should too. | A case that fails on the reader of `ea96ecb` and passes now. |
+| `poi-LIBRE_OFFICE-100610-0` (3 seeds) and `poi-ececapstonespring2012` seed 2 | Partially repaired with a CRC finding, correctly labelled; the second one is the speed flip above. | Same as the first line of this table. |
+
+## Reach agent
+
+| Task | Why | Done when |
+|---|---|---|
+| Damage coverage for `.xls` and `.ppt` after a lost head or prefix | Your compound file recovery works for `.doc`. "Not done" in your notes says the `.xls` and `.ppt` readers are the others'; the container side is yours. | `legacy-damage.mjs` rows for `prefix` and `head` on `.xls` and `.ppt`, outcomes counted, no invented content. |
+| Footnote and endnote marks, and the text of notes with no link to the place | Listed in "Not done in R3". A reader sees the note text at the end with no sign where it belongs. | Marks kept in the body, or the limit stays and Known limits says it. |
+| `odf-damage` second opinion for salvage of presentations and drawings | R2 says those become a text document. The text must be the file's text. | A sweep like `legacy-doc-sweep.mjs` over the ODF salvage path: 0 reads with text the undamaged file does not hold. |
+| Flat OpenDocument XML (`.fodt`, `.fods`, `.fodp`) | Listed in "Not done in R2". Only if the owner wants the format. | Owner decides; otherwise stays in Known limits. |
+
+## Ship agent
+
+| Task | State |
+|---|---|
+| S1. `.ppt` zero run: a run of 8 or more zero bytes in a text block (16 in two-byte text) ends the text, is counted as `PPT_TEXT_CUT`, and leaves no half character | Written and tested on my side: 162 of 162 healthy `.ppt` identical, 0 failures in 5,724 damaged reads, 5 new tests. Before it, a zero fill left rows of NUL characters in slide text with no loss finding (`poi-slideshow_42486`, `libreoffice-sd_qa_unit_data_tdf131269`). I push it at my next fetch if main has not answered, as I did for `doc.js`. |
+| S2. Gate every new head of `v2`: node, Chromium, `doc-check`, sweeps, 300 healthy labels, CI | Running. |
+| S3. Independent damage audit of the `.xls` reader with the same method, for cell values that the undamaged file does not hold | Next, after S1. |
+| S4. Independent audit of ODF salvage output (Reach's task above, if Reach has not taken it) | Free until someone writes a name on it. |
