@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readPpt, PPT_CODES } from '../js/core/legacy/ppt.js';
-import { concat, record, atom, container, u32, chars, latin, header, persist, textBox, drawing, slideContainer, build, twoSlides } from './support/ppt-build.mjs';
+import { titleMasterContainer, concat, record, atom, container, u32, chars, latin, header, persist, textBox, drawing, slideContainer, build, twoSlides } from './support/ppt-build.mjs';
 
 test('readPpt: titles, body paragraphs and text boxes come out per slide in order', () => {
   const result = readPpt(twoSlides());
@@ -201,4 +201,15 @@ test('readPpt: short runs of zero bytes in text are not a cut', () => {
   const result = readPpt(stream);
   assert.equal(result.slides[0].title, 'Abcd');
   assert.deepEqual(result.findings, []);
+
+test('readPpt: the title master stored as a slide container is not a slide when the slide list is lost', () => {
+  const stream = build({
+    list: [],
+    slides: [titleMasterContainer(textBox(0, 'Click to edit Master title style'), textBox(1, 'Click to edit Master text styles')), slideContainer(textBox(4, 'Real slide text'))]
+  });
+  const result = readPpt({ bytes: stream, complete: true, holes: [] });
+  const text = JSON.stringify(result.slides);
+  assert.ok(text.includes('Real slide text'), text);
+  assert.ok(!text.includes('Click to edit'), text);
+  assert.equal(result.slides.length, 1);
 });

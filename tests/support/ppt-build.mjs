@@ -41,6 +41,12 @@ export const textBox = (kind, text) => container(0xf00d, [header(kind), chars(te
 export const drawing = (...boxes) => container(1036, [container(0xf002, [container(0xf003, boxes.map((box) => container(0xf004, [box])))])]);
 export const slideContainer = (...boxes) => container(1006, [atom(1007, new Uint8Array(24)), drawing(...boxes)]);
 
+export const titleMasterContainer = (...boxes) => {
+  const slideAtom = new Uint8Array(24);
+  slideAtom[0] = 2;
+  return container(1006, [atom(1007, slideAtom), drawing(...boxes)]);
+};
+
 export function build({ list, slides, order, directory = true }) {
   const document = container(1000, [atom(1001, new Uint8Array(40)), container(4080, list, 0), container(4080, [persist(9, 9), header(0), chars('MASTER TEXT')], 1), container(4080, [persist(8, 8), header(2), chars('NOTES TEXT')], 2)]);
   const parts = [document];

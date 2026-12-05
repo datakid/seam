@@ -1,6 +1,7 @@
 const RT = {
   document: 1000,
   slide: 1006,
+  slideAtom: 1007,
   slidePersist: 1011,
   slideListWithText: 4080,
   textHeader: 3999,
@@ -18,6 +19,7 @@ const RT = {
 
 const SLIDE_DESCENT = new Set([RT.ppDrawing, RT.dgContainer, RT.spgrContainer, RT.spContainer, RT.clientTextbox]);
 const TITLE_TYPES = new Set([0, 6]);
+const MASTER_TITLE_LAYOUT = 2;
 const HEADER = 8;
 
 export const PPT_CODES = [
@@ -206,6 +208,14 @@ function collectTexts(reader, start, end, onText) {
   });
 }
 
+function isTitleMaster(reader, record) {
+  let layout = -1;
+  reader.siblings(record.data, record.end, (child) => {
+    if (layout === -1 && child.type === RT.slideAtom && child.end - child.data >= 4) layout = u32(reader.bytes, child.data);
+  });
+  return layout === MASTER_TITLE_LAYOUT;
+}
+
 function slideTexts(reader, record) {
   const texts = [];
   const walk = (start, end) => {
@@ -316,7 +326,7 @@ function read(reader, findings, stats) {
         if (child.type === RT.slideListWithText && child.ver === 0xf && child.instance === 0) fromSlideList(reader, child, document.listed);
       });
     } else if (record.type === RT.slide && record.ver === 0xf) {
-      containers.push({ record, texts: null });
+      if (!isTitleMaster(reader, record)) containers.push({ record, texts: null });
     }
   });
   stats.records = reader.records;

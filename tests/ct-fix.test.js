@@ -129,6 +129,19 @@ test('content types: an override that names a non-ASCII part with percent-encodi
   eq(result.findings.map((f) => f.code), []);
 });
 
+test('content types: a repair elsewhere keeps a percent-encoded override and its part as they were', async () => {
+  const entries = withRelationshipTag(docxEntries(), 'Junk', 'Id="rId90"').map(([name, content]) => (name === '[Content_Types].xml' ? [name, content.replace('</Types>', '<Override PartName="/word/Cort%C3%A1zar.xml" ContentType="application/xml"/></Types>')] : [name, content]));
+  entries.push(['word/Cortázar.xml', '<?xml version="1.0" encoding="UTF-8"?><note/>']);
+  const result = await run('sample.docx', pack(entries));
+  eq(result.outcome, 'repaired');
+  assert(result.findings.some((f) => f.code === 'RELS_ELEMENT_FIXED'), 'the repair ran');
+  assert(!result.findings.some((f) => f.code === 'CT_OVERRIDE_REMOVED' || f.code === 'CT_OVERRIDE_FIXED' || f.code === 'CT_REBUILT'), 'no content type finding');
+  assert(overrides(result).has('/word/Cort%C3%A1zar.xml'), 'override kept as written');
+  assert(Object.keys(files(result)).includes('word/Cortázar.xml'), 'part kept under its own name');
+  const second = await run('sample.docx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});
+
 test('content types: an override for a part with a space in its name, percent-encoded, is left alone', async () => {
   const entries = xlsxEntries().map(([name, content]) => (name === '[Content_Types].xml' ? [name, content.replace('</Types>', '<Override PartName="/xl/my%20notes.xml" ContentType="application/xml"/></Types>')] : [name, content]));
   entries.push(['xl/my notes.xml', '<?xml version="1.0" encoding="UTF-8"?><note/>']);
