@@ -31,7 +31,10 @@ function visit(root, onElement) {
   }
 }
 
-function inlineText(node, into) {
+const FIELDS = new Set(['page-number', 'page-count', 'page-continuation', 'sheet-name', 'date', 'time', 'file-name', 'title', 'subject', 'creator', 'initial-creator', 'print-date', 'print-time', 'author-name', 'author-initials', 'chapter', 'variable-get', 'user-defined']);
+const MASTER_PARTS = new Set(['header', 'footer', 'header-left', 'footer-left', 'header-first', 'footer-first']);
+
+function inlineText(node, into, fields) {
   const stack = [[node.children, 0]];
   while (stack.length) {
     const top = stack[stack.length - 1];
@@ -46,6 +49,7 @@ function inlineText(node, into) {
       if (local === 's') into.push(' '.repeat(Math.min(REPEAT_CAP, Math.max(1, parseInt(getAttrLocal(child, 'c') || '1', 10) || 1))));
       else if (local === 'tab') into.push('\t');
       else if (local === 'line-break') into.push('\n');
+      else if (fields && FIELDS.has(local)) fields.seen = true;
       else if (local !== 'note' && local !== 'annotation') stack.push([child.children, 0]);
     }
   }
@@ -62,6 +66,31 @@ export function paragraphsOf(text) {
     inlineText(child, parts);
     const line = parts.join('');
     if (line.trim()) out.push(line);
+    return false;
+  });
+  return out;
+}
+
+export function masterParagraphsOf(text, family) {
+  if (family === 'presentation' || family === 'graphics') return [];
+  const root = typeof text === 'string' ? rootOf(text) : null;
+  if (!root) return [];
+  const out = [];
+  visit(root, (child) => {
+    const local = localName(child.name);
+    if (!MASTER_PARTS.has(local)) return true;
+    visit(child, (inner) => {
+      const kind = localName(inner.name);
+      if (kind !== 'p' && kind !== 'h') return true;
+      const parts = [];
+      const fields = { seen: false };
+      inlineText(inner, parts, fields);
+      const line = parts.join('').replace(/\s+/g, ' ').trim();
+      const words = line.match(/[\p{L}\p{N}]+/gu) || [];
+      if (!words.length || (fields.seen && words.length <= 2)) return false;
+      out.push(line);
+      return false;
+    });
     return false;
   });
   return out;
@@ -158,10 +187,19 @@ export function buildOds(sheets) {
 }
 
 const GARBLED = /[\uFFFD<>]|="|&(lt|gt|amp);/;
+const REMNANT = /="|">|\/>|<\/|<[A-Za-z][\w-]*:|\b[A-Za-z][\w-]*:[A-Za-z][\w-]*=|&(?:lt|gt|amp|quot);/;
 const LONGEST = 8000;
 
 export function readable(line) {
-  const kept = line.includes('\uFFFD') ? line.split(/\s+/).filter((t) => t && !GARBLED.test(t)).join(' ') : line;
+  let kept = line;
+  if (line.includes('\uFFFD') || REMNANT.test(line)) {
+    const tokens = line.split(/\s+/).filter(Boolean);
+    const marked = tokens.filter((t) => REMNANT.test(t)).length;
+    const replaced = line.includes('\uFFFD');
+    if (marked >= 3 || (!replaced && marked >= 2 && marked * 10 >= tokens.length)) return [];
+    const broken = replaced ? GARBLED : REMNANT;
+    kept = tokens.filter((t) => !broken.test(t)).join(' ');
+  }
   if (!kept.trim()) return [];
   if (kept.length <= LONGEST) return [kept];
   const out = [];
@@ -176,10 +214,10 @@ export function readable(line) {
   return out;
 }
 
-export function salvageOdf(sources, family) {
+export function salvageOdf(sources, family, masters = []) {
   if (family === 'spreadsheet') {
     const sheets = sources.flatMap(sheetsOf);
-    for (const sheet of sheets) sheet.rows = sheet.rows.map((row) => row.map((cell) => (cell.includes('\uFFFD') ? readable(cell).join(' ') : cell)));
+    for (const sheet of sheets) sheet.rows = sheet.rows.map((row) => row.map((cell) => (cell.includes('\uFFFD') || REMNANT.test(cell) ? readable(cell).join(' ') : cell)));
     if (sheets.length) {
       const seen = new Map();
       for (const sheet of sheets) {
@@ -191,7 +229,8 @@ export function salvageOdf(sources, family) {
       return { bytes: buildOds(sheets), sub: 'spreadsheet', preview: lines.join('\n').slice(0, 600) };
     }
   }
-  const paragraphs = sources.flatMap(paragraphsOf).flatMap(readable);
+  const body = sources.flatMap(paragraphsOf).flatMap(readable);
+  const paragraphs = body.concat(masters.flatMap((text) => masterParagraphsOf(text, family)).flatMap(readable));
   if (!paragraphs.length) return null;
   return { bytes: buildOdt(paragraphs), sub: 'text', preview: paragraphs.join('\n').slice(0, 600) };
 }

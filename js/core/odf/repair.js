@@ -480,12 +480,14 @@ async function salvageOutcome(ctx, env, detected, family, reason, failure) {
   const findings = ctx.findings.filter((f) => f.severity === 'loss' || f.code.startsWith('MULTI_') || f.code.startsWith('DONOR_'));
   if (failure) findings.push(odfFinding('VERIFY_FAILED', null, { check: failure.check }));
   const sources = [];
+  const masters = [];
   for (const name of ['content.xml', 'styles.xml']) {
     const part = ctx.parts.get(name);
-    if (part) sources.push(textOfPart(part));
-    else if (ctx.lost.has(name)) sources.push(repairXml(ctx.lost.get(name)).text);
+    const into = name === 'content.xml' ? sources : masters;
+    if (part) into.push(textOfPart(part));
+    else if (ctx.lost.has(name)) into.push(repairXml(ctx.lost.get(name)).text);
   }
-  const salvaged = salvageOdf(sources, family);
+  const salvaged = salvageOdf(sources, family, masters);
   if (salvaged) {
     const verdict = await verifyOdf(salvaged.bytes, env);
     if (verdict.ok) {

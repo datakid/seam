@@ -142,7 +142,7 @@ Damage lab (`node tools/reach/odf-damage.mjs all`): the 13 `tools/damage.mjs` ki
 - Outputs refused by the strict load: 0 of 3,115. Refused by `tools/judge-lo.sh` (`--convert-to pdf`, 60 s limit): 0 of 3,115, none timed out.
 - Damaged inputs called No problems found that LibreOffice refuses: 0. The 281 No problems are 279 `suffix` files (bytes appended after the end record) and 2 `bitflip` files that LibreOffice still opens.
 - Recall is the share of the pristine text's tokens found in the output. Median by label: No problems 1.000, Repaired 1.000, Partially repaired 1.000, Salvaged 0.004. 3,062 of the 3,396 judged cases (outputs and No problems) keep all the text.
-- Salvaged is the weak spot: 218 of 279 recover under half the text. Every salvaged case has `ODF_NO_CONTENT`, meaning the document body is gone, and what is left is the text of master pages and headers in `styles.xml` (a truncated `.odp` gives "Click to edit Master title style").
+- Salvaged is the weak spot: 218 of 279 recover under half the text. Every salvaged case has `ODF_NO_CONTENT`, meaning the document body is gone, and what is left is the text of master pages and headers in `styles.xml` (a truncated `.odp` gives "Click to edit Master title style"). The follow-up after "Not done in R2" changes this: such reads are Failed now.
 - Failed (560): every one has `ODF_NO_CONTENT`, the document body cannot be read at all. `bitflip` (136), `zero4096` (106), `truncate` (81) and `zero512` (76) cost the most.
 - Pinned `core` files, all 2,628 in Chromium: 2,560 No problems found, 17 Repaired, 19 Partially repaired, 28 Not supported (10 of them encrypted), 4 Failed. The 8 named under "Known gaps" are among the No problems found.
 
@@ -167,6 +167,35 @@ Size and time. `js/core/odf` is 60,567 bytes (16,701 gzipped when each file is c
 - The vocabulary check covers the `office:` namespace only; a damaged name in `text:`, `table:` or `style:` is not checked, and the lab found none that LibreOffice refused.
 - The 8 pinned files above, and any damage LibreOffice 24.2.7 refuses for a reason that is not in the package rules or the ones in this section.
 - Firefox and WebKit were not run locally; `unit` CI runs all three.
+
+### R2 follow-up: a damage sweep over the salvage path
+
+`node tools/reach/odf-sweep.mjs` (Node only, no browser) runs the 306 fixtures through `runPipeline` with the 13 damage kinds of `tools/damage.mjs`, 2 seeds each, 7,956 reads. Options: `--seeds`, `--sample`, `--kinds`, `--only`, `--ids <file>`, `--shard i/n`, `--out <jsonl>` and `--report a.jsonl,b.jsonl` (merge shards without running). For each output, or for a damaged input called No problems found, it takes the tokens of `content.xml` and `styles.xml` and compares them with those of the undamaged file. A token that is a piece of an undamaged token is a fragment (a cut word, not counted). One with U+FFFD marks its own damage (not counted). The rest is invented text: markup (`="`, `/>`, a namespace prefix) or other words. The table says whether the part carries `ZIP_ENTRY_CRC`, whose sentence is "The checksum of this part does not match. It was kept and may contain damaged data."
+
+First run, before any change: 554 of 7,956 reads were Salvaged, and in 344 of them every word of the output was in `styles.xml` only (the master page of a presentation, the default header and footer of a spreadsheet: "Click to edit Master title style", `<number>`, "???", "Page 1"). The body was gone and Seam still said Salvaged. Of the 554, 473 had not one word that only the body holds. Median recall of the body text over the Salvaged reads was 0.
+
+Changes in `js/core/odf/salvage.js` (and one line in `repair.js`):
+
+- Text of `styles.xml` goes through `masterParagraphsOf`. Presentations and drawings give nothing (their master text is the template). For text and spreadsheets only the paragraphs of a header or footer count, the cached value of a field (page number, sheet name, date, title) is left out, and a paragraph that had a field and has two words or fewer is dropped ("Page 1", "(???)"). Real header text ("Quarterly figures for the board") stays. When the body is lost and nothing real is left, the read is Failed.
+- `readable` drops a token that is a piece of markup (`="`, `">`, `/>`, `</`, `prefix:name=`, an entity such as `&gt;`) in any line, not only in lines with U+FFFD, and drops the whole line when it has three such tokens, or two and a tenth of its tokens. This runs on spreadsheet cells too.
+
+Second run, same 7,956 reads:
+
+| | Salvaged | Failed | Reads with invented text | of which with `ZIP_ENTRY_CRC` |
+|---|---|---|---|---|
+| before | 554 | 1,105 | 41 | 28 |
+| after | 78 | 1,581 | 37 | 22 |
+
+The 476 reads that moved from Salvaged to Failed are the 473 above and 3 whose text was only markup remnants. The other 78 Salvaged reads carry text of the body or real header text. The healthy files are untouched (salvage runs only after a repair has failed): 300 of 300 labels the same, and the sweep's `noProblems`, `repaired` and `partial` columns are equal to before.
+
+What is left, 37 reads (0.5 %), by cause:
+
+- A flipped bit or inserted bytes inside a deflated part (22 reads, all with `ZIP_ENTRY_CRC`): the decoder goes on after the damage and its output has wrong letters ("Thirecond" and "Fourthcond" in `testPPT-3`; `<text:s/>Style4c/>` in `tdf123705` where the file has `<text:s/>Describe the activity)`) or pieces of tag text. The label is Partially repaired or Salvaged with the checksum finding. The decoder is the Bytes agent's (`inflate-tolerant.js`, `inflatePartial` in `zip-recover.js`): the bytes it writes just before its first error come from bits it was already reading out of step.
+- A hole or a zero run inside a text node that removes the tags between cells joins the neighbours into one word (`ZeitÃ¼berschneidungPausen6h`; the `Ã¼` is in the undamaged file). 3 reads.
+- Pieces of a header whose field was removed ("A/" from "A/<page number>"). 5 reads, all `tdf91095`.
+- Tag text left as text, in one Salvaged read (`Sheet>`) and 6 Partially repaired ones, with no checksum finding. 7 reads.
+
+None of these 15 carries `ZIP_ENTRY_CRC`; I have not checked each against the other loss findings. The sweep's exit code is 1 while any read has invented text without `ZIP_ENTRY_CRC`; it is not a CI gate yet.
 
 ## R3: older Word files, and the check of the three legacy readers
 

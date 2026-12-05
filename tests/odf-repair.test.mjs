@@ -7,7 +7,7 @@ import { odfIdentity } from '../js/core/odf/identify.js';
 import { verifyOdf } from '../js/core/odf/repair.js';
 import { auditZip } from '../js/core/odf/zip-audit.js';
 import { crc32 } from '../js/core/crc32.js';
-import { salvageOdf, paragraphsOf, sheetsOf, readable } from '../js/core/odf/salvage.js';
+import { salvageOdf, paragraphsOf, sheetsOf, readable, masterParagraphsOf } from '../js/core/odf/salvage.js';
 import { checkManifest, readManifest } from '../js/core/odf/manifest.js';
 import { buildOdf, odfEntries, packOdf, manifestXml, contentXml, MIME, inputFor } from './support/reach/odf-build.mjs';
 import { nodeEnv } from './support/reach/node-env.mjs';
@@ -322,6 +322,36 @@ test('odf: salvage drops garbled tokens and splits very long paragraphs', () => 
   assert.ok(long.length > 2);
   assert.ok(long.every((p) => p.length <= 8000));
   assert.equal(long.join(' ').split(' ').length, 5000);
+});
+
+const stylesWith = (masters) => `<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" office:version="1.2"><office:master-styles><style:master-page style:name="Default">${masters}</style:master-page></office:master-styles></office:document-styles>`;
+
+test('odf: header and footer text is kept as text, and what the template puts in them is not', () => {
+  const placeholders = stylesWith('<style:header><text:p><text:sheet-name>???</text:sheet-name></text:p></style:header><style:footer><text:p>Page <text:page-number>1</text:page-number></text:p><text:p>(<text:page-count>2</text:page-count>)</text:p></style:footer>');
+  assert.deepEqual(masterParagraphsOf(placeholders, 'spreadsheet'), []);
+  assert.deepEqual(masterParagraphsOf(placeholders, 'text'), []);
+  const real = stylesWith('<style:header><text:p>Quarterly figures for the board</text:p></style:header><style:footer><text:p>Page <text:page-number>3</text:page-number> of the report</text:p></style:footer>');
+  assert.deepEqual(masterParagraphsOf(real, 'text'), ['Quarterly figures for the board', 'Page of the report']);
+  const slide = stylesWith('<draw:frame presentation:class="title"><draw:text-box><text:p>Click to edit Master title style</text:p></draw:text-box></draw:frame><draw:frame><draw:text-box><text:p><text:page-number>&lt;number&gt;</text:page-number></text:p></draw:text-box></draw:frame>');
+  assert.deepEqual(masterParagraphsOf(slide, 'presentation'), []);
+  assert.deepEqual(masterParagraphsOf(slide, 'graphics'), []);
+});
+
+test('odf: salvage is empty when the body is lost and the styles only hold template text', async () => {
+  const placeholders = stylesWith('<style:footer><text:p>Page <text:page-number>1</text:page-number></text:p></style:footer>');
+  assert.equal(salvageOdf([], 'text', [placeholders]), null);
+  assert.equal(salvageOdf([], 'spreadsheet', [placeholders]), null);
+  const withHeader = salvageOdf([], 'text', [stylesWith('<style:header><text:p>Confidential draft for review</text:p></style:header>')]);
+  assert.deepEqual(paragraphsOf(strFromU8(unzipSync(withHeader.bytes)['content.xml'])), ['Confidential draft for review']);
+  const body = salvageOdf([contentXml('text')], 'text', [placeholders]);
+  assert.deepEqual(paragraphsOf(strFromU8(unzipSync(body.bytes)['content.xml'])), ['First paragraph of the test document.', 'Second paragraph with more words in it.']);
+  for (const kind of ['text', 'spreadsheet', 'presentation']) {
+    const entries = odfEntries(kind);
+    const lost = replace(replace(entries, 'content.xml', () => '\u0000\u0001\u0002 not xml at all'), 'styles.xml', () => stylesWith('<style:footer><text:p>Page <text:page-number>1</text:page-number></text:p></style:footer><draw:frame presentation:class="title"><draw:text-box><text:p>Click to edit Master title style</text:p></draw:text-box></draw:frame>'));
+    const result = await run(packOdf(lost), `test.${kind === 'text' ? 'odt' : kind === 'spreadsheet' ? 'ods' : 'odp'}`);
+    assert.equal(result.outcome, 'failed', kind);
+    assert.ok(codes(result).includes('ODF_NO_CONTENT') || codes(result).includes('XML_UNRECOVERABLE'), JSON.stringify(codes(result)));
+  }
 });
 
 const asVersion = (entries, version) => entries.map(([n, c]) => (typeof c === 'string' && n.endsWith('.xml') && n !== 'META-INF/manifest.xml' ? [n, c.replace('office:version="1.2"', version ? `office:version="${version}"` : '')] : [n, c]));

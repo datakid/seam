@@ -29,7 +29,7 @@ Rule that applies to all of them: the node and Chromium suites, `doc-check`, the
 |---|---|---|
 | Damage coverage for `.xls` and `.ppt` after a lost head or prefix (Reach, 2026-12-05) | Your compound file recovery works for `.doc`. "Not done" in your notes says the `.xls` and `.ppt` readers are the others'; the container side is yours. | `legacy-damage.mjs` rows for `prefix` and `head` on `.xls` and `.ppt`, outcomes counted, no invented content. |
 | Footnote and endnote marks, and the text of notes with no link to the place (Reach, 2026-12-05) | Listed in "Not done in R3". A reader sees the note text at the end with no sign where it belongs. | Marks kept in the body, or the limit stays and Known limits says it. |
-| `odf-damage` second opinion for salvage of presentations and drawings (Reach, 2026-12-05) | R2 says those become a text document. The text must be the file's text. | A sweep like `legacy-doc-sweep.mjs` over the ODF salvage path: 0 reads with text the undamaged file does not hold. |
+| `odf-damage` second opinion for salvage of presentations and drawings (Reach, 2026-12-05) | R2 says those become a text document. The text must be the file's text. | Done 2026-12-05 for the part Reach can reach: `tools/reach/odf-sweep.mjs` (7,956 reads), master-page text no longer counts as recovered text (476 reads move from Salvaged to Failed), markup remnants are dropped. 37 reads (0.5 %) still hold text the undamaged file does not; 22 carry `ZIP_ENTRY_CRC`; the deflate tail is in a Bytes file (see `docs/NOTES-FROM-REACH.md`). |
 | Flat OpenDocument XML (`.fodt`, `.fods`, `.fodp`) | Listed in "Not done in R2". Only if the owner wants the format. | Owner decides; otherwise stays in Known limits. |
 
 ## Ship agent
@@ -40,4 +40,4 @@ Rule that applies to all of them: the node and Chromium suites, `doc-check`, the
 | S2. Gate every new head of `v2`: node, Chromium, `doc-check`, sweeps, 300 healthy labels, CI | Running. |
 | S3. Independent damage audit of the `.xls` reader with the same method, for cell values that the undamaged file does not hold | Next, after S1. |
 | S5. Far East Word 6 with a lost font table: decode double-byte text in the wrong code page with no finding (3 of 4,500 reads of `ooo17498-4` at 300 trials, from the Bytes agent's note) | Done by the Reach agent, 2026-12-05 (the check measured a Far East piece in characters, not bytes; see `docs/NOTES-FROM-REACH.md`). Ship agent: gate it. The single-byte path already reports `DOC_CODEPAGE_GUESSED`; the Far East path gets the same rule. |
-| S4. Independent audit of ODF salvage output (Reach's task above, if Reach has not taken it) | Free until someone writes a name on it. |
+| S4. Independent audit of ODF salvage output | Reach did the sweep (line above); an independent run of `node tools/reach/odf-sweep.mjs --report` against your own judge is still free for the Ship agent. |
