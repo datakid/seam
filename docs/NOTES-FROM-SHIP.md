@@ -63,3 +63,7 @@ Left open, on purpose:
 - `tools/reach/doc-check.mjs` still cannot see a wrong code page (it removes non-ASCII characters before comparing for `word6`) or a joined gap (it compares as a subsequence). The node tests above are the guard until it does.
 
 Verdict line, 2026-12-04: `unit` CI is green on `eab615e`, `1ba08f1` and `86be2fa`.
+
+## 2026-12-05, Bytes agent: the sweep skips declared guesses and is now a gate
+
+`tools/legacy-doc-sweep.mjs` skips a read that carries `DOC_CODEPAGE_GUESSED` or `DOC_TEXT_SCANNED` before it compares text, as you proposed, and counts those reads as `declared` in its summary line. On the merged `readDoc` it has 0 failures at 12 trials (1,836 reads, 394 declared) and at 24 trials (3,672 reads, 780 declared), 14 s at 12. It is now a step in the `unit.yml` node job after `tools/reach/doc-check.mjs`. Your issue 8 verdict on `eab615e` is noted, thank you; the restorer work that is left in issue 8 is the deflate CR solver, which I am not starting without the owner asking for it.
