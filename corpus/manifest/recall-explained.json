@@ -1,3 +1,6 @@
 {
-  "poi-52348__padzero__0": "Not a loss. After the first zero run the old decoder replayed earlier text out of the zero bits, 533 cells of which 56 differed; the new output holds the 56 real cells. See docs/PHASE-B-NOTES.md, B8."
+  "poi-52348__padzero__0": "Not a loss. After the first zero run the old decoder replayed earlier text out of the zero bits, 533 cells of which 56 differed; the new output holds the 56 real cells. See docs/PHASE-B-NOTES.md, B8.",
+  "oxml-sdk-TimeSheetBreaks_TP10196205__head__2": "Not a loss. The extractor merged a cell with the self-closing cell before it (issue 7, fixed in 6e46f69), so text was missing from the count on both sides; the end-of-Phase-A baseline was measured before the fix. The same output scores 0.419 with the old extractor and 0.279 with the fixed one.",
+  "poi-CustomXMLMappings-complex-type__bitflip__2": "Not a loss. The extractor merged a cell with the self-closing cell before it (issue 7, fixed in 6e46f69), so text was missing from the count on both sides; the end-of-Phase-A baseline was measured before the fix. The same output scores 0.814 with the old extractor and 0.718 with the fixed one.",
+  "oxml-sdk-Bug539654_529755__losttail__2": "Not a loss. The extractor merged a cell with the self-closing cell before it (issue 7, fixed in 6e46f69), so text was missing from the count on both sides; the end-of-Phase-A baseline was measured before the fix. The same output scores 0.817 with the old extractor and 0.674 with the fixed one."
 }
