@@ -5,6 +5,7 @@ import { strictRead } from './zip-read.js';
 import { recoverEntries, mergeEntries, mergeCopies } from './zip-recover.js';
 import { writeZip } from './zip-write.js';
 import { crc32 } from './crc32.js';
+import { createBudget, spend, spent } from './budget.js';
 import { decodeXml, cleanChars, encodeUtf8 } from './xml-clean.js';
 import { repairXml, parseTree } from './xml-repair.js';
 import { spliceHoles, resolveHoles } from './xml-holes.js';
@@ -175,13 +176,14 @@ function loadEntries(ctx, bytes, identity, copies) {
 
 const CUT_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256];
 
-const SHAPE_BUDGET_MS = 2500;
+const SHAPE_CHARS = 7000000;
+const SHAPE_WATCHDOG_MS = 10000;
 
 async function cutFrom(env, text, from, steps, fallback, accept = null) {
   let at = from;
   let tags = -1;
   let spare = null;
-  const began = Date.now();
+  const meter = accept ? createBudget(SHAPE_CHARS, SHAPE_WATCHDOG_MS) : null;
   for (const step of steps) {
     while (tags < step && at > 0) {
       at = text.lastIndexOf('<', at - 1 + (tags < 0 ? 1 : 0));
@@ -193,7 +195,10 @@ async function cutFrom(env, text, from, steps, fallback, accept = null) {
     const grade = accept ? accept(candidate) : FITS;
     if (grade === FITS) return candidate;
     if (grade === LOOSE && !spare) spare = candidate;
-    if (accept && Date.now() - began > SHAPE_BUDGET_MS) return spare;
+    if (meter) {
+      spend(meter, at);
+      if (spent(meter)) return spare;
+    }
   }
   return spare || fallback;
 }

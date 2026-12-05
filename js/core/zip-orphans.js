@@ -1,5 +1,6 @@
 import { inflateSync } from '../../vendor/fflate.module.js';
-import { inflateTolerant } from './inflate-tolerant.js';
+import { createBudget, spend, spent } from './budget.js';
+import { inflateTolerant, UNITS } from './inflate-tolerant.js';
 import { crc32 } from './crc32.js';
 import { SIG } from './constants.js';
 import { indexOfBytes } from './identify.js';
@@ -12,18 +13,15 @@ const SCAN_SPAN = 800;
 const PROBE_BYTES = 2048;
 const MAX_ORPHANS = 64;
 const MAX_ORPHAN_OUT = 1 << 27;
-const TRIAL_MS = 400;
-const TOTAL_MS = 3000;
+const TRIAL_UNITS = 400 * UNITS;
+const TOTAL_POSITIONS = 40000;
+const WATCHDOG_MS = 12000;
 const DESCRIPTOR_SIG = 0x08074b50;
 const IEND = [0x49, 0x45, 0x4e, 0x44];
 
 function u32(bytes, at) {
   if (at < 0 || at + 4 > bytes.length) return -1;
   return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
-}
-
-function now() {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
 
 function tryDecode(slice, method) {
@@ -86,12 +84,12 @@ function closeAt(bytes, end, b, data) {
 }
 
 function probe(bytes, s, b) {
-  const result = inflateTolerant(bytes.subarray(s, Math.min(b, s + PROBE_BYTES)), { maxOut: 1 << 20, budgetMs: 50, searchBytes: 1 });
+  const result = inflateTolerant(bytes.subarray(s, Math.min(b, s + PROBE_BYTES)), { maxOut: 1 << 20, units: 50 * UNITS, searchBytes: 1 });
   return result.gaps.length === 0 && result.data.length > 0;
 }
 
 function deflated(bytes, s, b) {
-  const result = inflateTolerant(bytes.subarray(s, b), { maxOut: MAX_ORPHAN_OUT, budgetMs: TRIAL_MS, searchBytes: 1 });
+  const result = inflateTolerant(bytes.subarray(s, b), { maxOut: MAX_ORPHAN_OUT, units: TRIAL_UNITS, searchBytes: 1 });
   if (!result.complete || result.data.length < MIN_DATA) return null;
   const end = s + result.consumed;
   const closed = closeAt(bytes, end, b, result.data);
@@ -135,14 +133,15 @@ export function findOrphans(bytes, spans, limit) {
     if (end > at) at = end;
   }
   if (limit > at) gaps.push([at, limit]);
-  const deadline = now() + TOTAL_MS;
+  const meter = createBudget(TOTAL_POSITIONS, WATCHDOG_MS);
   const orphans = [];
   for (const [a, b] of gaps) {
     let from = a;
-    while (b - from >= MIN_GAP && orphans.length < MAX_ORPHANS && now() < deadline) {
+    while (b - from >= MIN_GAP && orphans.length < MAX_ORPHANS && !spent(meter)) {
       const last = Math.min(b - MIN_DATA, from + SCAN_SPAN);
       let hit = null;
       for (let s = from; s < last && hit === null; s++) {
+        spend(meter, 1);
         if ((bytes[s] & 6) !== 6 && probe(bytes, s, b)) hit = deflated(bytes, s, b);
         if (hit === null) hit = storedMedia(bytes, s, b);
       }

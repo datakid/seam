@@ -1,7 +1,15 @@
+import { createBudget, spend, spent } from './budget.js';
+
 const WIN = 32768;
 const PAD = 16;
 const DEFAULT_MAX = 536870912;
-const DEFAULT_BUDGET = 3000;
+const UNITS_PER_MS = 8000;
+const DEFAULT_UNITS = 3000 * UNITS_PER_MS;
+const WATCHDOG_FACTOR = 4;
+const POSITION_COST = 1;
+const PROBE_COST = 8;
+const TRIAL_COST = 40;
+const BYTE_COST = 0.02;
 const DEFAULT_SEARCH = 262144;
 const PROBE_LIMIT = 16 * 1024 * 1024;
 const ZERO_RUN = 64;
@@ -35,10 +43,6 @@ const nextCodes = new Uint16Array(16);
 
 let fixedTables = null;
 let headerEof = false;
-
-function now() {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now();
-}
 
 function word(src, p) {
   const i = p >>> 3;
@@ -405,11 +409,14 @@ function decodeBlock(st) {
   if (st.err === 0) st.final = finalBit;
 }
 
-function runBlocks(st, deadline) {
+function runBlocks(st, meter) {
   for (;;) {
+    const bits = st.pos;
+    const out = st.op;
     decodeBlock(st);
+    if (meter !== null) spend(meter, ((st.pos - bits) / 8 + (st.op - out)) * BYTE_COST);
     if (st.err !== 0 || st.final) return;
-    if (deadline !== 0 && now() > deadline) {
+    if (meter !== null && spent(meter)) {
       fail(st, ERR_TIME, st.pos);
       return;
     }
@@ -484,12 +491,18 @@ function probeStored(st, p) {
   return accepted;
 }
 
-function search(probe, from, to, deadline) {
+function search(probe, from, to, meter) {
   const src = probe.src;
   for (let s = from; s < to; s++) {
-    if ((s & 8191) === 0 && now() > deadline) return -1;
+    if ((s & 8191) === 0) {
+      spend(meter, 8192 * POSITION_COST);
+      if (spent(meter)) return -1;
+    }
     const type = (word(src, s) >>> 1) & 3;
-    if ((type === 1 || type === 2) && probeBlock(probe, s, type)) return s;
+    if (type === 1 || type === 2) {
+      spend(meter, PROBE_COST);
+      if (probeBlock(probe, s, type)) return s;
+    }
     if (((s + 3) & 7) === 0 && probeStored(probe, (s + 3) >>> 3)) return s;
   }
   return -1;
@@ -608,27 +621,27 @@ function trialContinue(probe, s, tables, blockFinal) {
   return ok ? end : -1;
 }
 
-function chainReaches(src, srcLen, runs, bit, room, deadline) {
+function chainReaches(src, srcLen, runs, bit, room, meter) {
   const st = createState(src, srcLen, runs, true, room, Math.max(65536, (srcLen - (bit >>> 3)) * 4));
   st.pos = bit;
   st.startBit = bit;
-  runBlocks(st, deadline);
+  runBlocks(st, meter);
   if (st.final && st.err === 0) return true;
   return st.byBarrier === true && st.op - st.base >= CHAIN_MIN;
 }
 
-function earliestBlock(probe, src, srcLen, runs, from, to, room, deadline) {
+function earliestBlock(probe, src, srcLen, runs, from, to, room, meter) {
   let at = from;
   for (let hits = 0; hits < MAX_HITS && at < to; hits++) {
-    const found = search(probe, at, to, deadline);
+    const found = search(probe, at, to, meter);
     if (found < 0) return -1;
-    if (chainReaches(src, srcLen, runs, found, room, deadline)) return found;
+    if (chainReaches(src, srcLen, runs, found, room, meter)) return found;
     at = found + 1;
   }
   return -1;
 }
 
-function continueBlock(prev, probe, runs, src, srcLen, room, deadline) {
+function continueBlock(prev, probe, runs, src, srcLen, room, meter) {
   const runEnd = runEndBit(runs, prev.errBit);
   if (runEnd < 0) return null;
   const tables = prev.tables;
@@ -637,23 +650,24 @@ function continueBlock(prev, probe, runs, src, srcLen, room, deadline) {
   for (let k = 0; k < CONTINUE_SPAN; k++) {
     const s = runEnd + k;
     if (s + 3 > prev.endBit) break;
+    spend(meter, TRIAL_COST);
     const end = trialContinue(probe, s, tables, blockFinal);
     if (end < 0) continue;
     const list = byEnd.get(end);
     if (list === undefined) byEnd.set(end, [s]);
     else list.push(s);
-    if (now() > deadline) return null;
+    if (spent(meter)) return null;
   }
   if (byEnd.size === 0) return null;
   const ranked = Array.from(byEnd).sort((a, b) => b[1].length - a[1].length).slice(0, MAX_GROUPS);
   let reach = 0;
   for (const [end] of ranked) reach = Math.max(reach, end);
-  const earlier = earliestBlock(probe, src, srcLen, runs, runEnd, reach, room, deadline);
+  const earlier = earliestBlock(probe, src, srcLen, runs, runEnd, reach, room, meter);
   let group = null;
   for (const [end, list] of ranked) {
-    if (now() > deadline) return null;
+    if (spent(meter)) return null;
     if (earlier >= 0 && earlier < end) continue;
-    if (blockFinal || chainReaches(src, srcLen, runs, end, room, deadline)) {
+    if (blockFinal || chainReaches(src, srcLen, runs, end, room, meter)) {
       group = list;
       break;
     }
@@ -690,26 +704,29 @@ function continueBlock(prev, probe, runs, src, srcLen, room, deadline) {
   }
   if (next.err === 0) {
     next.final = blockFinal;
-    if (!next.final) runBlocks(next, deadline);
+    if (!next.final) runBlocks(next, meter);
   }
   return next;
 }
 
+export const UNITS = UNITS_PER_MS;
+
 export function inflateTolerant(bytes, options) {
   const opts = options || {};
   const maxOut = opts.maxOut > 0 ? Math.floor(opts.maxOut) : DEFAULT_MAX;
-  const budgetMs = opts.budgetMs > 0 ? opts.budgetMs : DEFAULT_BUDGET;
+  const units = opts.units > 0 ? opts.units : DEFAULT_UNITS;
+  const watchdogMs = opts.budgetMs > 0 ? opts.budgetMs : (units / UNITS_PER_MS) * WATCHDOG_FACTOR;
   const searchBits = (opts.searchBytes > 0 ? opts.searchBytes : DEFAULT_SEARCH) * 8;
   let expected = Number.isFinite(opts.expectedSize) && opts.expectedSize >= 0 ? Math.floor(opts.expectedSize) : null;
   if (expected !== null && expected > maxOut) expected = null;
   const srcLen = bytes.length;
   const src = new Uint8Array(srcLen + PAD);
   src.set(bytes);
-  const deadline = now() + budgetMs;
+  const meter = createBudget(units, watchdogMs);
   const runs = opts.zeroRuns === true ? findZeroRuns(src, srcLen) : NO_RUNS;
 
   const head = createState(src, srcLen, runs, false, maxOut, Math.max(65536, srcLen * 4));
-  runBlocks(head, 0);
+  runBlocks(head, null);
   const segments = [head];
   const gaps = [];
   let cur = head;
@@ -718,11 +735,11 @@ export function inflateTolerant(bytes, options) {
   while (!cur.final && cur.err === ERR_BAD && total < maxOut) {
     if (probe === null) probe = createState(src, srcLen, runs, true, PROBE_LIMIT, 1 << 18);
     let next = null;
-    if (cur.byBarrier && cur.tables !== null) next = continueBlock(cur, probe, runs, src, srcLen, maxOut - total, deadline);
+    if (cur.byBarrier && cur.tables !== null) next = continueBlock(cur, probe, runs, src, srcLen, maxOut - total, meter);
     if (next === null) {
       const from = cur.errBit + 1;
       const to = Math.min(cur.endBit - 2, from + searchBits);
-      const found = from < to ? search(probe, from, to, deadline) : -1;
+      const found = from < to ? search(probe, from, to, meter) : -1;
       if (found < 0) {
         gaps.push([cur.errBit, cur.endBit]);
         break;
@@ -730,7 +747,7 @@ export function inflateTolerant(bytes, options) {
       next = createState(src, srcLen, runs, true, maxOut - total, Math.max(65536, (srcLen - (found >>> 3)) * 4));
       next.pos = found;
       next.startBit = found;
-      runBlocks(next, deadline);
+      runBlocks(next, meter);
     }
     gaps.push([cur.errBit, next.startBit]);
     segments.push(next);
@@ -759,15 +776,15 @@ export function inflateProbe(bytes, maxOut) {
   const src = new Uint8Array(bytes.length + PAD);
   src.set(bytes);
   const st = createState(src, bytes.length, NO_RUNS, false, maxOut > 0 ? maxOut : DEFAULT_MAX, Math.max(65536, bytes.length * 4));
-  runBlocks(st, 0);
+  runBlocks(st, null);
   const ok = st.final && st.err === 0;
-  return { ok, errByte: ok ? -1 : st.errBit >>> 3, consumed: ok ? (st.pos + 7) >>> 3 : -1, out: ok ? st.out.subarray(0, st.op) : null };
+  return { ok, errByte: ok ? -1 : st.errBit >>> 3, consumed: ok ? (st.pos + 7) >>> 3 : -1, out: ok ? st.out.subarray(0, st.op) : null, written: st.op, read: ok ? (st.pos + 7) >>> 3 : st.errBit >>> 3 };
 }
 
 export function storedLengthFlaw(bytes, maxOut) {
   const src = new Uint8Array(bytes.length + PAD);
   src.set(bytes);
   const st = createState(src, bytes.length, NO_RUNS, false, maxOut > 0 ? maxOut : DEFAULT_MAX, Math.max(65536, bytes.length * 4));
-  runBlocks(st, 0);
+  runBlocks(st, null);
   return st.err !== 0 && st.storedBad;
 }

@@ -2,6 +2,7 @@ import { crc32 } from './crc32.js';
 import { crcShift, crcShiftOne } from './crc-math.js';
 import { inflateProbe } from './inflate-tolerant.js';
 import { findEocdPosition } from './zip-read.js';
+import { createBudget, spend, spent } from './budget.js';
 
 const SIG_LOCAL = 0x04034b50;
 const SIG_CENTRAL = 0x02014b50;
@@ -14,14 +15,15 @@ const STORED_DEEP_LIMIT = 8;
 const DEFLATE_WINDOWS = [512, 4096, 32768, 1 << 30];
 const DEFLATE_BRANCH = 3;
 const DEFLATE_PROBES = 600;
-const DEFLATE_MS = 4000;
-const TOTAL_MS = 10000;
+const NS = 1000000;
+const DEFLATE_WORK = 4000 * NS;
+const TOTAL_WORK = 10000 * NS;
+const WATCHDOG_FACTOR = 4;
+const COPY_COST = 1.2;
+const WRITE_COST = 1.8;
+const READ_COST = 7;
 const DEFLATE_EXHAUSTIVE = 40000;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
-function now() {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now();
-}
 
 function u16(b, i) {
   return b[i] | (b[i + 1] << 8);
@@ -284,18 +286,23 @@ function combinations(n, k) {
   return total;
 }
 
-function solveDeflate(data, missing, entry, deadline) {
+function solveDeflate(data, missing, entry, total) {
   const feeds = lineFeeds(data);
-  const state = { probes: 0, deadline: Math.min(deadline, now() + DEFLATE_MS) };
+  const state = { probes: 0, meter: createBudget(DEFLATE_WORK, (DEFLATE_WORK / NS) * WATCHDOG_FACTOR) };
   const maxOut = entry.usize + 1024;
   const probe = (chosen) => {
     state.probes++;
-    return inflateProbe(insertCarriageReturns(data, chosen), maxOut);
+    const result = inflateProbe(insertCarriageReturns(data, chosen), maxOut);
+    const cost = (data.length + chosen.length) * COPY_COST + result.written * WRITE_COST + result.read * READ_COST;
+    spend(state.meter, cost);
+    spend(total, cost);
+    return result;
   };
+  const exhausted = () => spent(state.meter) || spent(total);
   const finished = (result) => result.consumed === data.length + missing && result.out.length === entry.usize && crc32(result.out) === entry.crc;
   const descend = (chosen, result) => {
     if (result.ok && finished(result)) return chosen.length === missing ? chosen : null;
-    if (chosen.length === missing || state.probes >= DEFLATE_PROBES || now() > state.deadline) return null;
+    if (chosen.length === missing || state.probes >= DEFLATE_PROBES || exhausted()) return null;
     const last = chosen.length > 0 ? chosen[chosen.length - 1] : -1;
     const errAt = toSource(failurePoint(result), chosen);
     const seen = new Set();
@@ -303,7 +310,7 @@ function solveDeflate(data, missing, entry, deadline) {
       let scored = [];
       for (const p of feeds) {
         if (p <= last || p > errAt + 1 || p < errAt - window || seen.has(p)) continue;
-        if (state.probes >= DEFLATE_PROBES || now() > state.deadline) break;
+        if (state.probes >= DEFLATE_PROBES || exhausted()) break;
         seen.add(p);
         const next = chosen.concat(p);
         const outcome = probe(next);
@@ -314,7 +321,7 @@ function solveDeflate(data, missing, entry, deadline) {
         const found = descend(chosen.concat(s.p), s.outcome);
         if (found) return found;
       }
-      if (state.probes >= DEFLATE_PROBES || now() > state.deadline) return null;
+      if (state.probes >= DEFLATE_PROBES || exhausted()) return null;
     }
     return null;
   };
@@ -327,7 +334,7 @@ function solveDeflate(data, missing, entry, deadline) {
         return result.ok && finished(result) ? positions : null;
       }
       for (let i = from; i < feeds.length; i++) {
-        if (now() > state.deadline) return null;
+        if (exhausted()) return null;
         picked.push(i);
         const found = walk(i + 1);
         picked.pop();
@@ -348,12 +355,12 @@ function solveDeflate(data, missing, entry, deadline) {
   return chosen ? insertCarriageReturns(data, chosen) : null;
 }
 
-function solveEntry(bytes, item, deadline) {
+function solveEntry(bytes, item, meter) {
   const { entry, dataAt, dataLength, missing } = item;
   if (entry.flags & 1) return null;
   const data = bytes.subarray(dataAt, dataAt + dataLength);
   if (entry.method === 0) return entry.usize === entry.csize ? solveStored(data, missing, entry.crc, isPng(data) ? pngIntact : null) : null;
-  if (entry.method === 8) return solveDeflate(data, missing, entry, deadline);
+  if (entry.method === 8) return solveDeflate(data, missing, entry, meter);
   return null;
 }
 
@@ -362,13 +369,13 @@ export function restoreCarriageReturns(bytes) {
   if (!layout) return null;
   const pending = layout.filter((item) => item.missing > 0);
   if (pending.length === 0) return null;
-  const deadline = now() + TOTAL_MS;
+  const meter = createBudget(TOTAL_WORK, (TOTAL_WORK / NS) * WATCHDOG_FACTOR);
   const pieces = [];
   let cursor = 0;
   let restored = 0;
   const failed = [];
   for (const item of pending) {
-    const fixed = solveEntry(bytes, item, deadline);
+    const fixed = solveEntry(bytes, item, meter);
     if (!fixed) {
       failed.push(item.entry);
       continue;

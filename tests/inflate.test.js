@@ -1,7 +1,7 @@
 import { test, assert, eq, bytesEqual } from './harness.js';
 import { deflateSync, inflateSync, strToU8 } from '../vendor/fflate.module.js';
 import { prng, words, randomBytes, docx, xlsx, pptx, docm, unpack, pack } from './fixtures.js';
-import { inflateTolerant } from '../js/core/inflate-tolerant.js';
+import { inflateTolerant, UNITS } from '../js/core/inflate-tolerant.js';
 import { recoverEntries } from '../js/core/zip-recover.js';
 import { localEntry } from './corrupt.js';
 
@@ -311,6 +311,35 @@ test('inflate: the time budget stops the resync search', () => {
   const elapsed = performance.now() - started;
   assert(elapsed < 600, `took ${Math.round(elapsed)} ms`);
   assert(result.data.length > 0 && result.complete === false, 'head kept');
+});
+
+test('inflate: the step budget decides how far the resync search goes, the watchdog does not', () => {
+  const original = xmlText(21, 1 << 20);
+  const packed = deflateSync(original, { level: 6 });
+  for (let seed = 1; seed <= 4; seed++) {
+    const { bytes } = damageStream(packed, 'dropblock', seed);
+    const options = { maxOut: 1 << 28, expectedSize: original.length, zeroRuns: true };
+    const first = inflateTolerant(bytes, { ...options, units: 600 * UNITS, budgetMs: 1e7 });
+    const second = inflateTolerant(bytes, { ...options, units: 600 * UNITS, budgetMs: 4e7 });
+    assert(bytesEqual(first.data, second.data), `dropblock/${seed}: output depends on the watchdog`);
+    eq(first.holes, second.holes, `dropblock/${seed}: holes depend on the watchdog`);
+    const starved = inflateTolerant(bytes, { ...options, units: 1, budgetMs: 1e7 });
+    assert(starved.data.length <= first.data.length, `dropblock/${seed}: a starved search kept more than a funded one`);
+  }
+});
+
+test('inflate: a funded search recovers what a starved one gives up on', () => {
+  const original = xmlText(22, 1 << 20);
+  const packed = deflateSync(original, { level: 6 });
+  let better = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const { bytes } = damageStream(packed, 'zero4096', seed);
+    const options = { maxOut: 1 << 28, expectedSize: original.length, zeroRuns: true, budgetMs: 1e7 };
+    const funded = inflateTolerant(bytes, { ...options, units: 600 * UNITS });
+    const starved = inflateTolerant(bytes, { ...options, units: 1 });
+    if (coverage(funded, original).correct > coverage(starved, original).correct) better++;
+  }
+  assert(better >= 4, `funded search was better in ${better} of 6 cases`);
 });
 
 test('inflate: undamaged speed is within twice fflate on a 20 MB part', () => {

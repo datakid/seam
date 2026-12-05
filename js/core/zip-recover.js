@@ -1,5 +1,5 @@
 import { inflateSync } from '../../vendor/fflate.module.js';
-import { inflateTolerant } from './inflate-tolerant.js';
+import { inflateTolerant, UNITS } from './inflate-tolerant.js';
 import { crc32 } from './crc32.js';
 import { SIG } from './constants.js';
 import { indexOfBytes } from './identify.js';
@@ -9,7 +9,7 @@ import { recoverHeaderless, findOrphans } from './zip-orphans.js';
 
 const MAX_CANDIDATES = 64;
 const MAX_INFLATED = 1 << 28;
-const INFLATE_BUDGET_MS = 4000;
+const INFLATE_UNITS = 4000 * UNITS;
 
 function u16(bytes, at) {
   return bytes[at] | (bytes[at + 1] << 8);
@@ -59,7 +59,7 @@ function parseLocal(bytes, p) {
 }
 
 export function inflatePartial(slice, expectedSize) {
-  const result = inflateTolerant(slice, { maxOut: MAX_INFLATED, budgetMs: INFLATE_BUDGET_MS, expectedSize, zeroRuns: true });
+  const result = inflateTolerant(slice, { maxOut: MAX_INFLATED, units: INFLATE_UNITS, expectedSize, zeroRuns: true });
   if (result.holes.length === 0) return { data: result.data, complete: result.complete, holes: [], whole: null };
   const head = result.data.slice(0, result.holes[0][0]);
   if (!result.aligned) return { data: head, complete: false, holes: [], whole: null };
