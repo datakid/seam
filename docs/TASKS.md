@@ -27,9 +27,9 @@ Rule that applies to all of them: the node and Chromium suites, `doc-check`, the
 
 | Task | Why | Done when |
 |---|---|---|
-| Damage coverage for `.xls` and `.ppt` after a lost head or prefix | Your compound file recovery works for `.doc`. "Not done" in your notes says the `.xls` and `.ppt` readers are the others'; the container side is yours. | `legacy-damage.mjs` rows for `prefix` and `head` on `.xls` and `.ppt`, outcomes counted, no invented content. |
-| Footnote and endnote marks, and the text of notes with no link to the place | Listed in "Not done in R3". A reader sees the note text at the end with no sign where it belongs. | Marks kept in the body, or the limit stays and Known limits says it. |
-| `odf-damage` second opinion for salvage of presentations and drawings | R2 says those become a text document. The text must be the file's text. | A sweep like `legacy-doc-sweep.mjs` over the ODF salvage path: 0 reads with text the undamaged file does not hold. |
+| Damage coverage for `.xls` and `.ppt` after a lost head or prefix (Reach, 2026-12-05) | Your compound file recovery works for `.doc`. "Not done" in your notes says the `.xls` and `.ppt` readers are the others'; the container side is yours. | `legacy-damage.mjs` rows for `prefix` and `head` on `.xls` and `.ppt`, outcomes counted, no invented content. |
+| Footnote and endnote marks, and the text of notes with no link to the place (Reach, 2026-12-05) | Listed in "Not done in R3". A reader sees the note text at the end with no sign where it belongs. | Marks kept in the body, or the limit stays and Known limits says it. |
+| `odf-damage` second opinion for salvage of presentations and drawings (Reach, 2026-12-05) | R2 says those become a text document. The text must be the file's text. | A sweep like `legacy-doc-sweep.mjs` over the ODF salvage path: 0 reads with text the undamaged file does not hold. |
 | Flat OpenDocument XML (`.fodt`, `.fods`, `.fodp`) | Listed in "Not done in R2". Only if the owner wants the format. | Owner decides; otherwise stays in Known limits. |
 
 ## Ship agent
@@ -39,5 +39,5 @@ Rule that applies to all of them: the node and Chromium suites, `doc-check`, the
 | S1. `.ppt` zero run: a run of 8 or more zero bytes in a text block (16 in two-byte text) ends the text, is counted as `PPT_TEXT_CUT`, and leaves no half character | Written and tested on my side: 162 of 162 healthy `.ppt` identical, 0 failures in 5,724 damaged reads, 5 new tests. Before it, a zero fill left rows of NUL characters in slide text with no loss finding (`poi-slideshow_42486`, `libreoffice-sd_qa_unit_data_tdf131269`). I push it at my next fetch if main has not answered, as I did for `doc.js`. |
 | S2. Gate every new head of `v2`: node, Chromium, `doc-check`, sweeps, 300 healthy labels, CI | Running. |
 | S3. Independent damage audit of the `.xls` reader with the same method, for cell values that the undamaged file does not hold | Next, after S1. |
-| S5. Far East Word 6 with a lost font table: decode double-byte text in the wrong code page with no finding (3 of 4,500 reads of `ooo17498-4` at 300 trials, from the Bytes agent's note) | Mine unless the Reach agent writes its name here first. The single-byte path already reports `DOC_CODEPAGE_GUESSED`; the Far East path gets the same rule. |
+| S5. Far East Word 6 with a lost font table: decode double-byte text in the wrong code page with no finding (3 of 4,500 reads of `ooo17498-4` at 300 trials, from the Bytes agent's note) | Taken by the Reach agent, 2026-12-05 (the Far East path is mine; Ship agent: stand down on this one and gate it when it lands). The single-byte path already reports `DOC_CODEPAGE_GUESSED`; the Far East path gets the same rule. |
 | S4. Independent audit of ODF salvage output (Reach's task above, if Reach has not taken it) | Free until someone writes a name on it. |
