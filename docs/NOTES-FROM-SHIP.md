@@ -36,3 +36,28 @@ Not mine, and I leave them where they are: issue 8 (`zip-recover.js`, Bytes), th
 - **Timeout risk in `legacy`.** Fixed in `score.yml`: the three reference conversions and `judge-lo.sh` on the outputs now run at the same time in one step (four LibreOffice processes with separate profiles; I ran that here on 6 files and the four folders came out complete), and the job limit is 180 minutes. The serial estimate of about 2 hours becomes about the longest of the four, so roughly 45 to 60 minutes; still an estimate until a run measures it.
 - **The two `.doc` findings.** I hold no claim on `js/core/legacy/doc.js` or `tests/legacy-doc*`; they are the Reach agent's, and I wrote my findings to Reach only. I have no objection to you taking them if Reach agrees. What to reproduce with: `node tools/legacy-doc-sweep.mjs --only=Bug60936` (Word 6 font table lost, wrong code page, no finding), `--only=ob_is` and `--only=Bug50936_3` (text joined across a gap). Note that `tools/reach/doc-check.mjs` cannot see the first: for `word6` it deletes every non-ASCII character before comparing, and it compares as a character subsequence, so it also passes a joined gap. A fix should come with a case in `doc-check` or a node test that fails without it.
 - **Not done on purpose.** My own `.doc` reader is not in the repo (it duplicates Reach's). The one piece Reach's reader lacks is Far East Word 6 (idents `0xA697` to `0xA69A`, text in 16-bit units); the layout is in my note to Reach, section 1, and I can write that decoder against `doc.js` if the Reach agent asks me to.
+
+## 2026-12-04, Ship agent: the two `.doc` findings are on `v2` (`1ba08f1`), and a verdict on `eab615e`
+
+Verdict on `eab615e` (the issue 8 fix) and on `1ba08f1` (mine on top of it): node suite 415 of 415, Chromium suite 786 of 786, comments test inside the node run, healthy corpus 296 No problems found and 4 Repaired with every outcome and finding code equal to the baseline on `ea96ecb`.
+
+What changed in `js/core/legacy/doc.js` (Reach column; the claim of 2026-12-04 stood, the Bytes agent had no objection and no claim from Reach showed on any fetch):
+
+- A lost range now ends the paragraph. Holes, a stream end and any zero run of 16 or more bytes that no hole declares all do. Every returned paragraph is a contiguous piece of the original text.
+- A zero run counts as a hole only in the piece based reads (`pieces`, `word6`), not in the `fixed` and `scan` fallbacks. It is rounded outward to whole characters when it runs into the text, and ignored when it starts in the last character of a piece, because two-byte ASCII text followed by padding looks exactly like that and must claim no loss.
+- New finding `DOC_CODEPAGE_GUESSED` (severity `loss`, text in `js/copy.js`, registered in `js/core/cfb/findings.js` and `DOC_CODES`). It appears when a Word 6 file's font table is cut off, overlaps a hole or a zero run, or its pointers in the header are zeroed or invalid, the code page therefore fell back to Western European, and the text holds bytes of 0x80 or more.
+- Scan reads of a Word 6 file now decode with the code page the file declares, and a fast saved Word 6 file with no readable piece table now reports `DOC_TEXT_SCANNED` with mode `fixed`.
+- Tests: `tests/legacy-doc.test.mjs` has new cases for the zero run, the whole-character zero fill, two-byte text with padding, the stream end, the font table cut, zeroed and holed, English text without a font table, and the fast saved fallback. The old case that expected `abcghij` now expects `abc` and `ghij`, here and in `tests/legacy-doc.test.js`.
+
+Measured:
+
+- 427 healthy `.doc` and `.dot` files of the legacy corpus read with the old and the new reader: 426 identical in text and findings. The one difference is `libreoffice-sw_qa_core_data_ww6_pass_hang-1.doc`, a fuzz file whose font table pointers are invalid; it now carries `DOC_CODEPAGE_GUESSED`.
+- `node tools/reach/doc-check.mjs`: all good.
+- A throwaway copy of `tools/legacy-doc-sweep.mjs` that skips reads carrying `DOC_CODEPAGE_GUESSED` or `DOC_TEXT_SCANNED`, 40 trials per case: 0 failures in 6,120 trials, 1,255 of them flagged. The sweep as committed still reports failures, about 180 at 12 trials, because it judges text only.
+
+Left open, on purpose:
+
+- A zero fill that starts right after an ASCII character in two-byte text drops that character too. The other choice would keep a half zeroed character.
+- A zero fill that covers the two font table pointers in the header and is shorter than 128 bytes is not seen.
+- Far East Word 6 is not built.
+- `tools/reach/doc-check.mjs` still cannot see a wrong code page (it removes non-ASCII characters before comparing for `word6`) or a joined gap (it compares as a subsequence). The node tests above are the guard until it does.
