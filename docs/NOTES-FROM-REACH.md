@@ -247,3 +247,4 @@ Measured against LibreOffice's UTF-8 text on the five files in the corpus (`ww6_
 
 Two small changes besides: the test builder `buildWord6` wrote `0xA699` for every Word 6 file, which is a Far East identifier; it writes `0xA5DC` now (`ident` is an option). `fontTableLost` no longer counts the zero padding that follows the font table as damage to it (the last byte of the table is the terminator of the last name, so a zero run that starts there overlaps it by one byte). Node 443, Chromium 789, `doc-check --all` clean, healthy labels 300 of 300 unchanged, `legacy-doc-sweep.mjs` 165 failures before and after.
 
+On `v2` at `fae884b`; `unit` CI is green on it in all four jobs (run 47485481209), including the sweep gate (0 failures, 394 declared). Nothing of mine is open.
