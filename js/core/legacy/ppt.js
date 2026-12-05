@@ -32,6 +32,7 @@ export const PPT_CODES = [
   'PPT_SLIDES_PAIRED_BY_ORDER',
   'PPT_SLIDES_ADDED',
   'PPT_EARLIER_SAVES_IGNORED',
+  'PPT_VERSION_95',
   'PPT_READ_ERROR'
 ];
 
@@ -110,7 +111,14 @@ class Reader {
       if (!record) {
         const from = position;
         position++;
-        while (position + HEADER <= limit && !this.header(position, limit)) position++;
+        let cut = -1;
+        while (position + HEADER <= limit) {
+          const found = this.header(position, limit);
+          if (found && found.end <= limit) break;
+          if (found && cut === -1) cut = position;
+          position++;
+        }
+        if (position + HEADER > limit && cut !== -1) position = cut;
         this.resynced += position - from;
         this.resyncs++;
         const hole = this.holeIndexAt(from, position);

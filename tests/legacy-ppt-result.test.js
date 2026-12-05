@@ -94,3 +94,26 @@ test('legacy ppt: a presentation whose Current User stream carries the encrypted
   assert(result.findings.some((f) => f.code === 'PPT_ENCRYPTED'), 'finding');
   eq(result.output, null);
 });
+
+test('legacy ppt: a dual-format file is read from its PowerPoint 97 copy', async () => {
+  const bytes = buildCfb([
+    { path: 'PowerPoint Document', data: new Uint8Array(900).fill(3) },
+    { path: 'Text_Content', data: new Uint8Array(100) },
+    { path: 'PP97_DUALSTORAGE/PowerPoint Document', data: twoSlides() }
+  ]).bytes;
+  const result = await run('Dual.ppt', bytes);
+  eq(result.outcome, 'salvaged');
+  assert(parts(result)['ppt/slides/slide1.xml'].includes('First title'), 'text from the 97 copy');
+});
+
+test('legacy ppt: a PowerPoint 95 presentation is named as such and not read as garbage', async () => {
+  const bytes = buildCfb([
+    { path: 'PowerPoint Document', data: new Uint8Array(900).fill(3) },
+    { path: 'Text_Content', data: new Uint8Array(100) },
+    { path: 'PersistentStorage Directory', data: new Uint8Array(100) }
+  ]).bytes;
+  const result = await run('Old95.ppt', bytes);
+  eq(result.outcome, 'failed');
+  assert(result.findings.some((f) => f.code === 'PPT_VERSION_95'), 'finding');
+  assert(result.sentence.includes('PowerPoint 95'), 'sentence');
+});

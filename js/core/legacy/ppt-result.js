@@ -19,7 +19,10 @@ function resultOf(outcome, findings, sentence, extra) {
   return { outcome, detected: detected(), findings, sentence, output: null, extraOutput: null, preview: null, verified: false, ...extra };
 }
 
+const DUAL = 'PP97_DUALSTORAGE/PowerPoint Document';
+
 function streamTarget(cfb) {
+  if (cfb.find(DUAL)) return DUAL;
   if (cfb.find('PowerPoint Document')) return 'PowerPoint Document';
   return cfb.orphans.find((entry) => entry.name.toUpperCase() === STREAM) || null;
 }
@@ -39,6 +42,7 @@ export async function pptResult(input, bytes, env) {
   if (!target) return null;
   const stream = cfb.read(target);
   if (!stream) return null;
+  if (target !== DUAL && (cfb.find('Text_Content') || cfb.find('PersistentStorage Directory'))) return resultOf('failed', [finding('PPT_VERSION_95')], copy.sentences.failed(copy.reasons.ppt95), {});
   if (isEncrypted(cfb)) return resultOf('notSupported', [finding('PPT_ENCRYPTED')], copy.detection.LEGACY_PPT_ENCRYPTED, {});
   const read = readPpt(stream);
   const findings = read.findings.map((f) => finding(f.code, null, { n: f.n, count: f.count }));

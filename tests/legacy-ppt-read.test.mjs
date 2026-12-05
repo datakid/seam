@@ -139,3 +139,14 @@ test('readPpt: it accepts the stream object a compound file reader returns', () 
   assert.equal(result.slides.length, 2);
   assert.equal(readPpt(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)).slides.length, 2);
 });
+
+test('readPpt: zero padding between two saves does not hide the later records', () => {
+  const first = build({ list: [persist(1, 256), header(0), chars('Early')], slides: [slideContainer()] });
+  const padding = new Uint8Array(487);
+  const second = build({ list: [persist(1, 256), header(0), chars('Late text')], slides: [slideContainer(textBox(4, 'Box late'))] });
+  const stream = concat([first, padding, second]);
+  const result = readPpt({ bytes: stream, complete: true, holes: [] });
+  assert.ok(result.slides.length >= 1);
+  const text = JSON.stringify(result.slides);
+  assert.ok(text.includes('Late text') || text.includes('Box late'), text);
+});

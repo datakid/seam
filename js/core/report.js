@@ -76,6 +76,7 @@ export const SEVERITY = {
   PART_NAME_CASE_FIXED: 'repaired',
   XML_TOO_LARGE_UNCHECKED: 'noted',
   PPT_NO_RECORDS: 'loss',
+  PPT_VERSION_95: 'noted',
   PPT_NO_DOCUMENT: 'loss',
   PPT_TRUNCATED: 'loss',
   PPT_HOLE_SKIPPED: 'loss',
