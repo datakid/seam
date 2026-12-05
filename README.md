@@ -55,7 +55,7 @@ Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FA
 | `legacy-ppt-*` (node and browser) | The older PowerPoint reader (latest save only, text order, decoding, damaged and cut streams, encryption), the pptx builder, and the whole path from a compound file to a verified pptx |
 | `zipkinds` | xlsb and Visio: kind detection, the ZIP and XML repair, rebuilt content types and root relationships, binary parts kept byte for byte |
 | `package`, `xlsx-rules`, `notes-rule`, `large-part`, `ladder`, `salvage`, `pipeline`, `preview`, `tiers` | The Word, Excel and PowerPoint rules; parts over 64 MiB; the second offer; text salvage; the corruption matrix C1 to C18 across docx, xlsx and pptx; the preview and exports; verification tiers |
-| `offline` (node), `app-imports` (node), `comments` (node), `judge-verdict` (node), `damage` (node), `text-extract` (node) | The service worker against the real files; imports in `js/`; no code comments; the scoring rules for judge results; the damage lab; the text extractor |
+| `offline` (node), `app-imports` (node), `comments` (node), `judge-verdict` (node), `reach-section` (node), `damage` (node), `text-extract` (node) | The service worker against the real files; imports in `js/`; no code comments; the scoring rules for judge results; the damage lab; the text extractor |
 
 The tests run in Chromium locally, and in Chromium, Firefox and WebKit in CI (the `unit` workflow, Playwright). Safari itself was not run.
 
@@ -99,11 +99,11 @@ index.html, sw.js
 css/       tokens.css (verbatim copy of brand/tokens.css), themes.css, fonts.css, app.css
 js/        main.js, ui.js, queue.js, worker.js, copy.js, theme.js, theme-init.js, offline.js
 js/core/   identify, zip-read, zip-recover, zip-write, zip-orphans, inflate-tolerant, crc32,
-           xml-clean, xml-repair, xml-strict, zipkinds, xml-check, xml-holes, ns-repair, package, registry,
+           xml-clean, xml-repair, xml-strict, zipkinds, crc-math, xml-check, xml-holes, ns-repair, package, registry,
            ref-sweep, rels-rebuild, main-synth, donor, orphan-kinds, crlf-restore, inventory,
            schema-check, schema-close, schema-fill, schema-fit, schema-trim, tiers, verify,
            salvage, ladder, extract, preview, export, report, constants, pipeline
-js/core/cfb/       read.js (compound file container reader)
+js/core/cfb/       read, route, findings, legacy (compound file reader, its findings, the route into the legacy readers)
 js/core/crypt/     info, agile, standard, aes, sha, open, index (password-protected OOXML)
 js/core/legacy/    doc, xls, xls-route (older Word and Excel), ppt, pptx, ppt-result (older PowerPoint)
 js/core/odf/       identify, manifest, repair, salvage, write, vocabulary, findings, zip-audit (OpenDocument)
