@@ -201,6 +201,7 @@ test('readPpt: short runs of zero bytes in text are not a cut', () => {
   const result = readPpt(stream);
   assert.equal(result.slides[0].title, 'Abcd');
   assert.deepEqual(result.findings, []);
+});
 
 test('readPpt: the title master stored as a slide container is not a slide when the slide list is lost', () => {
   const stream = build({
