@@ -624,7 +624,7 @@ export function readDoc(streams, options = {}) {
     rendered.fieldCodes += part.fieldCodes;
     rendered.objects += part.objects;
   }
-  if (fib.charsetGuessed && (scanGuessed || (pieces && pieces.some((p) => (p.narrow || p.fareast) && p.charset && highShare(word, p.offset, p.offset + p.length) > 0)))) findings.push({ code: 'DOC_CODEPAGE_GUESSED', data: {} });
+  if (fib.charsetGuessed && (scanGuessed || (pieces && pieces.some((p) => (p.narrow || p.fareast) && p.charset && highShare(word, p.offset, p.offset + p.length * (p.fareast ? 2 : 1)) > 0)))) findings.push({ code: 'DOC_CODEPAGE_GUESSED', data: {} });
   if (rendered.lost > 0) findings.push({ code: 'DOC_TEXT_LOST', data: { chars: rendered.lost } });
   if (rendered.short || short) findings.push({ code: 'DOC_TEXT_SHORT', data: {} });
   const chars = rendered.paragraphs.reduce((n, p) => n + p.length, 0);

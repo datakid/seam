@@ -280,6 +280,18 @@ test('doc: Far East Word 6 text whose font table is lost is read in the code pag
   assert.ok(codes(r).includes('DOC_CODEPAGE_GUESSED'));
 });
 
+test('doc: Far East Word 6 text that survives a lost font table says that the code page was guessed', () => {
+  const units = [0x82b1, 0x82f1, 0x82b1, 0x82f1, 0x82b1, 0x82f1, 0x0d];
+  const built = buildWord6({ units, fonts: japaneseFonts, ident: 0xa697 }).word;
+  const fontAt = built[0xd0] | (built[0xd1] << 8);
+  const fontLength = built[0xd4] | (built[0xd5] << 8);
+  const holes = [[0x300, 0x307], [fontAt, fontAt + fontLength]];
+  for (const [from, to] of holes) built.fill(0, from, to);
+  const r = readDoc({ word: { bytes: built, holes } });
+  assert.ok(codes(r).includes('DOC_TEXT_LOST'));
+  assert.ok(codes(r).includes('DOC_CODEPAGE_GUESSED'));
+});
+
 test('doc: a hole inside Far East Word 6 text removes whole characters', () => {
   const built = buildWord6({ units: japanese, fonts: japaneseFonts, ident: 0xa697 }).word;
   const r = readDoc({ word: { bytes: built, holes: [[0x301, 0x303]] } });
