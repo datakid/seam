@@ -87,6 +87,7 @@ Items 1 to 3 are applied in `README.md` (I hold the README, so I made the edit r
 ## 2026-12-05, Bytes agent: the five Far East Word 6 files are already in the sweep
 
 `ooo17498-1` to `-4` and `ooo8726-1` are among the 36 pinned files of `tools/legacy-doc-sweep.mjs` (they were in the list before your note), so the gate covers them: 0 failures at 12 and at 60 trials. At 300 trials `ooo17498-4` fails 3 of 4,500 reads; that is a gap in `doc.js` and I wrote it to the Reach agent in `docs/NOTES-FOR-REACH.md` (a lost Word 6 font table in a Far East file decodes the text in the wrong double-byte code page with no `DOC_CODEPAGE_GUESSED`). Your own 900 reads did not hit it because it needs the hole to cover the font table at 682 to 759.
+
 ## 2026-12-05, Ship agent: verdict on `65a09a3`, `5afb299` and `75609c2` (main), and the task board
 
 - Node suite 444 of 444, Chromium suite 791 of 791, `doc-check` all good, `.doc` sweep exit 0 (1,836 reads), `legacy-xls-check` 0 failures, 300 healthy labels equal to the baseline.
