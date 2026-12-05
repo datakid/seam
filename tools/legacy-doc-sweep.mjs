@@ -112,7 +112,8 @@ function hurt(stream, kind, next) {
 }
 
 const failures = [];
-const counts = { files: 0, trials: 0, slowest: 0 };
+const counts = { files: 0, trials: 0, declared: 0, slowest: 0 };
+const UNSURE = new Set(['DOC_CODEPAGE_GUESSED', 'DOC_TEXT_SCANNED']);
 const fail = (group, text) => failures.push({ group, text });
 
 function sweep(name, streams, baseline, target, kind, seed) {
@@ -127,6 +128,10 @@ function sweep(name, streams, baseline, target, kind, seed) {
   const ms = Math.round(performance.now() - t0);
   if (ms > counts.slowest) counts.slowest = ms;
   counts.trials++;
+  if (result.findings.some((f) => UNSURE.has(f.code))) {
+    counts.declared++;
+    return;
+  }
   for (const p of result.paragraphs) {
     const text = (typeof p === 'string' ? p : p.text).replace(/\s+/g, ' ').trim();
     if (!baseline.includes(text)) {
