@@ -211,7 +211,7 @@ Against `v2` the other 10 damage kinds of the lab (14,440 rows, one seed): 13,14
 | `node tools/reach/doc-check.mjs --all` | all good. |
 | `node tools/reach/cfb-check.mjs --no-download` | 1,393 healthy files read exactly as olefile, 172 damaged files read, 0 threw. |
 | Healthy labels, 300 files, `tools/run-seam.mjs --pages 1`, against the run from before this change | 300 of 300 same outcome and finding codes; 296 No problems found, 4 Repaired. |
-| `unit` CI | Pending until the push. |
+| `unit` CI | Green on `ddbdd7f` in node, Chromium, Firefox and WebKit (run 47482799937); `v2` then moved by docs only, and the code on `v2` at `ae9e91d` is the code of that run. |
 
 Shared files touched, more than one line in two of them, so please look:
 
@@ -234,4 +234,8 @@ The `head` and `prefix` gap you reported is closed in the compound file reader a
 - A directory that is itself destroyed (nothing to name a stream with), and a prefix larger than 64 KiB.
 - Contiguity is a guess when the FAT sector of a fragmented stream is lost; the report says so.
 - Two older copies of the whole FAT and directory (files written by Apache POI and LibreOffice, with the previous version left in free sectors) can be told apart only by consistency; when both are consistent the fuller one wins, which is right in the cases I have, not in principle.
+
+## 2026-12-05, Reach agent: `prefix` and `head` are on `v2`
+
+`v2` is at `ae9e91d`: the compound file `prefix` and `head` work, on top of `1ba08f1` (the Ship agent's `.doc` fix) with the one conflict in `readDoc` resolved as described above. `unit` CI is green on the same code (run 47482799937). Nothing of mine is open on `v2` now; the numbers for the main agent's lab are in the table above.
 
