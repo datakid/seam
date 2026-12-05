@@ -11,18 +11,24 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { SaxesParser } = createRequire(join(root, 'package.json'))('saxes');
 
 const CASES = [
-  { ext: 'docx', stem: 'libreoffice-tdf156267', kind: 'crlf', seed: 0, about: 'text-mode transfer: every line break gained or lost a carriage return' },
-  { ext: 'docx', stem: 'libreoffice-tdf123705', kind: 'head', seed: 0, about: 'start of the file cut off, central directory kept' },
-  { ext: 'docx', stem: 'libreoffice-tdf120551', kind: 'bitflip', seed: 0, about: 'single bit errors inside the compressed data' },
-  { ext: 'xlsx', stem: 'oxml-sdk-Pivot3', kind: 'crlf', seed: 2, about: 'text-mode transfer, workbook with a pivot table' },
-  { ext: 'xlsx', stem: 'oxml-sdk-worksheets', kind: 'head', seed: 1, about: 'start of the file cut off, central directory kept' },
-  { ext: 'xlsx', stem: 'poi-NumberFormatApproxTests', kind: 'crlf', seed: 0, about: 'text-mode transfer, many number formats' },
-  { ext: 'pptx', stem: 'libreoffice-n821567', kind: 'crlf', seed: 0, about: 'text-mode transfer, deck with pictures' },
-  { ext: 'pptx', stem: 'libreoffice-chart_pt_color_bg1', kind: 'head', seed: 0, about: 'start of the file cut off, deck with a chart' },
-  { ext: 'pptx', stem: 'libreoffice-bnc591147', kind: 'bitflip', seed: 1, about: 'single bit errors inside the compressed data' }
+  { ext: 'docx', stem: 'libreoffice-tdf156267', kind: 'crlf', seed: 0 },
+  { ext: 'docx', stem: 'libreoffice-tdf123705', kind: 'head', seed: 0 },
+  { ext: 'docx', stem: 'libreoffice-tdf120551', kind: 'bitflip', seed: 0 },
+  { ext: 'xlsx', stem: 'oxml-sdk-Pivot3', kind: 'crlf', seed: 2 },
+  { ext: 'xlsx', stem: 'oxml-sdk-worksheets', kind: 'head', seed: 1 },
+  { ext: 'xlsx', stem: 'poi-NumberFormatApproxTests', kind: 'crlf', seed: 0 },
+  { ext: 'pptx', stem: 'libreoffice-n821567', kind: 'crlf', seed: 0 },
+  { ext: 'pptx', stem: 'libreoffice-chart_pt_color_bg1', kind: 'head', seed: 0 },
+  { ext: 'pptx', stem: 'libreoffice-bnc591147', kind: 'bitflip', seed: 1 }
 ];
 
 const FAMILY = { docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint' };
+
+function describe(kind, params) {
+  if (kind === 'crlf') return 'a text-mode transfer added a carriage return before every line feed byte';
+  if (kind === 'head') return `the first ${params.size} bytes were replaced with random bytes`;
+  return params.count === 1 ? 'one bit was flipped at a random place' : `${params.count} bits were flipped at random places`;
+}
 
 function wellFormed(text) {
   const parser = new SaxesParser({ xmlns: true });
@@ -71,7 +77,7 @@ function checklist(rows) {
   lines.push('');
   lines.push('## What each folder tests');
   lines.push('');
-  for (const row of rows) lines.push(`- ${row.number} ${row.folder}: ${row.about}. Seam read: ${row.outcome}.`);
+  for (const row of rows) lines.push(`- ${row.folder}: ${row.about}. Seam labelled it ${row.outcome}.`);
   lines.push('');
   return lines.join('\n');
 }
@@ -90,7 +96,9 @@ for (let i = 0; i < CASES.length; i++) {
   const number = String(i + 1).padStart(2, '0');
   const folder = `${number}-${FAMILY[one.ext]}-${one.kind}-${one.stem.replace(/^(libreoffice|oxml-sdk|poi)-/, '')}`;
   const original = new Uint8Array(readFileSync(join(root, 'corpus', 'cache', 'files', `${one.stem}.${one.ext}`)));
-  const damaged = damage(original, one.kind, caseSeed(one.stem, one.kind, one.seed)).bytes;
+  const made = damage(original, one.kind, caseSeed(one.stem, one.kind, one.seed));
+  const damaged = made.bytes;
+  const about = describe(one.kind, made.meta.params);
   const name = `${one.stem}.${one.ext}`;
   const result = await runPipeline(
     { name, size: damaged.length, buffer: damaged.slice().buffer },
@@ -108,7 +116,7 @@ for (let i = 0; i < CASES.length; i++) {
     writeFileSync(join(out, folder, file), bytes);
     zipEntries[`seam-office-check/${folder}/${file}`] = [bytes, { level: file.endsWith('.txt') ? 6 : 0 }];
   }
-  rows.push({ number, folder, about: one.about, outcome: 'Repaired' });
+  rows.push({ number, folder, about, outcome: 'Repaired' });
   console.log(`${folder}: Repaired, ${result.output.bytes.length} bytes`);
 }
 
