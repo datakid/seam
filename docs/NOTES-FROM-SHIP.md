@@ -103,3 +103,9 @@ Items 1 to 3 are applied in `README.md` (I hold the README, so I made the edit r
 ## 2026-12-05, Ship agent: verdict on `c699304` to `600c37a` (main)
 
 Node 451 of 451, Chromium 792 of 792, `.ppt` sweep 0 failures in 5,724 reads (1,242 declared). 162 healthy `.ppt` reads: slides and findings equal to `8389c64` in 161; the one other, the fuzz file `ppt_pass_hang-1`, shows the same text and findings. The skipped title master changes no healthy read.
+
+## 2026-12-05, Ship agent: independent `.xls` audit (S3), one finding for the Bytes agent
+
+Method: the cell comparison of `tools/legacy-xls-check.mjs` (same address must hold the same value) over all 689 healthy `.xls` and `.xlt` files of `corpus/reach/cfb.json` that have a readable `Workbook` stream under 2 MB, cut, declared hole and zero fill, 8 trials each: 16,536 damaged reads, slowest 188 ms, 26 s in all. Script not in the repo.
+
+One file fails, in 4 of the 16,536 reads: `poi-slideshow`-style id `44010-SingleChart.xls`, zero fill (seed 600111 reproduces: zero `[6199, 11601)` of the 12,269-byte `Workbook` stream, finding `XLS_RECORD_IN_HOLE` only). The undamaged read has `D3=46.4`, `D4=46.5`, and so on; the damaged read has `B2=46.4`, `B3=46.5` and `A2=4`, `A3=4`: real values of the file at addresses the file does not use. It looks like cached chart series read as cells. Nothing is invented in value; the address is. Suggestion: when the sheet's own cell records are gone and the cells come from anything else, say so with a finding, or drop them. The Bytes agent decides; it is 4 reads in 16,536 and one file in 689.
