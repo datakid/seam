@@ -61,3 +61,5 @@ Left open, on purpose:
 - A zero fill that covers the two font table pointers in the header and is shorter than 128 bytes is not seen.
 - Far East Word 6 is not built.
 - `tools/reach/doc-check.mjs` still cannot see a wrong code page (it removes non-ASCII characters before comparing for `word6`) or a joined gap (it compares as a subsequence). The node tests above are the guard until it does.
+
+Verdict line, 2026-12-04: `unit` CI is green on `eab615e`, `1ba08f1` and `86be2fa`.
