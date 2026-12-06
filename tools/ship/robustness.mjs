@@ -38,6 +38,11 @@ for (const depth of [3000, 20000]) {
   cases.push([`well-formed nesting ${depth}`, base(nested), (r) => r.outcome === 'noProblems']);
 }
 
+for (const depth of [20000, 100000]) {
+  const unclosed = enc(`${head}${'<w:p>'.repeat(depth)}<w:r><w:t>Hi`);
+  cases.push([`nesting ${depth} with the end of the part missing`, base(unclosed), (r) => r.outcome !== 'THROW' && r.seconds < 15]);
+}
+
 let failed = 0;
 for (const [name, bytes, ok] of cases) {
   const r = await run('robust.docx', bytes);
