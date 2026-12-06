@@ -18,6 +18,7 @@ jobs:
       - run: node tools/zipkinds-check.mjs
       - run: node tools/crypt-check.mjs
       - run: node tools/legacy-xls-check.mjs
+      - run: node tools/legacy-ppt-sweep.mjs
       - run: node tools/reach/doc-check.mjs
       - run: node tools/legacy-doc-sweep.mjs
 
