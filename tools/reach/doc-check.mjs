@@ -38,7 +38,7 @@ const PINNED = [
   ['poi-document_52117.doc', {"status":"ok","mode":"word6","chars":560,"paragraphs":20,"dump":"4384ceb29812aa4e4fa01e972b09f10e4bf5accc4909f05ac57e8f2924e45c58","recall":1}],
   ['poi-document_57843.doc', {"status":"ok","mode":"word6","chars":2523,"paragraphs":35,"dump":"7e14596b7f28b3ad1eb004dac1af17cbeb5ce9aeaf2893610ac8d9fcdc93f504","recall":1}],
   ['poi-document_Bug49933.doc', {"status":"ok","mode":"word6","chars":2995,"paragraphs":231,"dump":"fcdb36e981aa5cb557813addd8bac10d0df65554dfd0fc50b2dfb1b669730841","recall":1}],
-  ['poi-document_footnote.doc', {"status":"ok","mode":"pieces","chars":34,"paragraphs":5,"dump":"1bc5a3852142d2c7b60daa344923f3a0a1d9df0df5648eb7330d40ea60a2e51d","recall":0.5}],
+  ['poi-document_footnote.doc', {"status":"ok","mode":"pieces","chars":46,"paragraphs":5,"dump":"7dd2b6e1ba51422eaf119c70821d686c506e242d1f8ba1a638b9b3e17ae9e28d","recall":0.5}],
   ['libreoffice-sw_qa_extras_ww8export_data_tdf79639.doc', {"status":"ok","mode":"pieces","chars":21,"paragraphs":7,"dump":"0b39804fb4e29747c360b9ea88ace819dcb45428f5f63336f4914550fd2db753","recall":1}],
   ['libreoffice-sw_qa_core_data_ww8_pass_ofz19065.doc', {"status":"ok","mode":"fixed","chars":666,"paragraphs":36,"dump":"f7a42caa2a37264cf81711392540ca66eeaf308e0176cb19821f93856f8f6861","recall":0.415}],
   ['libreoffice-sw_qa_core_data_ww8_pass_hang-8.doc', {"status":"ok","mode":"scan","chars":4966,"paragraphs":55,"dump":"fbe699d94706d2f4b02ce601a0b5ec5e4580ed81070793f3feb32971e714330a","recall":0.695}],

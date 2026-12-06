@@ -25,6 +25,8 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 
 Gates in `docs/HANDOVER.md`; also `node tools/reach/odf-check.mjs`, `cfb-check.mjs`. The corpus of older files is `corpus/reach/cfb.json` (pinned sha256, fetched into `corpus/cache/reach/cfb`); `node tools/reach/legacy-lab.mjs` runs the whole lab.
 
+Run `node tools/reach/doc-check.mjs` (the 26 pinned files, what CI runs) as well as `--all`: a change to what `readDoc` returns for a pinned file moves its pin (`chars`, `dump`) in `tools/reach/doc-check.mjs`, and `--all` does not look at the pins.
+
 ## Keep this file current
 
 At every milestone: edit this file, then save the same progress to your memory.
