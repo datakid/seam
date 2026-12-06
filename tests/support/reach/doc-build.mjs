@@ -81,9 +81,31 @@ export function buildDocStreams(options = {}) {
   clx.set(plc, 5);
   const prc = options.prc ? new Uint8Array([1, options.prc.length & 0xff, 0, ...options.prc]) : new Uint8Array(0);
   const clxAt = options.tablePad || 0;
-  const table = new Uint8Array(clxAt + prc.length + clx.length);
+  const noteLists = [];
+  const notes = options.notes || {};
+  for (const [kind, refPair, txtPair] of [['footnotes', 2, 3], ['endnotes', 46, 47]]) {
+    const list = notes[kind];
+    if (!list) continue;
+    const refs = new Uint8Array((list.refs.length + 1) * 4 + list.refs.length * 2);
+    list.refs.forEach((value, i) => put32(refs, i * 4, value));
+    put32(refs, list.refs.length * 4, ccp.text);
+    const starts = new Uint8Array((list.starts.length + 2) * 4);
+    list.starts.forEach((value, i) => put32(starts, i * 4, value));
+    put32(starts, list.starts.length * 4, ccp[kind === 'footnotes' ? 'ftn' : 'edn'] - 1);
+    put32(starts, (list.starts.length + 1) * 4, ccp[kind === 'footnotes' ? 'ftn' : 'edn']);
+    noteLists.push([refPair, refs], [txtPair, starts]);
+  }
+  const noteBytes = noteLists.reduce((n, [, bytes]) => n + bytes.length, 0);
+  const table = new Uint8Array(clxAt + prc.length + clx.length + noteBytes);
   table.set(prc, clxAt);
   table.set(clx, clxAt + prc.length);
+  let noteAt = clxAt + prc.length + clx.length;
+  for (const [pair, bytes] of noteLists) {
+    table.set(bytes, noteAt);
+    put32(word, countAt + 2 + pair * 8, noteAt);
+    put32(word, countAt + 2 + pair * 8 + 4, bytes.length);
+    noteAt += bytes.length;
+  }
   if (!options.noClx) {
     put32(word, countAt + 2 + 33 * 8, clxAt);
     put32(word, countAt + 2 + 33 * 8 + 4, prc.length + clx.length);

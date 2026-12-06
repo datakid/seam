@@ -156,6 +156,53 @@ test('doc: when the piece table points only at noise, runs of text elsewhere in 
   assert.equal(r.findings.find((f) => f.code === 'DOC_TEXT_SCANNED').data.mode, 'scan');
 });
 
+const NOTE_BODY = 'Alpha\u0002 beta\u0002 gamma.\r';
+const FOOT_STORY = '\u0002 First note.\r(\u0002) Second note.\r';
+const noteDoc = (extra = {}) => buildDocStreams({
+  text: NOTE_BODY + FOOT_STORY,
+  ccp: { ftn: FOOT_STORY.length },
+  notes: { footnotes: { refs: [5, 11], starts: [0, FOOT_STORY.indexOf('(')] } },
+  ...extra
+});
+
+test('doc: footnote marks are kept in the body and in front of the note text', () => {
+  const r = readDoc(streamsFor(noteDoc()));
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.paragraphs, ['Alpha[1] beta[2] gamma.', '', '[1] First note.', '([2]) Second note.']);
+});
+
+test('doc: endnote marks are roman numbers and do not mix with footnote marks', () => {
+  const body = 'One\u0002 two\u0002 three\u0002.\r';
+  const foot = '\u0002 Foot.\r';
+  const end = '\u0002 End one.\r\u0002 End two.\r';
+  const built = buildDocStreams({
+    text: body + foot + end,
+    ccp: { ftn: foot.length, edn: end.length },
+    notes: { footnotes: { refs: [8], starts: [0] }, endnotes: { refs: [3, 15], starts: [0, end.indexOf('\u0002', 1)] } }
+  });
+  const r = readDoc(streamsFor(built));
+  assert.deepEqual(r.paragraphs, ['One[i] two[1] three[ii].', '', '[1] Foot.', '', '[i] End one.', '[ii] End two.']);
+});
+
+test('doc: a lost reference mark leaves the other marks with their own numbers', () => {
+  const built = noteDoc();
+  const r = readDoc(streamsFor(built, { holes: [[0x800 + 5, 0x800 + 6]] }));
+  const body = r.paragraphs.slice(0, r.paragraphs.indexOf('')).join('|');
+  assert.ok(body.includes('beta[2]'));
+  assert.ok(!body.includes('[1]'));
+  assert.ok(r.paragraphs.includes('[1] First note.'));
+});
+
+test('doc: note lists that do not hold together give no marks and the text as before', () => {
+  const built = buildDocStreams({
+    text: NOTE_BODY + FOOT_STORY,
+    ccp: { ftn: FOOT_STORY.length },
+    notes: { footnotes: { refs: [11, 5], starts: [0, FOOT_STORY.indexOf('(')] } }
+  });
+  const r = readDoc(streamsFor(built));
+  assert.deepEqual(r.paragraphs, ['Alpha beta gamma.', '', ' First note.', '() Second note.']);
+});
+
 test('doc: after a lost container head, sectors of noise in the Word stream are lost text, not text', () => {
   const pieces = [{ text: 'These words sat in the sectors that the damage has overwritten.\r', at: 0x800 }, { text: 'These words sit further on and are still readable.\r', at: 0x1400 }];
   const built = buildDocStreams({ pieces });

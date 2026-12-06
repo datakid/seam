@@ -173,7 +173,8 @@ function damage(name, streams, whole, everything, kind, seed, target) {
     return;
   }
   if (whole.stats.mode !== result.stats.mode) return;
-  const plain = result.stats.mode === 'word6' ? (text) => text.replace(/[^\u0000-\u007f]/g, '') : (text) => text;
+  const unmarked = (text) => text.replace(/\[(?:\d+|[ivxlcdm]+)\]/g, '');
+  const plain = result.stats.mode === 'word6' ? (text) => text.replace(/[^\u0000-\u007f]/g, '') : (text) => unmarked(text);
   if (!subsequence(plain(squash(result.paragraphs)), plain(squash(everything.paragraphs)))) {
     counts.invented++;
     fail(where, 'the damaged read holds text that the undamaged read does not');

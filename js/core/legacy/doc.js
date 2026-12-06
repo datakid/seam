@@ -4,6 +4,12 @@ const FLAG_COMPLEX = 0x0004;
 const FLAG_ENCRYPTED = 0x0100;
 const FLAG_TABLE_1 = 0x0200;
 const PAIR_CLX = 33;
+const PAIR_FTN_REF = 2;
+const PAIR_FTN_TXT = 3;
+const PAIR_END_REF = 46;
+const PAIR_END_TXT = 47;
+const MAX_NOTES = 100000;
+const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
 const MAX_PIECES = 1 << 20;
 const MIN_RUN = 24;
 const ZERO_RUN = 16;
@@ -213,8 +219,84 @@ function parseFib(word, holes, zeros) {
   fib.fcMac = u32(word, 0x1c);
   fib.fcClx = PAIR_CLX < pairs ? u32(word, blob + PAIR_CLX * 8) : 0;
   fib.lcbClx = PAIR_CLX < pairs ? u32(word, blob + PAIR_CLX * 8 + 4) : 0;
+  fib.pair = (index) => (index < pairs ? { fc: u32(word, blob + index * 8), lcb: u32(word, blob + index * 8 + 4) } : null);
   fib.valid = true;
   return fib;
+}
+
+function roman(n) {
+  let out = '';
+  for (const [value, text] of ROMAN) {
+    while (n >= value) {
+      out += text;
+      n -= value;
+    }
+  }
+  return out;
+}
+
+function cpList(table, pair, count, limit) {
+  if (!pair || !pair.lcb || pair.fc + pair.lcb > table.length) return null;
+  let n = count;
+  if (n === undefined) {
+    if ((pair.lcb - 4) % 6 !== 0) return null;
+    n = (pair.lcb - 4) / 6;
+  }
+  if (n < 1 || n > MAX_NOTES || pair.fc + (n + 1) * 4 > table.length) return null;
+  const out = [];
+  let previous = -1;
+  for (let i = 0; i < n; i++) {
+    const cp = u32(table, pair.fc + i * 4);
+    if (cp <= previous || cp >= limit) return null;
+    out.push(cp);
+    previous = cp;
+  }
+  return out;
+}
+
+function storyLabels(starts, label) {
+  return () => {
+    let k = 0;
+    const used = new Set();
+    return (cp) => {
+      while (k + 1 < starts.length && starts[k + 1] <= cp) k++;
+      if (cp < starts[0] || used.has(k)) return null;
+      used.add(k);
+      return label(k + 1);
+    };
+  };
+}
+
+function refLabels(map) {
+  return () => {
+    const used = new Set();
+    return (cp) => {
+      const at = map.has(cp) ? cp : map.has(cp + 1) ? cp + 1 : -1;
+      if (at < 0 || used.has(at)) return null;
+      used.add(at);
+      return map.get(at);
+    };
+  };
+}
+
+function noteMarks(table, fib) {
+  const out = { main: null, footnotes: null, endnotes: null };
+  if (!table || !fib.pair) return out;
+  const refsAt = new Map();
+  const kinds = [
+    { ref: PAIR_FTN_REF, txt: PAIR_FTN_TXT, story: 'footnotes', size: fib.ccp.ftn, label: (i) => `[${i}]` },
+    { ref: PAIR_END_REF, txt: PAIR_END_TXT, story: 'endnotes', size: fib.ccp.edn, label: (i) => `[${roman(i)}]` }
+  ];
+  for (const kind of kinds) {
+    if (!(kind.size > 1)) continue;
+    const refs = cpList(table, fib.pair(kind.ref), undefined, fib.ccp.text);
+    const starts = refs ? cpList(table, fib.pair(kind.txt), refs.length, kind.size) : null;
+    if (!starts) continue;
+    refs.forEach((cp, i) => refsAt.set(cp, kind.label(i + 1)));
+    out[kind.story] = storyLabels(starts, kind.label);
+  }
+  if (refsAt.size) out.main = refLabels(refsAt);
+  return out;
 }
 
 function readPieces(table, fib, wordLength, plain) {
@@ -391,13 +473,14 @@ const SPECIAL = new Map([
   [0xf0fc, '✓']
 ]);
 
-function render(items, showCodes = false) {
+function render(items, showCodes = false, marks = null) {
   const paragraphs = [];
   const state = { lost: 0, short: false, fieldCodes: 0, objects: 0 };
   let current = '';
   let cell = false;
   const fields = [];
   let holeAt = null;
+  let at = 0;
   const visible = () => showCodes || fields.length === 0 || fields.every((f) => f === 'result');
   const push = () => {
     paragraphs.push(current);
@@ -408,6 +491,7 @@ function render(items, showCodes = false) {
       if (current !== '') push();
       if (item.kind === 'hole') {
         state.lost += item.lost;
+        at += item.lost;
         holeAt = { paragraph: paragraphs.length, at: 0 };
       } else state.short = true;
       continue;
@@ -437,6 +521,7 @@ function render(items, showCodes = false) {
         state.fieldCodes++;
         continue;
       }
+      const label = code === 0x02 && marks ? marks(at + i) : null;
       if (code === 0x0d) {
         push();
         cell = false;
@@ -454,6 +539,9 @@ function render(items, showCodes = false) {
         cell = false;
       } else if (code === 0x1e) {
         current += '‑';
+        cell = false;
+      } else if (label) {
+        current += label;
         cell = false;
       } else if (code < 0x20) {
         if (code === 0x01 || code === 0x08) state.objects++;
@@ -474,6 +562,7 @@ function render(items, showCodes = false) {
         cell = false;
       }
     }
+    at += item.length;
   }
   if (current !== '') push();
   while (paragraphs.length && paragraphs[paragraphs.length - 1] === '') paragraphs.pop();
@@ -582,6 +671,7 @@ export function readDoc(streams, options = {}) {
   if (!fib) return emptyResult('unreadable');
   if (fib.encrypted && (fib.word97 || fib.valid)) return emptyResult('encrypted', [], { nFib: fib.nFib });
   let pieces = null;
+  let pieceTable = null;
   let segments = null;
   let mode = null;
   let main = fib.ccp.text;
@@ -589,6 +679,7 @@ export function readDoc(streams, options = {}) {
   const late = [];
   let short = false;
   let scanGuessed = false;
+  let notes = null;
 
   if (fib.word97) {
     const names = [fib.table, fib.table === '1Table' ? '0Table' : '1Table'];
@@ -596,6 +687,7 @@ export function readDoc(streams, options = {}) {
       const table = streams[name] && streams[name].bytes;
       pieces = readPieces(table, fib, word.length);
       if (pieces) {
+        pieceTable = table;
         if (name !== fib.table) findings.push({ code: 'DOC_TABLE_OTHER', data: { used: name, wanted: fib.table } });
         break;
       }
@@ -629,7 +721,8 @@ export function readDoc(streams, options = {}) {
       main = total;
     }
     items = takeRange(segments, 0, main);
-    if (mode === 'pieces') for (const story of stories(fib.ccp, total)) extra.push({ name: story.name, items: takeRange(segments, story.from, story.to) });
+    if (mode === 'pieces' && fib.word97) notes = noteMarks(pieceTable, fib);
+    if (mode === 'pieces') for (const story of stories(fib.ccp, total)) extra.push({ name: story.name, items: takeRange(segments, story.from, story.to), marks: notes ? notes[story.name] || null : null });
     if (mode === 'pieces') for (const story of lateStories(fib.ccp, total)) late.push({ name: story.name, items: takeRange(segments, story.from, story.to) });
   } else {
     let scanned = null;
@@ -654,7 +747,7 @@ export function readDoc(streams, options = {}) {
     const total = segments.reduce((n, segment) => n + segment.length, 0);
     return { status: 'ok', paragraphs: render(takeRange(segments, 0, total), true).paragraphs, findings: [], stats: { mode } };
   }
-  let rendered = render(items);
+  let rendered = render(items, false, notes && notes.main ? notes.main() : null);
   if (mode === 'fixed' || mode === 'scan') {
     const kept = rendered.paragraphs.filter((p) => !foreign(p));
     rendered.lost += rendered.paragraphs.reduce((n, p) => n + p.length, 0) - kept.reduce((n, p) => n + p.length, 0);
@@ -679,7 +772,7 @@ export function readDoc(streams, options = {}) {
     return extra.concat(late);
   };
   for (const story of chooseStories()) {
-    const part = render(story.items);
+    const part = render(story.items, false, story.marks ? story.marks() : null);
     if (late.includes(story)) part.paragraphs = part.paragraphs.filter((p) => p.trim() !== '');
     if (!part.paragraphs.length) continue;
     carried[story.name] = part.paragraphs.reduce((n, p) => n + p.length, 0);

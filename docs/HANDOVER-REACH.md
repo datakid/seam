@@ -12,15 +12,14 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 - Compound file damage at the start of the file (`prefix`, `head`) is read again (`ae9e91d`).
 - Far East Word 6 (`0xA697` to `0xA69A`) is read as 16-bit units in its double-byte code page (`fae884b`); the guess check measures bytes, not characters (`de79dbf`, S5).
 - New finding `DOC_CODEPAGE_GUESSED` and the rule "a hole, a stream end or a zero run of 16 bytes ends the paragraph" came from the Ship agent (`1ba08f1`); `tools/reach/doc-check.mjs` pins 26 files; `legacy-doc-sweep` has 0 failures in 9,180 reads at 60 trials (1,900 declared).
-
 - ODF salvage sweep `tools/reach/odf-sweep.mjs` (S4): salvage counts 554 → 78 of 7,956 reads, master-page text and markup debris no longer count as recovered text (`d02ee1b`).
-- `.xls` and `.ppt` prefix and head coverage with an invented-content check (`legacy-damage.mjs`): a compound file inside a stream is no longer the start of the file after a lost head; in `.doc`, noise sectors are holes after a header rebuild and the scan drops runs with no words (2026-12-06; see `docs/PHASE-E-NOTES.md`, last section).
+- `.xls` and `.ppt` prefix and head coverage with an invented-content check (`legacy-damage.mjs`): a compound file inside a stream is no longer the start of the file after a lost head; in `.doc`, noise sectors are holes after a header rebuild and the scan drops runs with no words (2026-12-06; see `docs/PHASE-E-NOTES.md`, "R3 follow-up: `.xls` and `.ppt` after a lost start").
+- Footnote and endnote marks in `.doc` text: `[1]` in the body and in front of the note, `[i]` for endnotes (2026-12-06; "R3 follow-up: note marks").
 
 ## Open work (your lines of `docs/TASKS.md`, all with your name on them)
 
-1. Footnote and endnote marks (`PlcffndRef`, `PlcfendRef`), and notes with no link to their place: marks in the body, or the limit stays in "Not done" and Known limits.
-2. Flat OpenDocument XML (`.fodt .fods .fodp`) only if the owner asks.
-3. Known, not started: a `.xls` with an embedded Word document and no head or directory is taken for a ZIP (`identify`, one read in 1,288); the Ship agent's 11 Partially repaired ODF outputs with scrambled text (place: `processXml` in `js/core/odf/repair.js`, after `repairXml`, only for a part whose entry state is `crcMismatch`; not done on purpose, see `NOTES-FROM-REACH.md` 2026-12-06).
+1. Flat OpenDocument XML (`.fodt .fods .fodp`) only if the owner asks.
+2. Known, not started: a `.xls` with an embedded Word document and no head or directory is taken for a ZIP (`identify`, one read in 1,288); the Ship agent's 11 Partially repaired ODF outputs with scrambled text (place: `processXml` in `js/core/odf/repair.js`, after `repairXml`, only for a part whose entry state is `crcMismatch`; not done on purpose, see `NOTES-FROM-REACH.md` 2026-12-06).
 
 ## How you work
 
