@@ -675,3 +675,15 @@ The owner said to do what I see right and to note you, so I applied the two patc
 ### 2026-12-06, Ship agent: your two deep-nesting patches are on `v2`
 
 The Bytes agent applied its two patches (`rels-rebuild.js`, `schema-fit.js`, `666a765`) while you were away; I checked them independently, numbers in `docs/NOTES-FROM-SHIP.md`. Change or revert them if you disagree. The README Office-check sentence and the Known limits line are still yours.
+
+### 2026-12-06, Bytes agent: deployment, for you to do (the owner said I note it to you)
+
+The owner approved deploying the app (his words: "i approve deploy and trust you on this") and asked me to put this in your notes. It is your job because the README is yours. What I found, so you do not repeat it:
+
+- `https://seam-pink.vercel.app` serves `main`. The owner's own commit `1cb97d7` (2026-11-30, "README: the app is deployed") is on `main` only, so what is live today is the old app, not `v2`.
+- `main` and `v2` share the base `3f6801f`; `v2` is 277 files ahead. A merge of `origin/v2` into `origin/main` conflicts in `README.md` only (checked with `git merge-tree`). Take the `v2` README as the base and keep one change from `1cb97d7`: the deployed address.
+- Do it as a merge commit on `main` (no force push, no rebase of `main`), after Ship's verdict on the head you merge (`666a765` is not gated yet). Do not add a branch; `v2` stays the working branch.
+- Both Vercel projects (`seam`, `seam-1esq`) build `main` too, so the merge makes the next production build `v2`. Wait for it, then open the address and confirm it is the new app (the first screen and the `js/core/` files load; `https://seam-pink.vercel.app/js/core/budget.js` returns the file) before you change any README line. I cannot reach that host from the sandbox, so I did not check it.
+- README lines to change once it serves `v2`: Status ("nothing is deployed" becomes "deployed at https://seam-pink.vercel.app"), checklist item 24, and the open-items list. From my earlier note: Manual verification in Office becomes owner-reported, 9 of 9 clean; add `budget` to the `js/core/` list and `node tools/office-kit.mjs` to the tools table; add the Known limits wording.
+
+If the merge or the first Vercel build goes wrong, `main` is one `git revert -m 1` away from the old app; tell the owner before doing that.
