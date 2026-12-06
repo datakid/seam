@@ -55,6 +55,7 @@ for (const entry of entries) {
   const bytes = new Uint8Array(readFileSync(target));
   const base = await run(entry.id, bytes);
   const baseTokens = base.output ? tokensOf(base.output) : null;
+  const baseSet = baseTokens ? new Set(baseTokens) : null;
   const group = entry.ext === 'dot' ? 'doc' : entry.ext;
   for (const kind of kinds) {
     for (let seed = 0; seed < seeds; seed++) {
@@ -66,13 +67,16 @@ for (const entry of entries) {
       } catch {
         threw = true;
       }
-      const row = { id: entry.id, group, kind, seed, base: base.outcome, outcome: threw ? 'threw' : result.outcome, same: null, recall: null, internal: false };
+      const row = { id: entry.id, group, kind, seed, base: base.outcome, outcome: threw ? 'threw' : result.outcome, same: null, recall: null, invented: null, internal: false };
       if (!threw) {
         row.internal = result.findings.some((f) => f.code === 'INTERNAL_ERROR');
         if (result.output && baseTokens) {
           const ours = tokensOf(result.output);
           row.same = same(ours, baseTokens);
           row.recall = baseTokens.length ? recall(baseTokens, ours) : null;
+          const alien = new Set(ours.filter((t) => !baseSet.has(t)));
+          row.invented = alien.size;
+          if (alien.size) row.sample = [...alien].slice(0, 5);
         }
       }
       rows.push(row);
@@ -91,7 +95,8 @@ for (const group of ['doc', 'xls', 'ppt']) {
     const saved = set.filter((r) => r.recall !== null);
     const identical = saved.filter((r) => r.same).length;
     const line = saved.length ? `output ${saved.length}, identical to the undamaged output ${identical}, recall median ${q(saved.map((r) => r.recall), 0.5).toFixed(3)} p10 ${q(saved.map((r) => r.recall), 0.1).toFixed(3)}` : 'no output';
-    console.log(`${group} ${kind}: ${set.length} damaged files from ${new Set(set.map((r) => r.id)).size} salvaged originals ${JSON.stringify(counts)}; ${line}; threw ${set.filter((r) => r.outcome === 'threw').length}, INTERNAL_ERROR ${set.filter((r) => r.internal).length}`);
+    console.log(`${group} ${kind}: ${set.length} damaged files from ${new Set(set.map((r) => r.id)).size} salvaged originals ${JSON.stringify(counts)}; ${line}; reads with tokens the undamaged output does not have ${saved.filter((r) => r.invented > 0).length}; threw ${set.filter((r) => r.outcome === 'threw').length}, INTERNAL_ERROR ${set.filter((r) => r.internal).length}`);
+    for (const r of saved.filter((x) => x.invented > 0).slice(0, 8)) console.log(`  ${r.id} ${r.kind} seed ${r.seed}: ${r.invented} tokens, e.g. ${JSON.stringify(r.sample)}`);
   }
 }
 if (outFile) {
