@@ -131,3 +131,8 @@ Nothing in the 15 is missing a finding. Whether to filter is the Reach agent's c
 - Node 456 of 456, Chromium 795 of 795, 300 healthy labels equal to the baseline, `legacy-xls-check` 0 failures.
 - `.xls` finding closed: my audit of 689 files, 16,536 damaged reads, now has 0 bad (it had 4).
 - Work counted instead of seconds (`9dcd021`): 448 damaged OOXML cases (56 healthy files spread over the corpus, 8 damage kinds, 1 seed) through `runPipeline` on `77384cf` and on this head give the same outcome and the same finding codes in all 448; slowest read 1.8 s before, 2.0 s after. Not covered by this sample: the 24 shard `damaged` job and the cases that flipped with machine speed; those need the score run.
+
+## 2026-12-05, Ship agent: the score runs, read from the GitHub jobs list
+
+- `score-main-20` (`8ea6044`): all 31 jobs succeeded, `scoreboard` included; the first run of the `legacy` job took 20 minutes. My estimate of about 2 hours for it (first note on this file) was wrong; the limit of 150 and then 180 minutes was never close.
+- `score-main-19` (`65a09a3`): 30 of 31 jobs succeeded; `scoreboard` failed in its `Verdict` step, `legacy` took 20 minutes. I cannot read the artifact from this sandbox (the download host is blocked), so I do not know which gate it was.
