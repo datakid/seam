@@ -582,7 +582,7 @@ function findSheets(st, globals) {
   }
   const edges = globals.sheets
     .map((sheet) => sheet.pos)
-    .filter((at) => at + 4 <= st.length && (st.holeAt(at) || (st.u16(at) === BOF && !st.touchesHole(at, at + 12))));
+    .filter((at) => at + 4 <= st.length && (st.holeAt(at) || st.zeroAt(at) || (st.u16(at) === BOF && !st.touchesHole(at, at + 12))));
   const withEdges = (found) => [...new Set([...edges, ...found.filter((start) => start >= 0)])];
   const starts = listed.map((sheet) => {
     const at = sheet.pos;

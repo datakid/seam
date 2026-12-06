@@ -252,6 +252,35 @@ export function cases(t) {
     t.eq(readXls(null).sheets, []);
   });
 
+  add('a zeroed stretch over the start of a chart sheet does not turn its cached numbers into cells', () => {
+    const u16 = (v) => [v & 255, (v >> 8) & 255];
+    const f64 = (v) => {
+      const b = new Uint8Array(8);
+      new DataView(b.buffer).setFloat64(0, v, true);
+      return Array.from(b);
+    };
+    const cached = (row, col, v) => record(T.NUMBER, [...u16(row), ...u16(col), ...u16(0), ...f64(v)]);
+    const cells = [];
+    for (let row = 1; row < 40; row++) cells.push({ row, col: 0, n: row }, { row, col: 1, n: row * 10.5 });
+    const chart = { name: 'Chart1', kind: 2, extra: [record(0x1033), record(0x1034), record(0x1007, new Array(12).fill(0)), record(0x1033), record(T.DIMENSIONS, new Array(14).fill(0)), cached(1, 0, 777.5), cached(2, 0, 778.5), cached(3, 0, 779.5)] };
+    const built = buildXls({ sheets: [{ name: 'Data', cells }, chart] });
+    const whole = cellsOf(readXls(built.bytes).sheets[0]);
+    t.eq(whole.length, cells.length);
+    const sheetOne = built.map.sheets[0].records;
+    const chartRecords = built.map.sheets[1].records;
+    const from = sheetOne[Math.floor(sheetOne.length / 2)].at;
+    const to = chartRecords[3].at;
+    for (const declared of [false, true]) {
+      const bytes = built.bytes.slice();
+      bytes.fill(0, from, to);
+      const out = readXls(bytes, declared ? { holes: [[from, to]] } : {});
+      const read = out.sheets.length ? cellsOf(out.sheets[0]) : [];
+      for (const cell of read) t.assert(whole.includes(cell), `declared ${declared}: ${cell} is not a cell of the undamaged sheet`);
+      t.assert(!read.some((cell) => /77\d\.5/.test(cell)), `declared ${declared}: cached chart numbers read as cells`);
+      t.assert(codes(out).includes('XLS_RECORD_IN_HOLE'), `declared ${declared}: the damage is not reported`);
+    }
+  });
+
   add('damage of every kind never throws, and what is read stays well formed', () => {
     const base = twoSheets();
     for (let seed = 1; seed <= 300; seed++) {
