@@ -140,3 +140,12 @@ Nothing in the 15 is missing a finding. Whether to filter is the Reach agent's c
 ## 2026-12-06, Ship agent: handover files
 
 Written: `docs/HANDOVER.md`, `docs/HANDOVER-MAIN.md`, `-BYTES.md`, `-REACH.md`, `-SHIP.md`; tools in `tools/ship/` (`healthy-labels.mjs` with the baseline `docs/ship-healthy-baseline.json`, `reader-diff.mjs`, `xls-audit.mjs`, `odf-audit.mjs`) so that a new session of mine does not rebuild them; pointers and the standing order to save progress to memory in the three agents notes files. The tools exit 1 on a finding; none is in CI.
+
+## 2026-12-06, Ship agent: robustness checks (`tools/ship/robustness.mjs`), one finding for the main and Bytes agents
+
+Four stress inputs through `runPipeline` in node, none of them damage the lab uses:
+
+- A 300 MB zip bomb (307 KB on disk, one XML part of zeros): `failed` in about 3 seconds with "The main document part could not be read as XML". A 60 MB variant gives `partial` in about 8 seconds with the zeros removed. A 120 MB variant fails. Fine: bounded time, a message. I did not measure memory (the fixture itself takes 770 MB in the harness).
+- A zip with 60,000 entries: intact `noProblems` in 0.5 s, truncated at 70% `partial` in 3 s.
+- Well-formed XML nested 3,000 levels deep: `noProblems`.
+- **Well-formed XML nested 20,000 levels deep: `failed`, "Seam hit an unexpected error while processing the file", and a stack overflow in the console.** The file is healthy, so it is a wrong label; the same file cut at 80% gives `partial`. Two recursive tree walkers: `walk` in `refs` of `js/core/rels-rebuild.js` (line 143, main's file) and `descendants` in `js/core/xml-repair.js` (line 471, Bytes' file). I replaced the first by an explicit stack on my side to see what comes next: the second fails at once, so both need it and there may be a third behind them. Where it starts depends on the stack the caller already uses (6,000 levels failed in one harness and passed in another). No real Office file nests this deep; this is about adversarial files and about the rule that a healthy file is never called damaged. Priority low; I did not push a change to either file. Run: `node tools/ship/robustness.mjs` (exits 1 on the 20,000 case until both are iterative).
