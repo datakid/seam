@@ -187,7 +187,7 @@ export function buildOds(sheets) {
 }
 
 const GARBLED = /[\uFFFD<>]|="|&(lt|gt|amp);/;
-const REMNANT = /="|">|\/>|<\/|<[A-Za-z][\w-]*:|\b[A-Za-z][\w-]*:[A-Za-z][\w-]*=|&(?:lt|gt|amp|quot);/;
+const REMNANT = /="|">|\/>|<\/|<[A-Za-z][\w-]*:|\b[A-Za-z][\w-]*:[A-Za-z][\w-]*=|[A-Za-z]:[A-Za-z][\w-]*>|&(?:lt|gt|amp|quot);/;
 const LONGEST = 8000;
 
 export function readable(line) {

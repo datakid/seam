@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
-import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { damage, KINDS, caseSeed, hashString } from '../damage.mjs';
 import { unzipSync, strFromU8 } from '../../vendor/fflate.module.js';
 import { paragraphsOf } from '../../js/core/odf/salvage.js';
@@ -23,8 +23,12 @@ const shard = flag('shard', '0/1').split('/').map(Number);
 const reportFrom = flag('report', null);
 const idsFile = flag('ids', null);
 const wanted = idsFile ? new Set(readFileSync(idsFile, 'utf8').split('\n').filter(Boolean)) : null;
-const fixtureDir = join(root, 'corpus/cache/reach/odf-gen');
-const fixtures = JSON.parse(readFileSync(join(root, 'corpus/reach/manifest.json'), 'utf8'))
+const dirFlag = flag('dir', null);
+const fixtureDir = dirFlag ? resolve(dirFlag) : join(root, 'corpus/cache/reach/odf-gen');
+const listed = dirFlag
+  ? readdirSync(fixtureDir).filter((n) => /\.(odt|ods|odp|odg|ott|ots|otp|otg)$/.test(n)).map((n) => ({ id: n.slice(0, n.lastIndexOf('.')), ext: n.slice(n.lastIndexOf('.') + 1) }))
+  : JSON.parse(readFileSync(join(root, 'corpus/reach/manifest.json'), 'utf8'));
+const fixtures = listed
   .filter((f) => existsSync(join(fixtureDir, `${f.id}.${f.ext}`)))
   .filter((f) => !only || f.id.includes(only))
   .sort((a, b) => a.id.localeCompare(b.id));
@@ -72,7 +76,7 @@ function bodyOf(f) {
   return bodyOnly.get(f.id);
 }
 
-const MARKUP = /="|">|\/>|<\/|<[A-Za-z][\w-]*:|\b[A-Za-z][\w-]*:[A-Za-z][\w-]*=|[A-Za-z]{3,}>/;
+const MARKUP = /="|">|\/>|<\/|<[A-Za-z][\w-]*:|\b[A-Za-z][\w-]*:[A-Za-z][\w-]*=|[A-Za-z]:[A-Za-z][\w-]*>|[A-Za-z]{3,}>/;
 
 function classify(token, text) {
   if (text.includes(token)) return 'fragment';

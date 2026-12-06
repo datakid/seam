@@ -195,7 +195,7 @@ What is left, 37 reads (0.5 %), by cause:
 - Pieces of a header whose field was removed ("A/" from "A/<page number>"). 5 reads, all `tdf91095`.
 - Tag text left as text, in one Salvaged read (`Sheet>`) and 6 Partially repaired ones, with no checksum finding. 7 reads.
 
-None of these 15 carries `ZIP_ENTRY_CRC`; I have not checked each against the other loss findings. The sweep's exit code is 1 while any read has invented text without `ZIP_ENTRY_CRC`; it is not a CI gate yet.
+None of these 15 carries `ZIP_ENTRY_CRC`; I have not checked each against the other loss findings. The same sweep over 220 of the pinned `core` files (`--dir`, 13 kinds, 1 seed, 2,860 reads): Salvaged 23, Failed 654, Partially repaired 1,145, Repaired 812, No problems found 223 (220 of them `suffix`); 10 reads with invented text (0.35 %), 6 of them with `ZIP_ENTRY_CRC`. The Ship agent's independent audit (240 files, 1,920 reads) found 1,433 of 1,448 outputs clean and 4 Salvaged outputs with markup debris; those four files give no debris after this change (8 kinds, 12 seeds each). The sweep's exit code is 1 while any read has invented text without `ZIP_ENTRY_CRC`; it is not a CI gate yet.
 
 ## R3: older Word files, and the check of the three legacy readers
 
