@@ -786,7 +786,7 @@ function signatureAt(bytes) {
 export function readCfb(input) {
   const whole = asBytes(input);
   const start = signatureAt(whole);
-  if (start > 0) {
+  if (start > 0 && (whole.length % 512 !== 0 || (whole.length - start) % 512 === 0)) {
     const behind = readFrom(whole.subarray(start), start);
     if (behind.ok) return behind;
   }

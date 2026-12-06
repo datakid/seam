@@ -156,6 +156,42 @@ test('doc: when the piece table points only at noise, runs of text elsewhere in 
   assert.equal(r.findings.find((f) => f.code === 'DOC_TEXT_SCANNED').data.mode, 'scan');
 });
 
+test('doc: after a lost container head, sectors of noise in the Word stream are lost text, not text', () => {
+  const pieces = [{ text: 'These words sat in the sectors that the damage has overwritten.\r', at: 0x800 }, { text: 'These words sit further on and are still readable.\r', at: 0x1400 }];
+  const built = buildDocStreams({ pieces });
+  built.word.set(patternBytes(0x400, 12), 0x800);
+  const r = readDoc(streamsFor(built), { rebuilt: true });
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.paragraphs.filter((p) => p.trim() !== ''), ['These words sit further on and are still readable.']);
+  assert.ok(codes(r).includes('DOC_TEXT_LOST'));
+  assert.ok(r.stats.lost > 0);
+});
+
+test('doc: after a lost container head, text with many different byte values is still text when its sector is not noise', () => {
+  const words = Array.from({ length: 70 }, (_, i) => `Wörter${i}äöüß`).join(' ');
+  const built = buildDocStreams({ pieces: [{ text: `${words}\r`, at: 0x800 }] });
+  const r = readDoc(streamsFor(built), { rebuilt: true });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.paragraphs.length, 1);
+  assert.ok(!codes(r).includes('DOC_TEXT_LOST'));
+});
+
+test('doc: a scan for text does not return image metadata, fill bytes or runs with no words', () => {
+  const ascii = (text) => new TextEncoder().encode(text);
+  const built = buildDocStreams({ text: 'x\r', noClx: true, fcMin: 0, fcMac: 0, wordLength: 0x4000 });
+  built.word.fill(0, 0x40);
+  built.word.set(ascii('<x:xmpmeta xmlns:x="adobe:ns:meta/"> <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'), 0x1000);
+  built.word.set(ascii('iCCPPhotoshop ICC profile and some more of its words'), 0x1400);
+  built.word.fill(0xff, 0x1800, 0x1a00);
+  const noise = patternBytes(200, 3).map((b) => (b % 94) + 0x20);
+  built.word.set(noise, 0x1c00);
+  built.word.set(ascii('A run of ordinary readable words that is the only text in this stream.\r'), 0x2000);
+  const r = readDoc(streamsFor(built));
+  assert.equal(r.status, 'ok');
+  assert.equal(r.stats.mode, 'scan');
+  assert.deepEqual(r.paragraphs, ['A run of ordinary readable words that is the only text in this stream.']);
+});
+
 test('doc: random bytes where the header was do not make a document look password-protected', () => {
   const r = read({ text: 'Some readable words in a damaged file.\r', encrypted: true, ident: 0x1234, noClx: true });
   assert.notEqual(r.status, 'encrypted');

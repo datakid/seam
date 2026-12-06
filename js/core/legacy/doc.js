@@ -8,6 +8,9 @@ const MAX_PIECES = 1 << 20;
 const MIN_RUN = 24;
 const ZERO_RUN = 16;
 const FIB_ZERO_RUN = 128;
+const SECTOR = 512;
+const NOISE_DISTINCT = 208;
+const METADATA = /<\/?[A-Za-z][\w-]*:[\w-]+|<\?xpacket|xmlns[:=]|\bICC profile\b/;
 
 const NARROW = new TextDecoder('windows-1252');
 const DECODERS = new Map([['windows-1252', NARROW]]);
@@ -100,6 +103,63 @@ function u32(bytes, at) {
 
 function sortedHoles(holes) {
   return (holes || []).filter((h) => h && h[1] > h[0]).map((h) => [h[0], h[1]]).sort((a, b) => a[0] - b[0]);
+}
+
+function mergeHoles(list) {
+  const out = [];
+  for (const [a, b] of list.slice().sort((x, y) => x[0] - y[0])) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+function noisySectors(word) {
+  const out = [];
+  const seen = new Uint8Array(256);
+  for (let from = 0; from + SECTOR <= word.length; from += SECTOR) {
+    seen.fill(0);
+    let distinct = 0;
+    for (let i = from; i < from + SECTOR; i++) {
+      if (seen[word[i]] === 0) {
+        seen[word[i]] = 1;
+        distinct++;
+      }
+    }
+    if (distinct >= NOISE_DISTINCT) out.push([from, from + SECTOR]);
+  }
+  return out;
+}
+
+const WORD_CHARS = /[\p{L}\p{N}]{3,}|([_.=*\-])\1{2,}/gu;
+
+function wordy(text) {
+  let covered = 0;
+  for (const m of text.matchAll(WORD_CHARS)) covered += m[0].length;
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 0x20 || text.charCodeAt(i) === 0x09) covered++;
+  return covered >= text.length * 0.6;
+}
+
+function foreign(text) {
+  if (METADATA.test(text)) return true;
+  if (text.length < 8) return false;
+  const seen = new Map();
+  let visible = 0;
+  let top = 0;
+  let topCode = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0x20 || c === 0x09) continue;
+    visible++;
+    const k = (seen.get(c) || 0) + 1;
+    seen.set(c, k);
+    if (k > top) {
+      top = k;
+      topCode = c;
+    }
+  }
+  return visible >= 8 && topCode >= 0x80 && top >= visible * 0.6;
 }
 
 function zeroRuns(word) {
@@ -458,7 +518,7 @@ function scanRuns(word, holes, narrowDecoder = NARROW) {
       from = -1;
     }
   }
-  const pick = (list) => list.filter(looksLikeText);
+  const pick = (list) => list.filter((t) => looksLikeText(t) && wordy(t) && !foreign(t));
   const a = pick(runs);
   const b = pick(wide);
   const size = (list) => list.reduce((n, s) => n + s.length, 0);
@@ -516,7 +576,7 @@ export function readDoc(streams, options = {}) {
   const wordStream = streams && streams.word;
   if (!wordStream || !wordStream.bytes || wordStream.bytes.length === 0) return emptyResult('unreadable');
   const word = wordStream.bytes;
-  const holes = sortedHoles(wordStream.holes);
+  const holes = mergeHoles(sortedHoles(wordStream.holes).concat(options.rebuilt ? noisySectors(word) : []));
   const zeros = zeroRuns(word);
   const fib = parseFib(word, holes, zeros);
   if (!fib) return emptyResult('unreadable');
@@ -595,8 +655,13 @@ export function readDoc(streams, options = {}) {
     return { status: 'ok', paragraphs: render(takeRange(segments, 0, total), true).paragraphs, findings: [], stats: { mode } };
   }
   let rendered = render(items);
+  if (mode === 'fixed' || mode === 'scan') {
+    const kept = rendered.paragraphs.filter((p) => !foreign(p));
+    rendered.lost += rendered.paragraphs.reduce((n, p) => n + p.length, 0) - kept.reduce((n, p) => n + p.length, 0);
+    rendered.paragraphs = kept;
+  }
   if (mode === 'table') {
-    const kept = rendered.paragraphs.filter((p) => plausible(p));
+    const kept = rendered.paragraphs.filter((p) => plausible(p) && !foreign(p));
     const runs = kept.some((p) => p.trim() !== '') ? [] : scanRuns(word, holes);
     if (runs.length) {
       mode = 'scan';

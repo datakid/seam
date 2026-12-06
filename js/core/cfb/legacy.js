@@ -53,7 +53,8 @@ function containerFinding(cfb) {
 }
 
 export async function salvageDoc(identity, cfb, input, env) {
-  const read = readDoc({ word: streamOf(cfb, 'WordDocument'), '0Table': streamOf(cfb, '0Table'), '1Table': streamOf(cfb, '1Table') });
+  const rebuilt = cfb.findings.some((f) => f.code === 'CFB_HEADER_REBUILT');
+  const read = readDoc({ word: streamOf(cfb, 'WordDocument'), '0Table': streamOf(cfb, '0Table'), '1Table': streamOf(cfb, '1Table') }, { rebuilt });
   const findings = [...containerFinding(cfb), ...read.findings.map((f) => legacyFinding(f.code, f.part || null, f.data || {}))];
   if (read.status === 'encrypted') return outcome('notSupported', identity, [], { sentence: copy.legacy.detection.encrypted(identity.ext) });
   if (read.status !== 'ok') {

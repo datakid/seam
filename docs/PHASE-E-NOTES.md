@@ -306,3 +306,35 @@ Sizes: `read.js` 35,480 bytes (9,373 gzipped, was 23,491 and 6,350), `doc.js` 21
 - Contiguity is a guess. A fragmented stream whose FAT sector is lost reads wrong sectors; the report says the chains were guessed, and for `.doc` the checks that follow (piece table inside the stream, text that is mostly printable) keep most of the wrong data out, but not all of it.
 - A prefix that is not an error page of under 64 KiB: the signature is looked for in the first 64 KiB only.
 - `.xls` and `.ppt` after a 4096-byte head: the readers are the Bytes agent's and the main agent's.
+
+## R3 follow-up: `.xls` and `.ppt` after a lost start, and what the `.doc` reader does with noise
+
+Board line "damage coverage for `.xls` and `.ppt` after a lost head or prefix". `tools/reach/legacy-damage.mjs` now counts, for every damaged read that has an output, the tokens the output holds that the undamaged read does not (and that are not a piece of the undamaged text; for `.doc` also not text that the reader finds in the headers, notes and boxes of the same file). A read with such tokens is a read with invented content. A change of code page (`DOC_CODEPAGE_GUESSED`) is declared and not counted.
+
+### Measured
+
+`node tools/reach/legacy-damage.mjs --kinds=prefix,head --seeds=2`, 1,444 pinned files, 2 seeds per kind, 3,414 damaged reads of files that Seam salvages undamaged.
+
+| Kind | Format | Reads | Salvaged | Failed | Not supported | Identical to undamaged | Reads with invented content |
+|---|---|---|---|---|---|---|---|
+| prefix | `.doc` | 850 | 850 | 0 | 0 | 850 | 0 |
+| prefix | `.xls` | 1,288 | 1,288 | 0 | 0 | 1,286 (2 have no output in both reads) | 0 |
+| prefix | `.ppt` | 314 | 314 | 0 | 0 | 314 | 0 |
+| head (512 or 4096 bytes) | `.doc` | 850 | 561 | 259 | 30 | 471 | 15 |
+| head | `.xls` | 1,288 | 653 (and 1 Repaired) | 490 | 144 | 641 | 1 |
+| head | `.ppt` | 314 | 219 | 41 | 54 | 218 | 0 |
+
+No read threw and none had `INTERNAL_ERROR`. After a prefix every read is the same as the undamaged one. After a lost head, Failed is the honest answer when the first sectors held the only text, and Not supported ("Unknown file") is what a 4096-byte head gives when it took the directory with it: no stream name is left to tell Word from Excel from PowerPoint, and the file is never taken for a wrong kind.
+
+### What was changed
+
+- A stored compound file inside a stream is not the start of the file. A `.ppt` keeps older revisions of the show as embedded compound files in its `PowerPoint Document` stream. After a lost head, `identify` and `readCfb` took the first signature they found, 1,000 bytes into that stream, as the start of the file, and read the embedded file instead (the old text, or nothing). The signature now counts only where the bytes in front of it end on a 512-byte boundary of the whole file (`(length - at) % 512 === 0`) or the file length is not a multiple of 512 (a prefix). `.ppt` head files identical to the undamaged read: 216 of 219 before, 218 of 219 now; reads with invented content: 2 before, 0 now. Test: `identify: a stored compound file inside a stream is not the start of the file when the header is lost`.
+- `readDoc` takes `{ rebuilt }` (the route sets it when the container reported `CFB_HEADER_REBUILT`). Then a 512-byte sector of the Word stream with 208 or more different byte values is noise, not text, and is a hole: random bytes have 221 on average (spread 4.5), and the rule changes the read of 1 of the 481 undamaged `.doc` and `.dot` files of the corpus when it is forced on (a fuzzer-made Word 6 file whose text is scrambled bytes); no sector of real text of any script in the other 480 reaches 208. A lost head of 4096 bytes is replaced by random bytes in the lab, and before this the reader returned them as text in 28 of 850 reads (Greek-looking or Hangul-looking runs, a PNG colour profile string, XMP markup, rows of `ÿ`). Now: 15 reads, and the ones that are left are a short real fragment (`1:2`, `39/1`), real text that the undamaged read did not have (`ofz19065`, `ofz34749-1`, whose undamaged read is itself scrambled), and `Bug50955` seed 0, a Russian novel in which 16 lost characters (`DOC_TEXT_LOST`, declared) join words into 184 new tokens), and the rest are one to three short tokens (`,`, `К`, `0-2`, `1:2`, `39/1`) that the undamaged read leaves out.
+- The last-resort scan for text and the fixed-range read drop what is not words: a run needs at least 60 % of its characters in words of 3 letters or digits, spaces, or a line of one repeated mark (`____`); a run with XML tags, `xmlns`, an XMP packet header or `ICC profile` is metadata of an image; a paragraph that is one repeated high character (rows of `ÿ` from a free FAT sector read as text) is fill. The table-mode check of the first R3 follow-up uses the second and third rule too.
+- Effect on the `.doc` head files (850 reads from 425 salvaged originals, 427 before: two fuzzer-made files that Seam salvaged as scrambled text are now Failed undamaged too): Salvaged 573 → 561, Failed 249 → 259, Not supported 32 → 30; the 15 reads that lost their output held only junk (recall 0 against the undamaged text) except one fuzzer file; recall of the rest: median 1.000, p10 0.62 → 0.76. Healthy files are untouched: the rules apply to a rebuilt header or to the scan, and `doc-check --all` (6,480 reads), the sweep (9,180 reads at 60 trials, 1,900 declared, 0 failures), the 300 healthy labels (300 of 300 unchanged) and the Chromium suite (795 of 795) are the same as before.
+
+### Not done
+
+- The scrambled text in a `.doc` that the undamaged reader already returns as text (fuzzer-made `ww6` and `ofz` files): a paragraph that looks like random bytes in a healthy read is still returned. A test with the same rules over the 30,822 paragraphs of the 1,444 corpus reads flags 601 of them, 311 for repeated characters (`xxxx`, `zzzz` in real test documents), so the rule would have to know more than the text. Not done.
+- A `.xls` whose head and directory are gone and that holds a Word document as an embedded object: `identify` finds `PK` at byte 4,351, takes it for a ZIP behind 4,351 bytes of garbage, and the read is a Repaired `.docx` of the embedded document, not of the workbook (`poi-spreadsheet_angelo.edu_..._19555-nsse-2011-multiyear-benchmark.xls`, head seed 1; the one `.xls` read with invented content in the table). The text is real and the label says Repaired. Telling the two apart needs evidence of a compound file where no directory is left (the length is a multiple of 512 and FAT-like sectors are there); I did not add a guess of that kind for 1 read in 1,288.
+- `.xls` head: 144 reads are "Unknown file" and 490 Failed. The workbook globals sit in the first sectors, and the Bytes agent's reader needs them. Counts in `NOTES-FROM-REACH.md`.

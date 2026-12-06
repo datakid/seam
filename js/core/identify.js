@@ -95,6 +95,10 @@ function rootLike(bytes, at) {
   return odd <= 1;
 }
 
+function alignedBehind(bytes, at) {
+  return bytes.length % 512 !== 0 || (bytes.length - at) % 512 === 0;
+}
+
 function cfbWithoutHeader(bytes) {
   for (let at = 512; at + 128 <= bytes.length; at += 512) if (rootLike(bytes, at)) return { ...cfbIdentity(bytes), headerLost: true };
   return null;
@@ -135,7 +139,7 @@ export function identify(bytes) {
   }
 
   const behindPrefix = cfbAfterPrefix(bytes);
-  if (behindPrefix) return behindPrefix;
+  if (behindPrefix && alignedBehind(bytes, behindPrefix.prefix)) return behindPrefix;
   const headless = cfbWithoutHeader(bytes);
   if (headless) return headless;
   const prefixAt = indexOfBytes(bytes, SIG.LOCAL, 0, Math.min(n, 1024 * 1024));

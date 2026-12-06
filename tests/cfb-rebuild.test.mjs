@@ -141,6 +141,22 @@ test('identify: a compound file behind an error page, or without its header, is 
   assert.equal(identify(sheet).kind, 'LEGACY_XLS');
 });
 
+test('identify: a stored compound file inside a stream is not the start of the file when the header is lost', () => {
+  const signature = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  const stream = patternBytes(9000, 1);
+  stream.set(signature, 1000);
+  const { bytes } = buildCfb([{ path: 'PowerPoint Document', data: stream }, { path: 'Current User', data: patternBytes(60, 2) }], {});
+  assert.equal(bytes.length % 512, 0);
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(512, 4), 0);
+  const found = identify(hurt);
+  assert.equal(found.headerLost, true);
+  assert.equal(found.prefix, undefined);
+  const behind = identify(joined(html, bytes));
+  assert.equal(behind.prefix, html.length);
+  assert.equal(behind.headerLost, undefined);
+});
+
 test('identify: files that merely mention a compound file are not taken for one', () => {
   const { bytes } = buildCfb([{ path: 'WordDocument', data: patternBytes(5000, 1) }], {});
   const page = new TextEncoder().encode(`<html><body>${'x'.repeat(40)}</body></html>`);

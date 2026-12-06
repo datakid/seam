@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { runPipeline } from '../../js/core/pipeline.js';
 import { damage } from '../damage.mjs';
 import { recall } from '../text-extract.mjs';
-import { docxTokens, xlsxTokens, pptxTokens } from './legacy-text.mjs';
+import { docxTokens, xlsxTokens, pptxTokens, words } from './legacy-text.mjs';
+import { readCfb } from '../../js/core/cfb/read.js';
+import { readDoc } from '../../js/core/legacy/doc.js';
 
 const { SaxesParser } = createRequire(import.meta.url)('saxes');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -45,6 +47,18 @@ function tokensOf(output) {
   return docxTokens(output.bytes);
 }
 
+function everythingSet(bytes) {
+  const cfb = readCfb(bytes);
+  if (!cfb.ok) return null;
+  const word = cfb.read('WordDocument');
+  if (!word) return null;
+  const streams = { word, '0Table': cfb.read('0Table'), '1Table': cfb.read('1Table') };
+  const plain = readDoc(streams);
+  if (plain.status === 'encrypted') return null;
+  const flat = (paragraphs) => paragraphs.map((p) => (typeof p === 'string' ? p : p.text)).join(' ');
+  return new Set(words(`${flat(plain.paragraphs)} ${flat(readDoc(streams, { everything: true }).paragraphs)}`));
+}
+
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const entries = JSON.parse(readFileSync(join(root, 'corpus', 'reach', 'cfb.json'), 'utf8')).filter((e) => exts.includes(e.ext) && (!only || e.id.includes(only)));
 const rows = [];
@@ -56,6 +70,8 @@ for (const entry of entries) {
   const base = await run(entry.id, bytes);
   const baseTokens = base.output ? tokensOf(base.output) : null;
   const baseSet = baseTokens ? new Set(baseTokens) : null;
+  const baseText = baseTokens ? baseTokens.join(' ') : '';
+  const wide = entry.ext === 'doc' || entry.ext === 'dot' ? everythingSet(bytes) : null;
   const group = entry.ext === 'dot' ? 'doc' : entry.ext;
   for (const kind of kinds) {
     for (let seed = 0; seed < seeds; seed++) {
@@ -74,7 +90,8 @@ for (const entry of entries) {
           const ours = tokensOf(result.output);
           row.same = same(ours, baseTokens);
           row.recall = baseTokens.length ? recall(baseTokens, ours) : null;
-          const alien = new Set(ours.filter((t) => !baseSet.has(t)));
+          const guessed = result.findings.some((f) => f.code === 'DOC_CODEPAGE_GUESSED');
+          const alien = new Set(guessed ? [] : ours.filter((t) => !baseSet.has(t) && !(wide && wide.has(t)) && !(t.length >= 2 && baseText.includes(t))));
           row.invented = alien.size;
           if (alien.size) row.sample = [...alien].slice(0, 5);
         }
