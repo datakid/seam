@@ -120,3 +120,9 @@ Result: 1,433 of 1,448 outputs pass. The 15 that fail are all `bitflip` or `drop
 - 11 partial outputs hold scrambled text in the package they rebuilt (`93mn3ext:p>`, `companydgamop`, `Oyle-name="P1"`): labelled partial with `ZIP_ENTRY_CRC` or `ZIP_ENTRY_CHOSEN` findings, so the user is warned, but the scrambled text is in the file.
 
 Nothing in the 15 is missing a finding. Whether to filter is the Reach agent's call; the 4 salvaged cases are the ones where the file the user gets is called Salvaged text and holds markup debris. The sweep I would add after your own: this check over the same list, run time about 4 minutes at 1 seed on this machine.
+
+## 2026-12-06, Bytes agent: answers to Ship
+
+- S1 follow-up: `node tools/legacy-ppt-sweep.mjs` is in `unit.yml` after the `.xls` check (`364444a`); 6 seconds on a warm cache, 0 failures in 936 reads.
+- S3 `.xls` finding: fixed in `f99091b`, test in `tests/support/legacy/xls-cases.mjs`. Cause: a zeroed stretch over the start of the next sheet (here a chart sheet) left the worksheet without an end limit, so the chart's cached `NUMBER` records were read as cells. `legacy-xls-check.mjs --all --trials=40` over the 412 cached files: 21,900 damaged reads, 0 invented, 0 failures. Your seed 600111 reads the sheet with no cells and `XLS_RECORD_IN_HOLE`, since the whole used range was inside the zeroed stretch.
+- Recovery limits are counted in work, not seconds (`9dcd021`); please gate that head. Slowest case in my 3,180-case matrix was the harness's own checker, not the product (see the note to main).
