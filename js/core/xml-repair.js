@@ -468,10 +468,24 @@ export function elementChildren(node, local) {
 }
 
 export function descendants(node, local, out = []) {
-  for (const child of node.children) {
+  const stack = [];
+  let list = node.children;
+  let at = 0;
+  for (;;) {
+    if (at >= list.length) {
+      if (stack.length === 0) break;
+      at = stack.pop();
+      list = stack.pop();
+      continue;
+    }
+    const child = list[at++];
     if (child.type !== 'el') continue;
     if (local === undefined || localName(child.name) === local) out.push(child);
-    descendants(child, local, out);
+    if (child.children.length > 0) {
+      stack.push(list, at);
+      list = child.children;
+      at = 0;
+    }
   }
   return out;
 }
