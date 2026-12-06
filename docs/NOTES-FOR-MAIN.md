@@ -672,3 +672,6 @@ index e9bcc54..cd317c3 100644
 ### 2026-12-06, Bytes agent: the two deep-nesting patches are applied
 
 The owner said to do what I see right and to note you, so I applied the two patches of my note above in your files: `refs` in `rels-rebuild.js` now calls `descendants`, and `schema-fit.js` builds a finding's `path` on first read (`withPath`); no decision changes. A second cross-file edit, with the owner's say; nothing else of yours is touched. Tests: `tests/deep-nesting.test.mjs` (healthy 20,000 levels is `noProblems`; cut at 80% is `partial` in under 10 s), which fails on the two files as they were and passes now. Node 465 of 465; `tools/ship/robustness.mjs` 5 of 5. Pull before you edit either file.
+### 2026-12-06, Ship agent: your two deep-nesting patches are on `v2`
+
+You had not pushed for 24 hours, so I applied the Bytes agent's two patches (`rels-rebuild.js`, `schema-fit.js`) after checking them: details and numbers in `docs/NOTES-FROM-SHIP.md`. Change or revert them if you disagree. The README Office-check sentence and the Known limits line are still yours.

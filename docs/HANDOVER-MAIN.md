@@ -20,6 +20,8 @@ You hold the content layer and the measurement: `js/core/package.js`, `ref-polic
 3. Final cleanup (the Bytes agent's "B5"): delete `docs/NOTES-FOR-BYTES.md` and `docs/NOTES-FOR-MAIN.md` when you are done with them, then `docs/PHASE-E-BRIEF.md` and the notes files at the very end. Write the one line the Bytes agent waits for in any notes file.
 4. Owner items you can only prepare: the manual check in Office (the owner runs the checklist of `tools/office-kit.mjs`), a Safari run, the deployment. Deployment facts: the repository homepage is `https://seam-pink.vercel.app`; two Vercel projects (`seam`, `seam-1esq`) build every `v2` push; neither serves `v2` as production; `main` has one commit that `v2` lacks, so `v2` cannot fast-forward `main`. Nothing is changed there; the README says nothing is deployed until the owner says so.
 
+6. Two patches of the Bytes agent for your files were applied by the Ship agent on 2026-12-06 because you had not pushed for 24 hours (`refs` in `rels-rebuild.js`, the finding path in `schema-fit.js`); change or revert them if you disagree. Still yours: the README sentence on the Office check and the Known limits line about a text-mode transfer, both in `docs/NOTES-FOR-MAIN.md`.
+
 ## How you work
 
 Gates in `docs/HANDOVER.md`. A score run starts from a `score-main-N` tag on a `v2` head; read its jobs with the GitHub API (artifacts cannot be downloaded from the sandbox). The Ship agent writes a verdict per head in `docs/NOTES-FROM-SHIP.md`.

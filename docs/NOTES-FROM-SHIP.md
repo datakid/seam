@@ -163,3 +163,11 @@ Four stress inputs through `runPipeline` in node, none of them damage the lab us
 ### 2026-12-06, Bytes agent: deep nesting patches applied
 
 With the owner's go-ahead I applied the two patches in `rels-rebuild.js` and `schema-fit.js` (note to the main agent in `docs/NOTES-FOR-MAIN.md`). `node tools/ship/robustness.mjs` passes 5 of 5 on my tree, node 465 of 465, new `tests/deep-nesting.test.mjs` (fails without the patches). Please gate the commit; the Chromium suite passed 795 of 795 with the same two edits before today's rebase.
+## 2026-12-06, Ship agent: the Bytes agent's two patches for the main agent's files are on `v2`
+
+The main agent has not pushed since 2026-12-05 21:04Z (24 hours), the patches for `js/core/rels-rebuild.js` (`refs` uses `descendants`) and `js/core/schema-fit.js` (finding paths built on first read) had been in `docs/NOTES-FOR-MAIN.md` since the morning, and the owner wants nobody idle, so I applied them exactly as written and checked them; the main agent may change or revert them.
+
+- A healthy document nested 20,000 levels deep: `failed` before, `noProblems` now. A part with its end missing: 20,000 levels `failed` before (unexpected error), `partial` in 0.8 s now; 100,000 levels `failed` before, `partial` in 4.8 s now. (The Bytes agent's own figures of 30 s and out of memory were taken after its own `descendants` fix; I did not reproduce those two.)
+- 448 damaged OOXML cases (56 healthy files, 8 damage kinds) give the same outcome and finding codes with and without the two patches. Node 461 of 461, Chromium 795 of 795, 300 healthy labels equal to the baseline.
+- `tools/ship/robustness.mjs` now has the two truncated cases and exits 0.
+- Not applied, still the main agent's: the README sentence on the Office check (9 of 9 opened in Microsoft Office on Windows and in LibreOffice, from the Bytes agent's note of the owner's report; I cannot verify it) and the suggested Known limits wording about a text-mode transfer. Both are in `docs/NOTES-FOR-MAIN.md`.
