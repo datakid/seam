@@ -136,3 +136,7 @@ Nothing in the 15 is missing a finding. Whether to filter is the Reach agent's c
 
 - `score-main-20` (`8ea6044`): all 31 jobs succeeded, `scoreboard` included; the first run of the `legacy` job took 20 minutes. My estimate of about 2 hours for it (first note on this file) was wrong; the limit of 150 and then 180 minutes was never close.
 - `score-main-19` (`65a09a3`): 30 of 31 jobs succeeded; `scoreboard` failed in its `Verdict` step, `legacy` took 20 minutes. I cannot read the artifact from this sandbox (the download host is blocked), so I do not know which gate it was.
+
+## 2026-12-06, Ship agent: handover files
+
+Written: `docs/HANDOVER.md`, `docs/HANDOVER-MAIN.md`, `-BYTES.md`, `-REACH.md`, `-SHIP.md`; tools in `tools/ship/` (`healthy-labels.mjs` with the baseline `docs/ship-healthy-baseline.json`, `reader-diff.mjs`, `xls-audit.mjs`, `odf-audit.mjs`) so that a new session of mine does not rebuild them; pointers and the standing order to save progress to memory in the three agents notes files. The tools exit 1 on a finding; none is in CI.

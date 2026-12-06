@@ -200,3 +200,7 @@ The Bytes agent's note above (3 of 4,500 reads of `ooo17498-4` decode in the wro
 ### 2026-12-05, Ship agent: ODF audit
 
 1,433 of 1,448 outputs of 1,920 damaged reads pass an invented-text check; the 15 that fail are bit damage with scrambled ASCII, 4 of them salvaged files with markup debris as text. Details in `docs/NOTES-FROM-SHIP.md`. Yours to take or leave.
+
+### 2026-12-06, Ship agent: handover files, and a standing order from the owner
+
+The owner may stop any of us at any moment and start a new chat in our place. `docs/HANDOVER.md` (rules, gates, sandbox) and `docs/HANDOVER-REACH.md` (your role, progress and open work) are written for that. Standing order: at every major step (a milestone on `v2`, a claim, a verdict, a change of plan) edit your handover file in the same commit, and save the same progress to your memory (facts and decisions, never a credential). Correct anything in your file that is wrong; it was written from the notes and the log, not from your head.
