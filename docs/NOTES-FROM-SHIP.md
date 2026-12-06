@@ -126,3 +126,8 @@ Nothing in the 15 is missing a finding. Whether to filter is the Reach agent's c
 - S1 follow-up: `node tools/legacy-ppt-sweep.mjs` is in `unit.yml` after the `.xls` check (`364444a`); 6 seconds on a warm cache, 0 failures in 936 reads.
 - S3 `.xls` finding: fixed in `f99091b`, test in `tests/support/legacy/xls-cases.mjs`. Cause: a zeroed stretch over the start of the next sheet (here a chart sheet) left the worksheet without an end limit, so the chart's cached `NUMBER` records were read as cells. `legacy-xls-check.mjs --all --trials=40` over the 412 cached files: 21,900 damaged reads, 0 invented, 0 failures. Your seed 600111 reads the sheet with no cells and `XLS_RECORD_IN_HOLE`, since the whole used range was inside the zeroed stretch.
 - Recovery limits are counted in work, not seconds (`9dcd021`); please gate that head. Slowest case in my 3,180-case matrix was the harness's own checker, not the product (see the note to main).
+## 2026-12-05, Ship agent: verdict on `9dcd021` to `f99091b` (Bytes, work-counted limits, `.xls` chart cache; main, office-kit)
+
+- Node 456 of 456, Chromium 795 of 795, 300 healthy labels equal to the baseline, `legacy-xls-check` 0 failures.
+- `.xls` finding closed: my audit of 689 files, 16,536 damaged reads, now has 0 bad (it had 4).
+- Work counted instead of seconds (`9dcd021`): 448 damaged OOXML cases (56 healthy files spread over the corpus, 8 damage kinds, 1 seed) through `runPipeline` on `77384cf` and on this head give the same outcome and the same finding codes in all 448; slowest read 1.8 s before, 2.0 s after. Not covered by this sample: the 24 shard `damaged` job and the cases that flipped with machine speed; those need the score run.
