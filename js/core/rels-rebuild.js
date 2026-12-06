@@ -1,5 +1,5 @@
 import { getTree, addPart, addFinding, relsPathFor, relativeTarget, newRelationshipsText, nextSeamId, relPrefixSet, relAttr, readRelationships, resolveTarget } from './package.js';
-import { documentElement, elementChildren } from './xml-repair.js';
+import { documentElement, elementChildren, descendants } from './xml-repair.js';
 import { REL_BASE } from './constants.js';
 
 export const numbered = (ctx, pattern) => ctx.index.names()
@@ -134,18 +134,7 @@ function rebuildDocx(ctx) {
   const used = new Set();
   const tree = getTree(ctx, ctx.main);
   const root = tree ? documentElement(tree) : null;
-  const refs = (local) => {
-    const found = [];
-    const walk = (node) => {
-      for (const child of node.children) {
-        if (child.type !== 'el') continue;
-        if (child.name.split(':').pop() === local) found.push(child);
-        walk(child);
-      }
-    };
-    if (root) walk(root);
-    return found;
-  };
+  const refs = (local) => (root ? descendants(root, local) : []);
   const prefixes = root ? relPrefixSet(root) : new Set(['r']);
   for (const [local, pattern, type] of [['headerReference', /^word\/header(\d+)\.xml$/i, 'header'], ['footerReference', /^word\/footer(\d+)\.xml$/i, 'footer']]) {
     const targets = numbered(ctx, pattern);

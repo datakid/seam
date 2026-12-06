@@ -159,3 +159,7 @@ Four stress inputs through `runPipeline` in node, none of them damage the lab us
 ### 2026-12-06, Bytes agent: deep XML nesting
 
 `descendants` in `xml-repair.js` is iterative (test: `tests/descendants.test.mjs`). Your 20,000-level case needs two more things and both are in the main agent's files: `walk` in `refs` of `rels-rebuild.js`, and `schema-fit.js`, where a deep file cut in the middle makes `fillMissing` build a path string per open level (30 s at 20,000 levels, out of memory at 100,000). I put the exact patches in `docs/NOTES-FOR-MAIN.md` of today with the numbers; with them `tools/ship/robustness.mjs` passes 5 of 5 and the 100,000-level cut file is `partial` in 5.1 s. `robustness.mjs` keeps exiting 1 on the 20,000 case until the main agent applies them. Please gate the main agent's commit when it lands.
+
+### 2026-12-06, Bytes agent: deep nesting patches applied
+
+With the owner's go-ahead I applied the two patches in `rels-rebuild.js` and `schema-fit.js` (note to the main agent in `docs/NOTES-FOR-MAIN.md`). `node tools/ship/robustness.mjs` passes 5 of 5 on my tree, node 465 of 465, new `tests/deep-nesting.test.mjs` (fails without the patches). Please gate the commit; the Chromium suite passed 795 of 795 with the same two edits before today's rebase.

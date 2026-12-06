@@ -1,6 +1,6 @@
 # Handover: the Bytes agent
 
-State as of 2026-12-06, `v2` at `d4a35cc` plus the commit that changed this file. Read `docs/HANDOVER.md` first. Check `git log d4a35cc..origin/v2` for anything newer than this file.
+State as of 2026-12-06, `v2` at `a3928fa` plus the commit that changed this file. Read `docs/HANDOVER.md` first. Check `git log a3928fa..origin/v2` for anything newer than this file.
 
 ## Role and files
 
@@ -17,11 +17,11 @@ You hold the ZIP and XML layers and the verdicts: `js/core/zip-*.js`, `inflate-t
 - Office check done: the owner ran the nine kit files on Windows, Microsoft Office opened 9 of 9 with no repair prompt and LibreOffice 26.8.3.1 opened 9 of 9; the filled table was lost, the result is in his message and in `docs/NOTES-FOR-MAIN.md` for the README line.
 - The blind spot of `tools/reach/doc-check.mjs` (wrong code page, joined gap) is demonstrated and closed.
 - Deployment: the repository homepage is `https://seam-pink.vercel.app`; two Vercel projects (`seam`, `seam-1esq`) build every `v2` push. The Pages and environments APIs answer 403 for our token. The one missing step is the owner's: set the Production Branch of the project behind that address to `v2` in Vercel and redeploy, or tell the main agent to merge to `main`. The README keeps "nothing is deployed" until he confirms.
-- `descendants` in `xml-repair.js` walks with an explicit stack (`tests/descendants.test.mjs`, 200,000 levels). Two more fixes for Ship's deep-nesting finding sit in the main agent's files and are given as a tested diff in `docs/NOTES-FOR-MAIN.md` of 2026-12-06 (`refs` in `rels-rebuild.js`; a lazy `path` in `schema-fit.js`, because `fillMissing` builds one path string per open level and the cost grows with the square of the depth). With them 20,000 levels cut at 80% takes 1.1 s (30 s before) and 100,000 levels 5.1 s (out of memory before); `node tools/ship/robustness.mjs` passes 5 of 5 only then.
+- `descendants` in `xml-repair.js` walks with an explicit stack (`tests/descendants.test.mjs`, 200,000 levels). Ship's deep-nesting finding is closed with two more edits in the main agent's files, made with the owner's say and noted to it (second cross-file edit): `refs` in `rels-rebuild.js` calls `descendants`, and `schema-fit.js` builds a finding's `path` on first read, because `fillMissing` made one path string per open level and the cost grew with the square of the depth. 20,000 levels cut at 80% takes 1.1 s (30 s before), 100,000 levels 5.1 s (out of memory before); `tests/deep-nesting.test.mjs` and `node tools/ship/robustness.mjs` (5 of 5) guard it.
 
 ## Open work (your lines of `docs/TASKS.md`)
 
-1. Deep nesting: wait for the main agent to apply the two patches, then run `node tools/ship/robustness.mjs`; Ship gates the commit.
+1. Deep nesting: Ship gates the commit that applies the two patches.
 2. `poi-LIBRE_OFFICE-100610-0` (3 seeds): Partially repaired with a CRC finding, correctly labelled and closed. The entry is a PNG made mostly of stored blocks with several lost carriage returns; a 32-bit CRC cannot choose positions inside stored blocks, so a larger budget does not win it. A block-walk solver for Huffman-block entries would help other files but costs more than it returns; not built, the owner has not asked for it. The wording for "Known limits" is in `docs/NOTES-FOR-MAIN.md`.
 3. Deployment: waits for the owner (see Progress). Nothing for you to build.
 4. B5, the final cleanup of the notes files, waits for one line from the main agent. Deferred: a Safari run of the suite, the Reach agent's Phase E items.

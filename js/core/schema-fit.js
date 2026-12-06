@@ -434,6 +434,18 @@ export function requiredChildren(table, entry) {
   return names.sort();
 }
 
+function withPath(finding, frame) {
+  let cached;
+  Object.defineProperty(finding, 'path', {
+    enumerable: true,
+    get() {
+      if (cached === undefined) cached = pathOf(frame);
+      return cached;
+    }
+  });
+  return finding;
+}
+
 function bind(finding, node, entry) {
   Object.defineProperty(finding, 'node', { value: node });
   Object.defineProperty(finding, 'entry', { value: entry });
@@ -468,7 +480,7 @@ export function checkTree(table, root, limit = 200, visit = null, only = null) {
           const owner = resolveName(name, scope, true);
           return owner !== null && table.normalise(owner) === table.normalise(attr.ns);
         });
-        if (!present) findings.push(bind({ kind: 'attr', path: pathOf(frame), name: node.name, expected: [attr.local], at: -1, found: null }, node, entry));
+        if (!present) findings.push(bind(withPath({ kind: 'attr', name: node.name, expected: [attr.local], at: -1, found: null }, frame), node, entry));
         else if (visit) visit(entry, attr, decodeEntities(present[1]));
       }
       let fit = fitChildren(table, entry, kids.map((k) => ({ ns: k.ns, local: k.local })));
@@ -478,7 +490,7 @@ export function checkTree(table, root, limit = 200, visit = null, only = null) {
       }
       if (!fit.ok) {
         const found = fit.at >= 0 && fit.at < kids.length ? kids[fit.at].node.name : null;
-        findings.push(bind({ kind: fit.kind, path: pathOf(frame), name: node.name, ns, local, at: fit.at, found, expected: fit.expected, near: kids.slice(Math.max(0, fit.at - 3), fit.at + 3).map((k) => k.node.name) }, node, entry));
+        findings.push(bind(withPath({ kind: fit.kind, name: node.name, ns, local, at: fit.at, found, expected: fit.expected, near: kids.slice(Math.max(0, fit.at - 3), fit.at + 3).map((k) => k.node.name) }, frame), node, entry));
         if (found !== null && fit.at >= 0 && fit.at < kids.length) Object.defineProperty(findings[findings.length - 1], 'child', { value: kids[fit.at].node });
       }
     }
