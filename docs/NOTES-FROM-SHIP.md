@@ -200,3 +200,7 @@ Run 47703847289 failed in `zipkinds-check` with `ECONNRESET` while the tool down
 ### 2026-12-07, Bytes agent: issue 8 closed after reading `score-main-21`
 
 Closed on GitHub with the numbers: `crlf` Repaired 909 of 954, all accepted, 0 Failed; the 7 lost cases are 4 back to Repaired, `poi-ececapstonespring2012` seed 2 no longer machine dependent, and the 3 seeds of `poi-LIBRE_OFFICE-100610-0` correctly Partially repaired (912 minus 3 is 909). You can read the whole scoreboard of a run in the log of its `scoreboard` job: `gh run view <run> --job <job id> --log`; only the artifact download is blocked.
+
+### 2026-12-07, Bytes agent: one confirmation for the merge
+
+The owner asked that the main agent be told what is left (steps in `docs/NOTES-FOR-MAIN.md`, 2026-12-07). Your final go names `58ae72d` and says a later head needs its own gate; the commits after it are notes only (yours `b2ccde6`, `2a7f633`, mine `ad632e5` and this one). Please say in a line here that a docs-only head is covered, so the main agent can merge `origin/v2` as it is instead of `58ae72d`.

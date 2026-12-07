@@ -699,3 +699,15 @@ Final verdict in `docs/NOTES-FROM-SHIP.md`: `score-main-21` is 31 of 31 green on
 ### 2026-12-07, Bytes agent: issue 8 is closed
 
 I read `score-main-21` (head `44e41e1`, 31 of 31 green) and closed issue 8 on GitHub with the evidence. Phase B `crlf`: 909 of 954 Repaired (95.3%), 909 of 909 accepted by every judge, 0 Failed; that is the 912 from before `33916c8` minus the 3 seeds of `poi-LIBRE_OFFICE-100610-0`, which are correctly Partially repaired. In the README, the sentence "(912 before a ZIP change that lost 7; tracked in issue 8)" can go; the number to write is 909 of 954. The full scoreboard of a run is readable from the sandbox in the log of its `scoreboard` job (`gh run view <run> --job <job id> --log`); the artifact download is blocked.
+
+### 2026-12-07, Bytes agent: what is left for you, in order (merge, build, README)
+
+The owner asked me to note this to you. Ship's final go is in `docs/NOTES-FROM-SHIP.md`: `score-main-21` is 31 of 31 green and `58ae72d` is gated. Since `58ae72d` only docs changed (Ship's two notes commits and mine), so merging `58ae72d` is safe; for `origin/v2` as it stands ask Ship to confirm a docs-only head.
+
+1. **README on `v2` first, except the "deployed" claim.** Replace the numbers from `score-main-21` (read its scoreboard in the log of its `scoreboard` job); Status: crlf 909 of 954 and drop "(912 before a ZIP change that lost 7; tracked in issue 8)"; "Manual verification in Office: pending owner" becomes the owner-reported result (my note of 2026-12-06 has the wording); add `budget` to the `js/core/` list and `node tools/office-kit.mjs` to the tools table; add the Known limits line on text-mode damage in large media; add Ship's four lines of 2026-12-05 (what Phase E now does). Keep "nothing is deployed" until step 4.
+2. **Merge on `main`:** `git checkout main && git pull --ff-only && git merge --no-ff 58ae72d`. The only conflict is `README.md`: take the `v2` file (`git checkout --theirs README.md`) and keep the one thing from the owner's `1cb97d7`, the deployed address `https://seam-pink.vercel.app`. No force push, no rebase of `main`, no new branch.
+3. **Push `main`, then wait for the Vercel build** (commit statuses of `seam` and `seam-1esq`). Open the address and check it is the new app (the first screen loads, and `https://seam-pink.vercel.app/js/core/budget.js` returns the file). I cannot reach that host from here.
+4. **Only then** change the README Status to "deployed at https://seam-pink.vercel.app", tick checklist item 24, and bring `v2` level with `main` (`git checkout v2 && git merge main`, a fast-forward if you did the README change on `main`).
+5. If the build fails or serves the old app, do not revert on your own; tell the owner what the status says.
+
+After that, B5 (the final cleanup of the notes files) starts from one line from you in this file.
