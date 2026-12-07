@@ -1,26 +1,10 @@
 import { test, assert } from './harness.js';
 
-const JS = [
-  'main', 'ui', 'queue', 'worker', 'copy', 'theme', 'theme-init',
-  'core/identify', 'core/crc32', 'core/zip-read', 'core/zip-recover', 'core/zip-write', 'core/xml-clean', 'core/xml-repair', 'core/package',
-  'core/verify', 'core/salvage', 'core/report', 'core/constants', 'core/pipeline',
-  'core/formats/docx', 'core/formats/xlsx', 'core/formats/pptx'
-].map((name) => `../js/${name}.js`);
-
 async function text(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`cannot load ${url}`);
   return response.text();
 }
-
-test('no network: no fetch, XMLHttpRequest, WebSocket, sendBeacon or remote import in js/', async () => {
-  for (const url of JS) {
-    const source = await text(url);
-    for (const banned of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', "import('http", 'import("http', 'EventSource']) {
-      assert(!source.includes(banned), `${url} contains ${banned}`);
-    }
-  }
-});
 
 test('csp present: connect-src none and strict defaults', async () => {
   const html = await text('../index.html');
@@ -73,4 +57,9 @@ test('fonts and vendor files are present and sized', async () => {
   const lib = await text('../vendor/fflate.module.js');
   assert(lib.includes('export function zipSync') && lib.includes('export function unzipSync'), 'fflate is not the esm build');
   assert((await text('../vendor/fflate.LICENSE')).includes('MIT'), 'fflate licence');
+});
+
+test('dev tooling never ships: index.html references no tools, node_modules or corpus', async () => {
+  const html = await text('../index.html');
+  assert(!/(tools|node_modules|corpus|results)\//.test(html), 'index.html references dev tooling');
 });

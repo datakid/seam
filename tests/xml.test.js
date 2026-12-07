@@ -1,5 +1,5 @@
 import { test, assert, eq, wellFormed } from './harness.js';
-import { repairXml, parseTree, serializeTree, scan, serializeTokens, getAttr, descendants, removeNode, unwrapNode, textOf, documentElement } from '../js/core/xml-repair.js';
+import { repairXml, looksWellFormed, parseTree, serializeTree, scan, serializeTokens, getAttr, descendants, removeNode, unwrapNode, textOf, documentElement } from '../js/core/xml-repair.js';
 import { decodeXml, cleanChars, fixDeclaration } from '../js/core/xml-clean.js';
 import { docx } from './fixtures.js';
 import { strictRead } from '../js/core/zip-read.js';
@@ -182,4 +182,33 @@ test('xml tree: attribute reads decode entities and editing helpers work', () =>
 test('xml tokens: scan and serialize round trip a document with a declaration', () => {
   const result = scan('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<a b="c">t</a>');
   eq(serializeTokens(result.tokens), '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<a b="c">t</a>');
+});
+
+test('scan: a close tag closes the nearest open element of that name, whatever sits above it', () => {
+  const result = repairXml('<r><a><b><a><c></a></r>');
+  eq(result.text, '<r><a><b><a><c></c></a></b></a></r>');
+  eq(result.stats.autoClosed, 3);
+  eq(result.stats.strayClosed, 0);
+});
+
+test('scan: a stray close tag changes nothing, and a name that was closed can be opened again', () => {
+  const stray = repairXml('<r><a></x></a></r>');
+  eq(stray.text, '<r><a></a></r>');
+  eq(stray.stats.strayClosed, 1);
+  const again = repairXml('<r><a><a></a></a><a></a><b></a></b></r>');
+  eq(again.text, '<r><a><a></a></a><a></a><b></b></r>');
+  eq(again.stats.strayClosed, 1);
+  eq(again.stats.autoClosed, 0);
+});
+
+test('scan: many stray close tags against a deep stack take linear time', () => {
+  const n = 40000;
+  const text = '<r>' + '<a>'.repeat(n) + '</b>'.repeat(2 * n) + '</r>';
+  const started = performance.now();
+  const result = repairXml(text);
+  const took = performance.now() - started;
+  eq(result.stats.strayClosed, 2 * n);
+  eq(result.stats.autoClosed, n);
+  assert(looksWellFormed(result.text), 'the result is well-formed');
+  assert(took < 3000, `took ${Math.round(took)} ms`);
 });

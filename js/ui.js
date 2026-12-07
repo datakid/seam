@@ -147,16 +147,95 @@ export function createRenderer(list, actions) {
     return ref;
   }
 
+  function buildViewBlock(view) {
+    const box = el('div', 'view');
+    if (view.large) {
+      box.appendChild(el('p', 'view-more', copy.view.large));
+      return box;
+    }
+    box.appendChild(el('h2', null, copy.view.heading[view.kind]));
+    if (view.kind === 'document') {
+      const list = el('ul', 'view-lines');
+      for (const line of view.lines) list.appendChild(el('li', null, line));
+      box.appendChild(list);
+    } else if (view.kind === 'workbook') {
+      for (const sheet of view.sheets) {
+        const table = el('table', 'view-grid');
+        table.appendChild(el('caption', null, sheet.name));
+        const body = el('tbody');
+        const width = Math.max(1, ...sheet.rows.map((row) => row.length));
+        for (const row of sheet.rows) {
+          const tr = el('tr');
+          for (let i = 0; i < width; i++) tr.appendChild(el('td', null, row[i] === undefined ? '' : row[i]));
+          body.appendChild(tr);
+        }
+        table.appendChild(body);
+        box.appendChild(table);
+      }
+    } else {
+      const list = el('ol', 'view-slides');
+      for (const slide of view.slides) list.appendChild(el('li', slide.title ? null : 'untitled', slide.title || copy.view.untitled));
+      box.appendChild(list);
+    }
+    if (view.more > 0) box.appendChild(el('p', 'view-more', copy.view.more[view.kind](view.more)));
+    return box;
+  }
+
+  function exportButton(item, kind, label) {
+    const button = el('button', 'btn', label);
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const ok = await actions.exportOutput(item, kind);
+      button.disabled = false;
+      if (ok) return;
+      button.textContent = copy.view.exportEmpty;
+      setTimeout(() => {
+        button.textContent = label;
+      }, 1800);
+    });
+    return button;
+  }
+
+  function buildPasswordForm(item) {
+    const id = `password-${item.id}`;
+    const form = el('form', 'password-form');
+    const label = el('label', 'password-label', copy.encrypted.label);
+    label.htmlFor = id;
+    const input = el('input', 'password-input');
+    input.id = id;
+    input.type = 'password';
+    input.name = id;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'off');
+    const button = el('button', 'btn primary', copy.encrypted.open);
+    button.type = 'submit';
+    form.append(label, input, button);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (input.value.length === 0) {
+        input.focus();
+        return;
+      }
+      const value = input.value;
+      input.value = '';
+      actions.setPassword(item, value);
+    });
+    return form;
+  }
+
   function buildReport(ref, item) {
     const result = item.result;
     const panel = ref.report;
     panel.textContent = '';
     panel.appendChild(el('p', 'report-file', item.name));
     panel.appendChild(el('p', 'report-summary', result.sentence));
+    if (result.password) panel.appendChild(buildPasswordForm(item));
     const groups = groupFindings(result.findings);
     for (const key of ['loss', 'repaired', 'noted']) {
       if (groups[key].length === 0) continue;
-      panel.appendChild(el('h3', null, copy.report.groups[key]));
+      panel.appendChild(el('h2', null, copy.report.groups[key]));
       const ul = el('ul');
       for (const f of groups[key]) {
         const li = el('li', key);
@@ -168,24 +247,39 @@ export function createRenderer(list, actions) {
       panel.appendChild(ul);
     }
     if (result.preview) {
-      panel.appendChild(el('pre', 'preview', result.preview));
+      const pre = el('pre', 'preview', result.preview);
+      pre.tabIndex = 0;
+      pre.setAttribute('role', 'region');
+      pre.setAttribute('aria-label', copy.report.previewTitle);
+      panel.appendChild(pre);
+    } else if (result.view) {
+      panel.appendChild(buildViewBlock(result.view));
     }
     if (result.output) {
-      panel.appendChild(el('p', 'report-note', `${copy.verify.ok} ${copy.verify.advice}`));
+      panel.appendChild(el('p', 'report-note', `${copy.verify.line(result)} ${copy.verify.advice}`));
     }
+    if (actions.canAddCopy(item)) panel.appendChild(el('p', 'report-note', copy.report.addCopyHint));
+    if (actions.canAddDonor(item)) panel.appendChild(el('p', 'report-note', copy.report.addDonorHint));
+    const offered = Boolean(result.offers && result.output && result.extraOutput);
+    if (offered) panel.appendChild(el('p', 'report-note', copy.report.offersNote));
     const buttons = el('div', 'actions');
     if (result.output) {
-      const label = result.outcome === 'salvaged' ? copy.btn.downloadSalvage : copy.btn.download;
+      const label = result.outcome === 'salvaged' ? copy.btn.downloadSalvage : offered ? copy.btn.downloadMostComplete : copy.btn.download;
       const primary = el('button', 'btn primary', label);
       primary.type = 'button';
       primary.addEventListener('click', () => actions.download(item, 'output'));
       buttons.appendChild(primary);
     }
     if (result.extraOutput) {
-      const extra = el('button', 'btn', copy.btn.downloadSalvage);
+      const extra = el('button', 'btn', offered ? copy.btn.downloadMostLikely : copy.btn.downloadSalvage);
       extra.type = 'button';
       extra.addEventListener('click', () => actions.download(item, 'extraOutput'));
       buttons.appendChild(extra);
+    }
+    if (result.view && !result.preview) {
+      if (result.view.exports.text) buttons.appendChild(exportButton(item, 'text', copy.btn.exportText));
+      if (result.view.exports.csv) buttons.appendChild(exportButton(item, 'csv', copy.btn.exportCsv));
+      if (result.view.exports.media) buttons.appendChild(exportButton(item, 'media', copy.btn.exportMedia));
     }
     const copyButton = el('button', 'btn', copy.btn.copyReport);
     copyButton.type = 'button';
@@ -194,6 +288,18 @@ export function createRenderer(list, actions) {
     saveButton.type = 'button';
     saveButton.addEventListener('click', () => actions.saveReport(item));
     buttons.append(copyButton, saveButton);
+    if (actions.canAddCopy(item)) {
+      const more = el('button', 'btn', copy.btn.addCopy);
+      more.type = 'button';
+      more.addEventListener('click', () => actions.addCopy(item));
+      buttons.appendChild(more);
+    }
+    if (actions.canAddDonor(item)) {
+      const donor = el('button', 'btn', copy.btn.addDonor);
+      donor.type = 'button';
+      donor.addEventListener('click', () => actions.addDonor(item));
+      buttons.appendChild(donor);
+    }
     panel.appendChild(buttons);
   }
 
@@ -204,7 +310,7 @@ export function createRenderer(list, actions) {
     if (result) {
       ref.chip.textContent = result.detected.chip;
       ref.badge.className = `badge ${BADGE[result.outcome]}`;
-      ref.badge.textContent = copy.outcomes[result.outcome];
+      ref.badge.textContent = result.password ? copy.outcomes.passwordNeeded : copy.outcomes[result.outcome];
       const hasOutput = Boolean(result.output);
       ref.dl.hidden = !hasOutput;
       ref.li.classList.toggle('has-output', hasOutput);
@@ -218,8 +324,18 @@ export function createRenderer(list, actions) {
       if (ref.built !== result) {
         buildReport(ref, item);
         ref.built = result;
+        if (result.password) {
+          ref.report.hidden = false;
+          ref.main.setAttribute('aria-expanded', 'true');
+        }
       }
     } else {
+      ref.dl.hidden = true;
+      ref.li.classList.remove('has-output');
+      ref.progress.classList.remove('done');
+      ref.built = null;
+      ref.report.hidden = true;
+      ref.main.setAttribute('aria-expanded', 'false');
       ref.chip.textContent = extensionChip(item.name);
       ref.badge.className = 'badge b-neutral';
       ref.badge.textContent = item.status === 'working' ? copy.status.working : copy.status.queued;

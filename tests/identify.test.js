@@ -83,6 +83,6 @@ test('C14: CFB header with EncryptedPackage is Not supported with ENCRYPTED_OOXM
 test('legacy binary files name the real extension', async () => {
   const bytes = cfb('WordDocument');
   const result = await runPipeline({ name: 'Old.docx', size: bytes.length, buffer: bytes.buffer }, env);
-  eq(result.outcome, 'notSupported');
+  eq(result.outcome, 'failed');
   assert(result.sentence.includes('(.doc)'), 'legacy sentence');
 });

@@ -1,7 +1,8 @@
 import { test, assert, eq } from './harness.js';
 import { docx, xlsx, pptx } from './fixtures.js';
-import { deleteDirectory, truncate, zeroMain } from './corrupt.js';
+import { deleteDirectory, truncate, zeroMain, hollowMain } from './corrupt.js';
 import { unzipSync } from '../vendor/fflate.module.js';
+import { agileFile } from './crypt-fixtures.js';
 
 const encode = (text) => new TextEncoder().encode(text);
 
@@ -70,7 +71,7 @@ function mixed() {
   return [
     { name: 'Letter.docx', bytes: deleteDirectory(docx()) },
     { name: 'Budget.xlsx', bytes: truncate(xlsx(), 0.5) },
-    { name: 'Ledger.xlsx', bytes: zeroMain(xlsx(), 'xlsx') },
+    { name: 'Ledger.xlsx', bytes: hollowMain(xlsx(), 'xlsx') },
     { name: 'Scan.docx', bytes: PDF },
     { name: 'Clean.pptx', bytes: pptx() },
     { name: 'Broken.docx', bytes: zeroMain(docx(), 'docx') }
@@ -122,11 +123,17 @@ test('ui: expanding a row shows the report with grouped findings and actions', a
     eq(main.getAttribute('aria-expanded'), 'true');
     const report = row.querySelector('.report');
     assert(!report.hidden, 'expanded');
-    const headings = Array.from(report.querySelectorAll('h3')).map((h) => h.textContent);
+    const headings = Array.from(report.querySelectorAll('h2')).map((h) => h.textContent);
     assert(headings.includes('Lost') && headings.includes('Repaired'), headings.join(','));
-    assert(report.textContent.includes('Passed structural checks.'), 'verify line');
+    assert(report.textContent.includes('Passed structural and content checks.'), 'verify line');
+    assert(report.textContent.includes('The most complete file keeps as much as Seam could save.'), 'offers note');
     const buttons = Array.from(report.querySelectorAll('.btn')).map((b) => b.textContent);
-    eq(buttons, ['Download repaired file', 'Copy report', 'Save report (.txt)']);
+    eq(buttons, ['Download the most complete file', 'Download the file most likely to open', 'Export text (.txt)', 'Export sheets (.csv)', 'Copy report', 'Save report (.txt)', 'Add another copy', 'Use a healthy file from the same source']);
+    const grid = report.querySelector('.view-grid');
+    assert(grid && grid.querySelector('caption').textContent !== '' && grid.querySelectorAll('td').length > 0, 'workbook preview shows a grid');
+    const widths = new Set(Array.from(grid.querySelectorAll('tr')).map((tr) => tr.children.length));
+    eq(widths.size, 1);
+    assert(Array.from(report.querySelectorAll('h2')).some((h) => h.textContent === 'First rows of each sheet'), 'preview heading');
   } finally {
     app.close();
   }
@@ -140,6 +147,7 @@ test('ui: the salvaged row offers the salvaged text download and shows a preview
     const report = rows(app)[0].querySelector('.report');
     assert(report.querySelector('.preview').textContent.includes('Item'), 'preview');
     assert(Array.from(report.querySelectorAll('.btn')).some((b) => b.textContent === 'Download salvaged text'), 'salvage button');
+    assert(report.textContent.includes('Passed structural checks.') && !report.textContent.includes('content checks.'), 'salvaged text keeps the structural phrase');
   } finally {
     app.close();
   }
@@ -292,6 +300,30 @@ test('ui: Save report downloads the text report and Copy report writes it to the
   }
 });
 
+test('ui: the page has landmarks, hidden pickers, an unbroken heading order and keyboard-reachable scroll areas', async () => {
+  const app = await openApp();
+  try {
+    add(app, mixed());
+    await settled(app, 6);
+    for (const main of app.doc.querySelectorAll('.row-main')) main.click();
+    const pickers = Array.from(app.doc.querySelectorAll('input[type=file]'));
+    assert(pickers.length === 2, 'two pickers');
+    for (const input of pickers) {
+      assert(input.getAttribute('aria-hidden') === 'true' && input.tabIndex === -1, 'picker hidden from assistive technology');
+      assert(input.closest('main'), 'picker inside a landmark');
+    }
+    const levels = Array.from(app.doc.querySelectorAll('h1, h2, h3, h4')).filter((h) => h.offsetParent !== null || h.closest('dialog[open]')).map((h) => Number(h.tagName[1]));
+    assert(levels[0] === 1, 'starts at h1');
+    for (let i = 1; i < levels.length; i++) assert(levels[i] - levels[i - 1] <= 1, `heading jump at ${i}: ${levels.join(',')}`);
+    const pre = app.doc.querySelector('.preview');
+    assert(pre && pre.tabIndex === 0 && pre.getAttribute('role') === 'region' && pre.getAttribute('aria-label') === 'Recovered text', 'preview is a focusable named region');
+    const body = app.doc.getElementById('scope-body');
+    assert(body.tabIndex === 0 && body.getAttribute('role') === 'region' && body.getAttribute('aria-labelledby') === 'scope-title', 'scope body is a focusable named region');
+  } finally {
+    app.close();
+  }
+});
+
 test('ui: the scope sheet opens as a modal dialog and closes again', async () => {
   const app = await openApp();
   try {
@@ -413,11 +445,19 @@ test('ui: demo mode injects three results only with the query parameter', async 
 test('ui: the live region announces the start and the end of a batch', async () => {
   const app = await openApp();
   try {
+    const live = app.doc.getElementById('live');
+    const announced = [];
+    const observer = new app.w.MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) announced.push(node.textContent);
+    });
+    observer.observe(live, { childList: true, characterData: true, subtree: true });
     add(app, mixed().slice(0, 2));
-    await waitFor(() => app.doc.getElementById('live').textContent === 'Processing 2 files.', 3000, 'start announcement');
     await settled(app, 2);
-    await waitFor(() => app.doc.getElementById('live').textContent.startsWith('Done.'), 3000, 'end announcement');
-    eq(app.doc.getElementById('live').textContent, 'Done. 1 repaired, 1 partially repaired, 0 could not be repaired.');
+    await waitFor(() => live.textContent.startsWith('Done.'), 3000, 'end announcement');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    observer.disconnect();
+    assert(announced.includes('Processing 2 files.'), `start announcement missing: ${JSON.stringify(announced)}`);
+    eq(live.textContent, 'Done. 1 repaired, 1 partially repaired, 0 could not be repaired.');
   } finally {
     app.close();
   }
@@ -441,6 +481,113 @@ test('ui: a file name with markup is shown as text, not as HTML', async () => {
     await settled(app, 1);
     eq(app.doc.querySelectorAll('#list img').length, 0);
     assert(rows(app)[0].querySelector('.name').textContent.includes('<img src=x'), 'name shown as text');
+  } finally {
+    app.close();
+  }
+});
+
+test('ui: only rows below Repaired offer another copy, and a good copy turns the row into Repaired', async () => {
+  const app = await openApp();
+  try {
+    add(app, mixed());
+    await settled(app, 6);
+    const labels = rows(app).map((row) => Array.from(row.querySelectorAll('.report .btn')).some((b) => b.textContent === 'Add another copy'));
+    eq(labels, [false, true, true, false, false, true]);
+    const row = rows(app)[1];
+    assert(row.querySelector('.report').textContent.includes('Have another copy of this file'), 'hint');
+    const picker = Array.from(app.doc.querySelectorAll('input[type=file]')).find((input) => input.id !== 'file-input');
+    assert(picker, 'second file picker');
+    eq(picker.getAttribute('tabindex'), '-1');
+    assert(app.w.getComputedStyle(picker).opacity === '0', 'picker invisible');
+    Array.from(row.querySelectorAll('.report .btn')).find((b) => b.textContent === 'Add another copy').click();
+    const transfer = new app.w.DataTransfer();
+    transfer.items.add(new app.w.File([xlsx()], 'Budget backup.xlsx', { lastModified: 1700000000001 }));
+    picker.files = transfer.files;
+    picker.dispatchEvent(new app.w.Event('change'));
+    await waitFor(() => rows(app)[1].querySelector('.badge').textContent === 'Repaired', 30000, 'row to become Repaired');
+    const text = rows(app)[1].querySelector('.report').textContent;
+    assert(text.includes('Budget backup.xlsx'), 'names the copy');
+    assert(!Array.from(rows(app)[1].querySelectorAll('.report .btn')).some((b) => b.textContent === 'Add another copy'), 'no more copies once repaired');
+    assert(!rows(app)[1].querySelector('.dl').hidden, 'download button back');
+    eq(app.violations, []);
+  } finally {
+    app.close();
+  }
+});
+
+test('ui: the donor button is offered on Partially repaired and Salvaged rows only and keeps the row open to more help', async () => {
+  const app = await openApp();
+  try {
+    add(app, mixed());
+    await settled(app, 6);
+    const donors = rows(app).map((row) => Array.from(row.querySelectorAll('.report .btn')).some((b) => b.textContent === 'Use a healthy file from the same source'));
+    eq(donors, [false, true, true, false, false, false]);
+    const row = rows(app)[1];
+    assert(row.querySelector('.report').textContent.includes('Text, cells, slides and pictures are never taken from it'), 'hint');
+    Array.from(row.querySelectorAll('.report .btn')).find((b) => b.textContent === 'Use a healthy file from the same source').click();
+    const picker = Array.from(app.doc.querySelectorAll('input[type=file]')).find((input) => input.id !== 'file-input');
+    eq(picker.multiple, false);
+    const transfer = new app.w.DataTransfer();
+    transfer.items.add(new app.w.File([xlsx()], 'Last month.xlsx', { lastModified: 1700000000002 }));
+    picker.files = transfer.files;
+    picker.dispatchEvent(new app.w.Event('change'));
+    await waitFor(() => rows(app)[1].querySelector('.report') && rows(app)[1].querySelector('.report').textContent.includes('Last month.xlsx'), 30000, 'report to name the donor');
+    eq(app.violations, []);
+  } finally {
+    app.close();
+  }
+});
+
+test('ui: the export buttons hand over a text file and a sheet file made from the repaired output', async () => {
+  const app = await openApp();
+  try {
+    add(app, mixed());
+    await settled(app, 6);
+    const row = rows(app)[1];
+    row.querySelector('.row-main').click();
+    const button = (label) => Array.from(row.querySelectorAll('.report .btn')).find((b) => b.textContent === label);
+    button('Export text (.txt)').click();
+    await waitFor(() => app.captured.length >= 1, 20000, 'text export');
+    eq(app.captured[0].type, 'text/plain;charset=utf-8');
+    assert(app.captured[0].size > 0, 'text has content');
+    button('Export sheets (.csv)').click();
+    await waitFor(() => app.captured.length >= 2, 20000, 'csv export');
+    assert(app.captured[1].type.startsWith('text/csv') || app.captured[1].type === 'application/zip', app.captured[1].type);
+    eq(app.violations, []);
+  } finally {
+    app.close();
+  }
+});
+
+test('ui: a password-protected row asks for the password, refuses a wrong one, and opens with the right one without keeping it', async () => {
+  const app = await openApp();
+  try {
+    const file = await agileFile(docx(), 'open-sesame', { spin: 20 });
+    add(app, [{ name: 'Locked.docx', bytes: file.bytes }]);
+    await waitFor(() => rows(app)[0] && rows(app)[0].querySelector('.badge').textContent === 'Password needed', 30000, 'password prompt');
+    const row = rows(app)[0];
+    const input = row.querySelector('.report input[type=password]');
+    assert(input, 'password field');
+    eq(row.querySelector('.row-main').getAttribute('aria-expanded'), 'true');
+    eq(row.querySelector('.report label').htmlFor, input.id);
+    eq(app.doc.querySelectorAll('input[type=password]').length, 1);
+    assert(row.querySelector('.report').textContent.includes('never sent anywhere'), 'says where the password goes');
+    const form = input.closest('form');
+    form.requestSubmit();
+    eq(app.doc.activeElement, input);
+    input.value = 'nope';
+    form.requestSubmit();
+    eq(input.value, '');
+    await waitFor(() => rows(app)[0].querySelector('.report') && rows(app)[0].querySelector('.report').textContent.includes('did not open'), 30000, 'refusal');
+    eq(rows(app)[0].querySelector('.badge').textContent, 'Password needed');
+    const again = rows(app)[0].querySelector('.report input[type=password]');
+    assert(again, 'the field stays for another try');
+    again.value = 'open-sesame';
+    again.closest('form').requestSubmit();
+    await waitFor(() => rows(app)[0].querySelector('.badge').textContent === 'No problems found', 30000, 'file to open');
+    assert(!rows(app)[0].querySelector('input[type=password]'), 'no field once opened');
+    assert(!app.doc.body.innerHTML.includes('open-sesame'), 'password left in the page');
+    eq(app.violations, []);
   } finally {
     app.close();
   }

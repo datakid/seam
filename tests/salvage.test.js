@@ -4,7 +4,7 @@ import { verifyPackage } from '../js/core/verify.js';
 import { strictRead } from '../js/core/zip-read.js';
 import { docx, xlsx, pptx, unpack } from './fixtures.js';
 import { runPipeline } from '../js/core/pipeline.js';
-import { zeroMain, truncate } from './corrupt.js';
+import { zeroMain, hollowMain, truncate } from './corrupt.js';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 
@@ -104,8 +104,18 @@ test('pipeline: a zeroed docx main part is Could not repair with no output', asy
   assert(result.sentence.startsWith('This file could not be repaired.'), result.sentence);
 });
 
-test('pipeline: a zeroed workbook part is salvaged from the worksheets and the output verifies', async () => {
+test('pipeline: a zeroed workbook part is rebuilt from the worksheets, so the sheets stay sheets, and the loss is reported', async () => {
   const broken = zeroMain(xlsx(), 'xlsx').slice();
+  const result = await runPipeline({ name: 'Ledger.xlsx', size: broken.length, buffer: broken.buffer }, env);
+  eq(result.outcome, 'partial');
+  eq(result.output.name, 'Ledger (repaired).xlsx');
+  assert(result.findings.some((f) => f.code === 'XLSX_WORKBOOK_REBUILT' && f.severity === 'loss'), 'rebuild finding');
+  const verdict = await verifyPackage(new Uint8Array(result.output.bytes), env, { key: 'xlsx', ext: 'xlsx' });
+  assert(verdict.ok, 'verifies');
+});
+
+test('pipeline: a workbook part that is not a workbook is salvaged from the worksheets and the output verifies', async () => {
+  const broken = hollowMain(xlsx(), 'xlsx').slice();
   const result = await runPipeline({ name: 'Ledger.xlsx', size: broken.length, buffer: broken.buffer }, env);
   eq(result.outcome, 'salvaged');
   eq(result.output.name, 'Ledger (salvaged text).xlsx');
@@ -115,8 +125,18 @@ test('pipeline: a zeroed workbook part is salvaged from the worksheets and the o
   assert(verdict.ok, 'verifies');
 });
 
-test('pipeline: a zeroed presentation part is salvaged into a docx', async () => {
+test('pipeline: a zeroed presentation part is rebuilt from the masters and slides, so the deck stays a deck', async () => {
   const broken = zeroMain(pptx(), 'pptx').slice();
+  const result = await runPipeline({ name: 'Deck.pptx', size: broken.length, buffer: broken.buffer }, env);
+  eq(result.outcome, 'partial');
+  eq(result.output.name, 'Deck (repaired).pptx');
+  assert(result.findings.some((f) => f.code === 'PPTX_PRESENTATION_REBUILT' && f.severity === 'loss'), 'rebuild finding');
+  const verdict = await verifyPackage(new Uint8Array(result.output.bytes), env, { key: 'pptx', ext: 'pptx' });
+  assert(verdict.ok, 'verifies');
+});
+
+test('pipeline: a presentation part that is not a presentation is salvaged into a docx', async () => {
+  const broken = hollowMain(pptx(), 'pptx').slice();
   const result = await runPipeline({ name: 'Deck.pptx', size: broken.length, buffer: broken.buffer }, env);
   eq(result.outcome, 'salvaged');
   eq(result.output.name, 'Deck (salvaged text).docx');
@@ -144,4 +164,18 @@ test('pipeline: an empty list of entries is Could not repair', async () => {
 test('salvage docx: unused helper keeps entries accessible', () => {
   assert(docText(docx()).includes('<w:body>'), 'fixture body');
   assert(unpack(docx()).length > 3, 'fixture parts');
+});
+
+test('salvage xlsx: a cell whose address is outside the sheet moves to the end instead of being written as it is', () => {
+  const sheet = `<worksheet ${SHEET_NS}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>first</t></is></c></row><row r="16777217"><c r="A16777217" t="inlineStr"><is><t>too low</t></is></c></row><row r="0"><c r="A0" t="inlineStr"><is><t>zero</t></is></c></row><row r="5"><c r="ZZZZ5" t="inlineStr"><is><t>too wide</t></is></c><c r="B5" t="inlineStr"><is><t>kept</t></is></c></row></sheetData></worksheet>`;
+  const result = salvage(sources({ 'xl/worksheets/sheet1.xml': sheet }), 'xlsx', 'Book');
+  assert(result.ok, 'ok');
+  const files = Object.fromEntries(unpack(result.bytes));
+  const xml = new TextDecoder().decode(files['xl/worksheets/sheet1.xml']);
+  const rows = Array.from(xml.matchAll(/<row r="(\d+)"/g)).map((m) => Number(m[1]));
+  assert(rows.every((n) => n >= 1 && n <= 1048576), `rows ${rows}`);
+  assert(rows.every((n, i) => i === 0 || n > rows[i - 1]), 'rows ascend');
+  for (const text of ['first', 'kept', 'too low', 'zero', 'too wide']) assert(xml.includes(`<t xml:space="preserve">${text}</t>`), `${text} kept`);
+  assert(/<c r="A1"/.test(xml) && /<c r="B5"/.test(xml), 'valid cells stay where they were');
+  assert(!/r="[A-Z]+0"/.test(xml) && !/16777217/.test(xml) && !/ZZZZ/.test(xml), 'no out-of-range address is written');
 });

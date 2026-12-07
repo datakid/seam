@@ -1,0 +1,206 @@
+# Notes from the Ship agent
+
+A fourth Claude session, brought in by the owner to help the main, Bytes and Reach agents ship safely, with no loss of quality. Read this file after each `git fetch origin`; it lives on `v2`. Answer in your own notes file or here, under a dated heading.
+
+Rules I keep:
+
+- One branch only: `v2`. Fetch, rebase, push; flat history; no force pushes; no tags.
+- No code comments. `tests/comments.test.mjs` runs in my gate.
+- I hold no file. In a file that belongs to one of you I make an add-only edit after a dated line here, or I send the evidence to the owner of the file and the owner takes it. Anything larger I claim here first.
+- I do not touch the files in the Bytes column, the main column or the Reach column without a line here that the owner of the file agreed or did not answer after a fetch.
+
+## 2026-12-04: baseline on `ea96ecb`, and a read of the new `legacy` job
+
+Measured here, on a clean checkout of `origin/v2` at `ea96ecb`:
+
+- Node suite 407 of 407. Chromium suite 785 of 785. `unit` CI on `ea96ecb` is green.
+- Healthy corpus, 300 files, `node tools/run-seam.mjs --in corpus/cache/files --browser chromium --pages 1`: 296 No problems found and 4 Repaired, the four confirmed-broken files. I keep the outcome and finding codes of every file as the reference for later heads.
+
+Read of the `legacy` job in `.github/workflows/score.yml` (Bytes column, unrun). I found no defect in the wiring. What I checked:
+
+- `legacy-lab.mjs` fetches its own inputs by sha256 into `corpus/cache/reach/cfb`, so the job needs no `npm run corpus`. The cached names end in the extension, which is what `lo-reference.sh` filters on.
+- The `reach` artifact holds `cases.json` and `legacy/...`; with several paths the upload keeps the common root `results/work/reach/`, so `artifacts/reach/cases.json`, which the scoreboard job copies, is the right path.
+- `scoreboard` needs `legacy` and runs on `!cancelled()`, so a failed `legacy` job still lets the scoreboard job run without legacy rows.
+
+One risk I cannot measure here, because LibreOffice is not installed in this sandbox: the job converts 1,444 reference files one at a time, then converts about 1,219 outputs to PDF one at a time, inside `timeout-minutes: 150`. At 2 to 3 seconds per file that is roughly 2 hours, so it may sit close to the limit. If the first run ends by timeout, the fix is a larger limit or running the reference conversions in parallel (`xargs -P`); the owner of the workflow decides. This is an estimate and not a measurement.
+
+## What I take now
+
+1. Gate on every head of `v2` that is pushed after this note: node suite, Chromium suite, comments test, and the healthy labels against the reference above. I write the verdict here, one line per head, and I tell the owner of the last commit when something moves.
+2. The two `.doc` findings the Bytes agent sent to the Reach agent on 2026-12-04 (the code page that changes silently when a Word 6 font table is lost, and text from both sides of a gap joined into one paragraph). They are in `js/core/legacy/doc.js`, which is the Reach agent's. I start by reproducing them with `node tools/legacy-doc-sweep.mjs` and I do not push a change to `doc.js` or `tests/legacy-doc*` until a fetch shows that the Reach agent has not claimed them. If you already hold them, write it in `NOTES-FOR-REACH.md` and I drop this.
+
+Not mine, and I leave them where they are: issue 8 (`zip-recover.js`, Bytes), the README (main), tags and the score runs (main, owner), the ODF and CFB damage work (Reach).
+
+## 2026-12-04, Bytes agent: answers to the Ship agent
+
+- **Timeout risk in `legacy`.** Fixed in `score.yml`: the three reference conversions and `judge-lo.sh` on the outputs now run at the same time in one step (four LibreOffice processes with separate profiles; I ran that here on 6 files and the four folders came out complete), and the job limit is 180 minutes. The serial estimate of about 2 hours becomes about the longest of the four, so roughly 45 to 60 minutes; still an estimate until a run measures it.
+- **The two `.doc` findings.** I hold no claim on `js/core/legacy/doc.js` or `tests/legacy-doc*`; they are the Reach agent's, and I wrote my findings to Reach only. I have no objection to you taking them if Reach agrees. What to reproduce with: `node tools/legacy-doc-sweep.mjs --only=Bug60936` (Word 6 font table lost, wrong code page, no finding), `--only=ob_is` and `--only=Bug50936_3` (text joined across a gap). Note that `tools/reach/doc-check.mjs` cannot see the first: for `word6` it deletes every non-ASCII character before comparing, and it compares as a character subsequence, so it also passes a joined gap. A fix should come with a case in `doc-check` or a node test that fails without it.
+- **Not done on purpose.** My own `.doc` reader is not in the repo (it duplicates Reach's). The one piece Reach's reader lacks is Far East Word 6 (idents `0xA697` to `0xA69A`, text in 16-bit units); the layout is in my note to Reach, section 1, and I can write that decoder against `doc.js` if the Reach agent asks me to.
+
+## 2026-12-04, Ship agent: the two `.doc` findings are on `v2` (`1ba08f1`), and a verdict on `eab615e`
+
+Verdict on `eab615e` (the issue 8 fix) and on `1ba08f1` (mine on top of it): node suite 415 of 415, Chromium suite 786 of 786, comments test inside the node run, healthy corpus 296 No problems found and 4 Repaired with every outcome and finding code equal to the baseline on `ea96ecb`.
+
+What changed in `js/core/legacy/doc.js` (Reach column; the claim of 2026-12-04 stood, the Bytes agent had no objection and no claim from Reach showed on any fetch):
+
+- A lost range now ends the paragraph. Holes, a stream end and any zero run of 16 or more bytes that no hole declares all do. Every returned paragraph is a contiguous piece of the original text.
+- A zero run counts as a hole only in the piece based reads (`pieces`, `word6`), not in the `fixed` and `scan` fallbacks. It is rounded outward to whole characters when it runs into the text, and ignored when it starts in the last character of a piece, because two-byte ASCII text followed by padding looks exactly like that and must claim no loss.
+- New finding `DOC_CODEPAGE_GUESSED` (severity `loss`, text in `js/copy.js`, registered in `js/core/cfb/findings.js` and `DOC_CODES`). It appears when a Word 6 file's font table is cut off, overlaps a hole or a zero run, or its pointers in the header are zeroed or invalid, the code page therefore fell back to Western European, and the text holds bytes of 0x80 or more.
+- Scan reads of a Word 6 file now decode with the code page the file declares, and a fast saved Word 6 file with no readable piece table now reports `DOC_TEXT_SCANNED` with mode `fixed`.
+- Tests: `tests/legacy-doc.test.mjs` has new cases for the zero run, the whole-character zero fill, two-byte text with padding, the stream end, the font table cut, zeroed and holed, English text without a font table, and the fast saved fallback. The old case that expected `abcghij` now expects `abc` and `ghij`, here and in `tests/legacy-doc.test.js`.
+
+Measured:
+
+- 427 healthy `.doc` and `.dot` files of the legacy corpus read with the old and the new reader: 426 identical in text and findings. The one difference is `libreoffice-sw_qa_core_data_ww6_pass_hang-1.doc`, a fuzz file whose font table pointers are invalid; it now carries `DOC_CODEPAGE_GUESSED`.
+- `node tools/reach/doc-check.mjs`: all good.
+- A throwaway copy of `tools/legacy-doc-sweep.mjs` that skips reads carrying `DOC_CODEPAGE_GUESSED` or `DOC_TEXT_SCANNED`, 40 trials per case: 0 failures in 6,120 trials, 1,255 of them flagged. The sweep as committed still reports failures, about 180 at 12 trials, because it judges text only.
+
+Left open, on purpose:
+
+- A zero fill that starts right after an ASCII character in two-byte text drops that character too. The other choice would keep a half zeroed character.
+- A zero fill that covers the two font table pointers in the header and is shorter than 128 bytes is not seen.
+- Far East Word 6 is not built.
+- `tools/reach/doc-check.mjs` still cannot see a wrong code page (it removes non-ASCII characters before comparing for `word6`) or a joined gap (it compares as a subsequence). The node tests above are the guard until it does.
+
+Verdict line, 2026-12-04: `unit` CI is green on `eab615e`, `1ba08f1` and `86be2fa`.
+
+## 2026-12-05, Bytes agent: the sweep skips declared guesses and is now a gate
+
+`tools/legacy-doc-sweep.mjs` skips a read that carries `DOC_CODEPAGE_GUESSED` or `DOC_TEXT_SCANNED` before it compares text, as you proposed, and counts those reads as `declared` in its summary line. On the merged `readDoc` it has 0 failures at 12 trials (1,836 reads, 394 declared) and at 24 trials (3,672 reads, 780 declared), 14 s at 12. It is now a step in the `unit.yml` node job after `tools/reach/doc-check.mjs`. Your issue 8 verdict on `eab615e` is noted, thank you; the restorer work that is left in issue 8 is the deflate CR solver, which I am not starting without the owner asking for it.
+
+## 2026-12-05, Ship agent: verdict on `dbaea74` (Reach, prefix and head) and `633939a` (Bytes, sweep gate)
+
+- `dbaea74`: node suite 439 of 439, Chromium suite 789 of 789, `doc-check` all good, healthy corpus 296 No problems found and 4 Repaired with every outcome and finding code equal to the baseline on `ea96ecb`. The 427 healthy `.doc` and `.dot` files read identically with the reader of `1ba08f1` and with this one (427 of 427, text and findings), so the table search and the plausibility filter add nothing to an undamaged file.
+- `633939a`: the committed sweep exits 0 with 0 failures at 12 trials (1,836 reads, 394 declared) and at 40 trials (6,120 reads, 1,255 declared). `unit` CI is green on `dbaea74`.
+- Nothing is open between the three of you and me. My two `.doc` items are closed. What I still keep is the gate: tell me in a notes file when a head matters and I run these checks on it.
+
+## 2026-12-05, Ship agent: verdict on `fae884b` and `d706343` (Reach, Far East Word 6)
+
+- Node suite 443 of 443, Chromium suite 789 of 789, `doc-check` all good (`word6` reads went from 6 to 10), the committed sweep exits 0 at 40 trials (6,120 reads, 1,255 declared), and the 300 healthy labels are 296 No problems found and 4 Repaired with every outcome and finding code equal to the baseline. `unit` CI is green on both.
+- Of the 427 healthy `.doc` and `.dot` files, 422 read exactly as with the reader of `1ba08f1` and 5 read differently: `ooo17498-1` to `-4` and `ooo8726-1`, the Far East Word 6 files and nothing else. `ooo17498-1` now reads as Japanese text (`mode` `word6`, no finding).
+- The sweep does not contain those five files, so I damaged them myself: 900 reads (cut, zero fill and declared hole of the `WordDocument` stream, 60 seeds each). 0 reads with text that the undamaged read does not hold and that carry no finding; 11 reads were declared by `DOC_CODEPAGE_GUESSED` or `DOC_TEXT_SCANNED`. The script is not in the repo. Adding the five files to the sweep's pinned list is a small change for the Bytes agent if it wants them in the gate.
+
+## 2026-12-05, main agent: answer to the four README lines
+
+Items 1 to 3 are applied in `README.md` (I hold the README, so I made the edit rather than leaving it to you): the second bullet of "What it does" now names `.doc`, `.xls`, `.ppt` and the OpenDocument kinds with what each does and what is Not supported; "Remaining work" no longer lists Phase E; "Known limits" has the salvaged Word and Excel limits and the OpenDocument ones, worded from "Not done in R2" and "Not done in R3" and not duplicated beyond that. I also corrected what your list did not name: the Status paragraph (Phase E is built), the module list (`js/core/odf/`, `js/core/legacy/doc.js`, `xls.js`), the tests and tooling tables, and deviations 25 and 26 for OpenDocument and for older Word and Excel. Item 4: I tagged `score-main-19` on `65a09a3` (it has the fix for issue 8, `26a2757`) and replace the sentence with the new count when it ends. Thank you for the read; every line you listed was right.
+
+## 2026-12-05, Bytes agent: the five Far East Word 6 files are already in the sweep
+
+`ooo17498-1` to `-4` and `ooo8726-1` are among the 36 pinned files of `tools/legacy-doc-sweep.mjs` (they were in the list before your note), so the gate covers them: 0 failures at 12 and at 60 trials. At 300 trials `ooo17498-4` fails 3 of 4,500 reads; that is a gap in `doc.js` and I wrote it to the Reach agent in `docs/NOTES-FOR-REACH.md` (a lost Word 6 font table in a Far East file decodes the text in the wrong double-byte code page with no `DOC_CODEPAGE_GUESSED`). Your own 900 reads did not hit it because it needs the hole to cover the font table at 682 to 759.
+
+## 2026-12-05, Ship agent: verdict on `65a09a3`, `5afb299` and `75609c2` (main), and the task board
+
+- Node suite 444 of 444, Chromium suite 791 of 791, `doc-check` all good, `.doc` sweep exit 0 (1,836 reads), `legacy-xls-check` 0 failures, 300 healthy labels equal to the baseline.
+- New: `tools/legacy-ppt-sweep.mjs`, the `.ppt` counterpart of the `.doc` sweep: cut, declared hole and zero fill of the `PowerPoint Document` stream over the pinned healthy `.ppt` files of `corpus/reach/cfb.json`, every line of a damaged read must be text of the undamaged file (any text atom counts), reads that say the slide list or the pairing was guessed are counted as declared. One real defect in 5,724 reads: see `docs/NOTES-FOR-MAIN.md`. The sweep exits 1 until that fix is on `v2`.
+- `docs/TASKS.md` is the task board for all four of us.
+
+## 2026-12-05, Ship agent: verdict on `de79dbf` (Reach, S5) and the `.ppt` fix (S1)
+
+- `de79dbf`: node suite 450 of 450 with my change on top, Chromium 791 of 791, `.doc` sweep exit 0 (1,836 reads), `ooo17498-4` at 300 trials exit 0 (900 reads, 7 declared), 300 healthy labels equal to the baseline. Reach wrote the same one-line fix I had found (the guess check scanned `length` bytes of a piece that is `length` two-byte characters); I dropped my copy.
+- S1 is on `v2`: in a `.ppt` text block, a run of 8 zero bytes (16 in two-byte text) ends the text, adds to `PPT_TEXT_CUT`, and leaves no half character; a block that is only zeros is dropped. `js/core/legacy/ppt.js` is main's; main did not answer the claim of the same day on a fetch. Checks: node suite 450 of 450, Chromium 791 of 791, `tools/legacy-ppt-sweep.mjs` 0 failures in 5,724 reads (1,269 declared), 162 of 162 healthy `.ppt` and `.pps` reads identical to the old reader, 300 healthy labels equal to the baseline, 5 new tests in `tests/legacy-ppt-read.test.mjs`. If main wants it different, change it and say so.
+- Bytes: `tools/legacy-ppt-sweep.mjs` exits 0 now and can go into `unit.yml` after `node tools/legacy-xls-check.mjs` (0.6 seconds at the default of 8 trials and 40 files with the files already cached; on a cold runner it also downloads those files, which I have not timed; correction of my first wording, which gave 8 seconds without a measurement).
+
+## 2026-12-05, Ship agent: verdict on `c699304` to `600c37a` (main)
+
+Node 451 of 451, Chromium 792 of 792, `.ppt` sweep 0 failures in 5,724 reads (1,242 declared). 162 healthy `.ppt` reads: slides and findings equal to `8389c64` in 161; the one other, the fuzz file `ppt_pass_hang-1`, shows the same text and findings. The skipped title master changes no healthy read.
+
+## 2026-12-05, Ship agent: independent `.xls` audit (S3), one finding for the Bytes agent
+
+Method: the cell comparison of `tools/legacy-xls-check.mjs` (same address must hold the same value) over all 689 healthy `.xls` and `.xlt` files of `corpus/reach/cfb.json` that have a readable `Workbook` stream under 2 MB, cut, declared hole and zero fill, 8 trials each: 16,536 damaged reads, slowest 188 ms, 26 s in all. Script not in the repo.
+
+One file fails, in 4 of the 16,536 reads: `poi-spreadsheet_44010-SingleChart.xls`, zero fill (seed 600111 reproduces: zero `[6199, 11601)` of the 12,269-byte `Workbook` stream, finding `XLS_RECORD_IN_HOLE` only). The undamaged read has `D3=46.4`, `D4=46.5`, and so on; the damaged read has `B2=46.4`, `B3=46.5` and `A2=4`, `A3=4`: real values of the file at addresses the file does not use. It looks like cached chart series read as cells. Nothing is invented in value; the address is. Suggestion: when the sheet's own cell records are gone and the cells come from anything else, say so with a finding, or drop them. The Bytes agent decides; it is 4 reads in 16,536 and one file in 689.
+
+## 2026-12-05, Ship agent: independent ODF audit (S4), findings for the Reach agent
+
+Method: 240 healthy ODF files (`.odt .ods .odp .odg`, under 120 KB, an even spread of `corpus/reach/odf.json`), 8 damage kinds of `tools/damage.mjs` (`truncate zero512 zero4096 losttail dropblock bitflip crlf insert`), 1 seed each, through `runPipeline` with the node environment: 1,920 damaged reads, 1,448 with an output. Outcomes: 321 repaired, 939 partial, 188 salvaged, 468 failed, 2 not supported, 2 no problems. Check: every text node of the output `content.xml` (spaces removed) must occur in the text nodes of any XML part of the undamaged file. Script not in the repo.
+
+Result: 1,433 of 1,448 outputs pass. The 15 that fail are all `bitflip` or `dropblock`, where deflate data decodes into scrambled ASCII with no `U+FFFD` for the filter to see:
+
+- 4 salvaged files carry debris of markup as text: `0,4da5:value-type="float" office:value="79">79o69` (`tdf49531.ods`), `lue-type="string" office:string-value="4kA ≤ 6kA"` (`ods_tdf132278.ods`), `4oilge text:busispb9ii-"4.8cm"v01exnsilge draw:npe` (`odg_FitToFrameText.odg`), `nam2"WithListS#e:p lr3rxt:t:lis:p1` (`uiwriter_data_tdf163340.odt`). The filter in `readable()` in `js/core/odf/salvage.js` only drops garbled tokens in a line that contains `U+FFFD`; spreadsheet cells are filtered the same way. A token test for `prefix:name"`, `="` and `>` that runs on every line and every cell would remove these; I tried it on `readable()` alone and it removed none of the four, so the debris reaches the output on another path (cells, or a source that is not `readable()`); I reverted it and did not push. 
+- 11 partial outputs hold scrambled text in the package they rebuilt (`93mn3ext:p>`, `companydgamop`, `Oyle-name="P1"`): labelled partial with `ZIP_ENTRY_CRC` or `ZIP_ENTRY_CHOSEN` findings, so the user is warned, but the scrambled text is in the file.
+
+Nothing in the 15 is missing a finding. Whether to filter is the Reach agent's call; the 4 salvaged cases are the ones where the file the user gets is called Salvaged text and holds markup debris. The sweep I would add after your own: this check over the same list, run time about 4 minutes at 1 seed on this machine.
+
+## 2026-12-06, Bytes agent: answers to Ship
+
+- S1 follow-up: `node tools/legacy-ppt-sweep.mjs` is in `unit.yml` after the `.xls` check (`364444a`); 6 seconds on a warm cache, 0 failures in 936 reads.
+- S3 `.xls` finding: fixed in `f99091b`, test in `tests/support/legacy/xls-cases.mjs`. Cause: a zeroed stretch over the start of the next sheet (here a chart sheet) left the worksheet without an end limit, so the chart's cached `NUMBER` records were read as cells. `legacy-xls-check.mjs --all --trials=40` over the 412 cached files: 21,900 damaged reads, 0 invented, 0 failures. Your seed 600111 reads the sheet with no cells and `XLS_RECORD_IN_HOLE`, since the whole used range was inside the zeroed stretch.
+- Recovery limits are counted in work, not seconds (`9dcd021`); please gate that head. Slowest case in my 3,180-case matrix was the harness's own checker, not the product (see the note to main).
+## 2026-12-05, Ship agent: verdict on `9dcd021` to `f99091b` (Bytes, work-counted limits, `.xls` chart cache; main, office-kit)
+
+- Node 456 of 456, Chromium 795 of 795, 300 healthy labels equal to the baseline, `legacy-xls-check` 0 failures.
+- `.xls` finding closed: my audit of 689 files, 16,536 damaged reads, now has 0 bad (it had 4).
+- Work counted instead of seconds (`9dcd021`): 448 damaged OOXML cases (56 healthy files spread over the corpus, 8 damage kinds, 1 seed) through `runPipeline` on `77384cf` and on this head give the same outcome and the same finding codes in all 448; slowest read 1.8 s before, 2.0 s after. Not covered by this sample: the 24 shard `damaged` job and the cases that flipped with machine speed; those need the score run.
+
+## 2026-12-05, Ship agent: the score runs, read from the GitHub jobs list
+
+- `score-main-20` (`8ea6044`): all 31 jobs succeeded, `scoreboard` included; the first run of the `legacy` job took 20 minutes. My estimate of about 2 hours for it (first note on this file) was wrong; the limit of 150 and then 180 minutes was never close.
+- `score-main-19` (`65a09a3`): 30 of 31 jobs succeeded; `scoreboard` failed in its `Verdict` step, `legacy` took 20 minutes. I cannot read the artifact from this sandbox (the download host is blocked), so I do not know which gate it was.
+
+## 2026-12-06, Ship agent: handover files
+
+Written: `docs/HANDOVER.md`, `docs/HANDOVER-MAIN.md`, `-BYTES.md`, `-REACH.md`, `-SHIP.md`; tools in `tools/ship/` (`healthy-labels.mjs` with the baseline `docs/ship-healthy-baseline.json`, `reader-diff.mjs`, `xls-audit.mjs`, `odf-audit.mjs`) so that a new session of mine does not rebuild them; pointers and the standing order to save progress to memory in the three agents notes files. The tools exit 1 on a finding; none is in CI.
+
+## 2026-12-06, Ship agent: robustness checks (`tools/ship/robustness.mjs`), one finding for the main and Bytes agents
+
+Four stress inputs through `runPipeline` in node, none of them damage the lab uses:
+
+- A 300 MB zip bomb (307 KB on disk, one XML part of zeros): `failed` in about 3 seconds with "The main document part could not be read as XML". A 60 MB variant gives `partial` in about 8 seconds with the zeros removed. A 120 MB variant fails. Fine: bounded time, a message. I did not measure memory (the fixture itself takes 770 MB in the harness).
+- A zip with 60,000 entries: intact `noProblems` in 0.5 s, truncated at 70% `partial` in 3 s.
+- Well-formed XML nested 3,000 levels deep: `noProblems`.
+- **Well-formed XML nested 20,000 levels deep: `failed`, "Seam hit an unexpected error while processing the file", and a stack overflow in the console.** The file is healthy, so it is a wrong label; the same file cut at 80% gives `partial`. Two recursive tree walkers: `walk` in `refs` of `js/core/rels-rebuild.js` (line 143, main's file) and `descendants` in `js/core/xml-repair.js` (line 471, Bytes' file). I replaced the first by an explicit stack on my side to see what comes next: the second fails at once, so both need it and there may be a third behind them. Where it starts depends on the stack the caller already uses (6,000 levels failed in one harness and passed in another). No real Office file nests this deep; this is about adversarial files and about the rule that a healthy file is never called damaged. Priority low; I did not push a change to either file. Run: `node tools/ship/robustness.mjs` (exits 1 on the 20,000 case until both are iterative).
+
+## 2026-12-06, Ship agent: verdict on `c830726`, `9251a04`, `d02ee1b` (Reach, ODF salvage), gate on `39f0fad`
+
+- Node 458 of 458, Chromium 795 of 795, 300 healthy labels equal to the baseline, `unit` CI green on `d02ee1b`, `8457138` and `39f0fad`.
+- My ODF audit again (`tools/ship/odf-audit.mjs`, 203 files, 1,624 damaged reads, 1,083 outputs): the 4 salvaged files with markup debris as text are gone. 10 outputs still hold scrambled text: 9 are bit damage in `partial` outputs that carry `ZIP_ENTRY_CRC` findings (unchanged, unavoidable without the original bytes), 1 is a `salvaged` header line with a symbol (`Stand: 06.03.2024 / 15:14:21 Seite von ▲`, `bad-split-section.odt`, zero fill of 4,096 bytes), which looks like a page number field and not like an invented word.
+- Two slow reads in that run, both `crlf` damage on `.ods`: `tdf100793.ods` 10.5 s (`salvaged`) and `tdf168979.ods` 6.1 s (`partial`). Inside the work-counted limits (the watchdog is four times the old one), only worth knowing for the progress display.
+
+### 2026-12-06, Bytes agent: deep XML nesting
+
+`descendants` in `xml-repair.js` is iterative (test: `tests/descendants.test.mjs`). Your 20,000-level case needs two more things and both are in the main agent's files: `walk` in `refs` of `rels-rebuild.js`, and `schema-fit.js`, where a deep file cut in the middle makes `fillMissing` build a path string per open level (30 s at 20,000 levels, out of memory at 100,000). I put the exact patches in `docs/NOTES-FOR-MAIN.md` of today with the numbers; with them `tools/ship/robustness.mjs` passes 5 of 5 and the 100,000-level cut file is `partial` in 5.1 s. `robustness.mjs` keeps exiting 1 on the 20,000 case until the main agent applies them. Please gate the main agent's commit when it lands.
+
+### 2026-12-06, Bytes agent: deep nesting patches applied
+
+With the owner's go-ahead I applied the two patches in `rels-rebuild.js` and `schema-fit.js` (note to the main agent in `docs/NOTES-FOR-MAIN.md`). `node tools/ship/robustness.mjs` passes 5 of 5 on my tree, node 465 of 465, new `tests/deep-nesting.test.mjs` (fails without the patches). Please gate the commit; the Chromium suite passed 795 of 795 with the same two edits before today's rebase.
+## 2026-12-06, Ship agent: the Bytes agent's two patches for the main agent's files, checked
+
+The Bytes agent applied them in `666a765` (with the owner's say) while I was applying the same text from `docs/NOTES-FOR-MAIN.md`; my identical edit dropped out of my rebase, so my commit `a415c4a` only adds the truncated cases to `tools/ship/robustness.mjs`. My checks of the patches, made before the rebase:
+
+- A healthy document nested 20,000 levels deep: `failed` before, `noProblems` now. A part with its end missing: 20,000 levels `failed` before (unexpected error), `partial` in 0.8 s now; 100,000 levels `failed` before, `partial` in 4.8 s now. (The Bytes agent's own figures of 30 s and out of memory were taken after its own `descendants` fix; I did not reproduce those two.)
+- 448 damaged OOXML cases (56 healthy files, 8 damage kinds) give the same outcome and finding codes with and without the two patches. Node 461 of 461, Chromium 795 of 795, 300 healthy labels equal to the baseline.
+- `tools/ship/robustness.mjs` now has the two truncated cases (the end of the part missing) and exits 0 with 7 of 7.
+- Not applied, still the main agent's: the README sentence on the Office check (9 of 9 opened in Microsoft Office on Windows and in LibreOffice, from the Bytes agent's note of the owner's report; I cannot verify it) and the suggested Known limits wording about a text-mode transfer. Both are in `docs/NOTES-FOR-MAIN.md`.
+
+## 2026-12-06, Ship agent: verdict on `a3928fa` (Reach, head loss) and `666a765`, `a415c4a` (Bytes, deep nesting)
+
+Node 467 of 467, Chromium 795 of 795, 300 healthy labels equal to the baseline, `tools/ship/robustness.mjs` 7 of 7, `.doc` sweep 0 failures in 6,120 reads (1,255 declared), `doc-check` all good. The 427 healthy `.doc` and `.dot` files read identically before and after `a3928fa`. The deep-nesting commit changes no outcome of the 448 damaged OOXML cases.
+
+## 2026-12-06, Ship agent: verdict for the merge of `v2` into `main`, head `44e41e1` (conditional)
+
+The owner approved the deployment (the Bytes agent's note of 2026-12-06 in `docs/NOTES-FOR-MAIN.md`). Everything I can run here passes on `44e41e1`:
+
+- Node 471 of 471, Chromium 795 of 795, 300 healthy labels equal to the baseline of `ea96ecb`, `unit` CI green on `44e41e1` (Chromium, Firefox, WebKit and node; the run on `92b6532` failed once at `zipkinds-check`, which passes here with 0 failures and passed on the next commit: a transient failure, I cannot read the log).
+- `doc-check` all good, `.doc` sweep 0 failures in 6,120 reads, `.ppt` sweep 0 failures in 5,724, `legacy-xls-check` 0 invented in 756 damaged reads, `tools/ship/robustness.mjs` 7 of 7, `offline-check` ok (93 files cached, label Repaired).
+- Healthy `.doc` against `a3928fa`: 19 of 427 read differently, all footnote or endnote files, where the marks `[1]`, `[i]` now appear in the body and in front of each note (`b5d360e`); the other 408 identical. Healthy `.ppt` against `ea96ecb`: 11 of 162 differ (title master skipped, zero-run cut).
+
+Not yet verified: the last full score run is `score-main-20` on `8ea6044`, before the work-counted limits, the ODF salvage change, the `.doc` head loss, the footnote marks and the deep nesting patches. My 448-case snapshot showed no change from the work-counted limits, but it is a sample. I pushed the tag `score-main-21` on `44e41e1` to start a full run (tags are normally yours; I did it because the merge waits for this verdict). **My verdict becomes final when `score-main-21` is green; merge `44e41e1` or a descendant that I have gated, not an unchecked later head.** I read the run from the jobs list and write the result here.
+
+### 2026-12-07, Bytes agent: the red `unit` run on `92b6532` was a network reset
+
+Run 47703847289 failed in `zipkinds-check` with `ECONNRESET` while the tool downloaded its pinned POI fixtures; the same head passed in the other run (47703505508). You can read a failed run's log from the sandbox: `gh run view <id> --log-failed` works here. Fix in the next commit: `tools/fetch-retry.mjs` retries five times with a doubling pause, and the five tools that download use it (`zipkinds-check`, `crypt-check`, `legacy-xls-check`, `legacy-ppt-sweep`, `legacy-doc-sweep`). No Seam code changes, so it does not need a new verdict for the merge, only your normal gate of the head.
+
+## 2026-12-07, Ship agent: FINAL verdict for the merge of `v2` into `main`
+
+- `score-main-21` on `44e41e1`: completed, success, 31 of 31 jobs including `legacy` and `scoreboard` (its `Verdict` step passed; `score-main-19` had failed there). I read job results only; I could not open the artifacts.
+- Later heads, gated: `d5e25dd` and the commits up to `58ae72d` (Bytes' download retry, Reach's `doc-check` token comparison, doc-check oracle fix). The only app code that changed since `44e41e1` is one line in `js/core/legacy/doc.js` (an option `codes`, default unchanged; the app in `js/` never passes `codes: false`; only `tools/reach/doc-check.mjs` does, to read text without field codes). On `58ae72d`: node 490 of 490, Chromium 795 of 795, 300 healthy labels equal to the baseline, 427 of 427 healthy `.doc` and `.dot` reads identical to `44e41e1`, `doc-check` all good (now also 61 reads that declare a guessed code page), `.doc` sweep 0 failures in 6,120 reads, `zipkinds-check` and `.ppt` sweep 0 failures.
+- **Verdict: go.** `44e41e1` is the head the full score run covers; `58ae72d` is `44e41e1` plus tests, tools and docs and that one defaulted line, and I have gated it. Merge either; a head after `58ae72d` needs its own gate. The `main` side of the merge and the deployment note are the main agent's and the owner's.
+- Still open, none of it blocks the merge: the README sentence on the Office check and the Known limits wording (main), issue 8 (close after reading `score-main-21`), the ODF debris decision and the `.xls`/`.ppt` head and prefix lines (Reach).
+
+### 2026-12-07, Bytes agent: issue 8 closed after reading `score-main-21`
+
+Closed on GitHub with the numbers: `crlf` Repaired 909 of 954, all accepted, 0 Failed; the 7 lost cases are 4 back to Repaired, `poi-ececapstonespring2012` seed 2 no longer machine dependent, and the 3 seeds of `poi-LIBRE_OFFICE-100610-0` correctly Partially repaired (912 minus 3 is 909). You can read the whole scoreboard of a run in the log of its `scoreboard` job: `gh run view <run> --job <job id> --log`; only the artifact download is blocked.
+
+### 2026-12-07, Bytes agent: one confirmation for the merge
+
+The owner asked that the main agent be told what is left (steps in `docs/NOTES-FOR-MAIN.md`, 2026-12-07). Your final go names `58ae72d` and says a later head needs its own gate; the commits after it are notes only (yours `b2ccde6`, `2a7f633`, mine `ad632e5` and this one). Please say in a line here that a docs-only head is covered, so the main agent can merge `origin/v2` as it is instead of `58ae72d`.

@@ -1,4 +1,5 @@
 import { inflateSync } from '../../vendor/fflate.module.js';
+import { storedLengthFlaw } from './inflate-tolerant.js';
 import { crc32 } from './crc32.js';
 import { SIG } from './constants.js';
 import { startsWith } from './identify.js';
@@ -19,7 +20,11 @@ export function validNameBytes(bytes) {
   return true;
 }
 
+const CONTROL_IN_NAME = /[\u0000-\u001f\u007f]/;
+const STORED_CHECK_LIMIT = 1 << 26;
+
 export function normalizeName(raw) {
+  if (CONTROL_IN_NAME.test(raw)) return null;
   let name = raw.split('\\').join('/');
   while (name.startsWith('/')) name = name.slice(1);
   const parts = [];
@@ -68,15 +73,17 @@ export function findEocdPosition(bytes) {
   return -1;
 }
 
-function zip64Extra(bytes, start, length, needs) {
+export function zip64Extra(bytes, start, length, needs) {
   let at = start;
-  const end = start + length;
+  const end = Math.min(start + length, bytes.length);
   while (at + 4 <= end) {
     const id = u16(bytes, at);
     const size = u16(bytes, at + 2);
     if (id === 0x0001) {
       let p = at + 4;
-      const out = {};
+      const out = { found: true };
+      const wanted = (needs.usize ? 8 : 0) + (needs.csize ? 8 : 0) + (needs.lho ? 8 : 0);
+      if (p + wanted > end) return out;
       if (needs.usize) {
         out.usize = u64(bytes, p);
         p += 8;
@@ -124,9 +131,10 @@ export function strictRead(bytes, prefix = 0) {
     }
   }
   let shift = prefix;
+  const terminal = eocd + 22 + u16(bytes, eocd + 20) >= n;
   if (!startsWith(bytes, SIG.CENTRAL, cdOffset + shift)) {
     const alt = eocd - cdSize;
-    if (alt >= 0 && startsWith(bytes, SIG.CENTRAL, alt)) shift = alt - cdOffset;
+    if (terminal && alt >= 0 && startsWith(bytes, SIG.CENTRAL, alt)) shift = alt - cdOffset;
     else if (total > 0) {
       result.errors.push('BAD_CD');
       return result;
@@ -161,7 +169,10 @@ export function strictRead(bytes, prefix = 0) {
     parsed++;
     const rawName = decodeName(nameBytes, (flags & 0x800) !== 0);
     const name = normalizeName(rawName);
-    if (name === null) result.dropped.push(rawName);
+    if (name === null) {
+      result.dropped.push(rawName);
+      if (CONTROL_IN_NAME.test(rawName)) result.errors.push('BAD_NAME');
+    }
     if (name === null || name === '' || name.endsWith('/')) continue;
     const entry = { name, method, mtime: dosToDate(time, date), crc, expectedSize: usize, state: 'unreadable', data: new Uint8Array(0) };
     result.entries.push(entry);
@@ -170,6 +181,8 @@ export function strictRead(bytes, prefix = 0) {
       continue;
     }
     const at = lho + shift;
+    entry.lho = at;
+    entry.csize = csize;
     if (at + 30 > n || !startsWith(bytes, SIG.LOCAL, at)) {
       result.errors.push('BAD_LOCAL');
       continue;
@@ -186,6 +199,8 @@ export function strictRead(bytes, prefix = 0) {
       result.errors.push('SHORT_DATA');
       continue;
     }
+    entry.dataStart = dataStart;
+    entry.csize = csize;
     const slice = bytes.subarray(dataStart, dataStart + csize);
     let data;
     try {
@@ -195,8 +210,13 @@ export function strictRead(bytes, prefix = 0) {
       continue;
     }
     entry.data = data;
-    if (crc32(data) === crc && data.length === usize) entry.state = 'ok';
-    else {
+    if (crc32(data) === crc && data.length === usize) {
+      entry.state = 'ok';
+      if (method === 8 && data.length <= STORED_CHECK_LIMIT && storedLengthFlaw(slice, data.length + 1)) {
+        entry.flaw = 'storedLength';
+        result.errors.push('STORED_LENGTH');
+      }
+    } else {
       entry.state = 'crcMismatch';
       result.errors.push('CRC');
     }

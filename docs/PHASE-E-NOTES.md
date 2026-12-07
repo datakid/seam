@@ -1,0 +1,349 @@
+# Phase E notes
+
+Status of the Phase E work done by the Reach agent (R1 to R3 in `docs/PHASE-E-BRIEF.md`), and the places where it differs from the brief. The Bytes agent's E1 and E2 are not covered here.
+
+## R1: CFB container reader
+
+| Item | State |
+|---|---|
+| `js/core/cfb/read.js` | `readCfb(bytes)` reads a Compound File (MS-CFB): header, DIFAT, FAT, mini FAT, mini stream, directory tree, streams by path. Never throws. Returns findings plus every stream it can still read, with the byte ranges it could not (`holes`). API in `NOTES-FROM-REACH.md`. |
+| `js/core/cfb/route.js` | The dispatch for the legacy kinds (`LEGACY_DOC`, `LEGACY_XLS`, `LEGACY_PPT`, `CFB_UNKNOWN`). Until R3 it returns the same `notSupported` result as before; only the detected format can change, because it comes from the real top-level streams instead of a byte scan. |
+| `js/core/pipeline.js` | One import and the dispatch call, right before `if (identity.kind !== 'ZIP') return notSupportedResult(identity);`, where the main agent asked for it. |
+| `tests/cfb-read.test.mjs` | 25 Node tests: healthy v3 and v4 files (contiguous, scattered, FAT at the end, more than 109 FAT sectors), case-insensitive lookup, not-CFB input, truncation, a lost middle sector, the hole bound, FAT loops, shared chains, bad ids, an early end of chain, huge declared sizes, the version 3 high size bits, directory loops, orphans, a wrong first directory sector, bad header fields, a lost mini FAT, every truncation point, every damage kind (3 fixtures × 13 kinds × 12 seeds) and 4000 rounds of random bytes over the header, FAT and directory. |
+| `tests/cfb-route.test.mjs` | 5 Node tests for the format refinement. |
+| `tests/cfb-read.test.js` | 5 browser tests, including one through `runPipeline`; registered in `tests/runner.js`. |
+| `tests/support/reach/cfb-build.mjs` | A dev-only CFB writer: version 3 or 4, nested storages, mini streams, scattered sectors, FAT at the end, DIFAT. `olefile` opens its output in strict mode. |
+| `tools/reach/` | `cfb-reference.py` (dumps `olefile`'s view: streams, sizes, SHA-256, defects), `cfb-compare.mjs`, `cfb-index.mjs` (builds the manifest), `cfb-check.mjs` (downloads, runs the reference, compares). Dev only; nothing ships. |
+| `corpus/reach/cfb.json` | 1565 CFB files pinned by commit and SHA-256: Apache POI `test-data` at `47dcff7` and LibreOffice `*/qa/**` at `2e885d0`, the same commits as the healthy corpus. 1393 healthy, 172 damaged. |
+
+### How it reads damage
+
+- Every allocation is bounded by the file. The FAT covers at most four times the sectors the file holds. A stream's buffer stops at the end of the last sector of its chain that is in the file, so a truncated stream comes back shorter, never padded to its declared size. Holes inside a stream (sectors past the end of the file, then the chain comes back) are kept at their offsets and zero-filled, so a reader of fixed-size segments (E2, 4096-byte segments) stays aligned; their total may not exceed the bytes present, which caps a stream at twice what the file holds for it.
+- Chains are walked once each with a stamp per chain, so a loop ends the chain (`CFB_CHAIN_LOOP`) and a sector reached by two chains is reported (`CFB_CHAIN_SHARED`).
+- A FAT or mini FAT sector that is missing is only reported when a chain needs one of its entries (`CFB_FAT_MISSING`, `CFB_MINI_BROKEN`). A file cut inside padding or unused directory entries is not called damaged.
+- The DIFAT is positional: a free slot inside the declared FAT count leaves that FAT sector's entries unknown instead of shifting the rest. Stray values after the declared count are ignored without a finding, as `olefile` does (LibreOffice's `hang-*.ppt` fixtures have them).
+- A header that points at the wrong directory sector is recovered by looking for the `Root Entry` record. A root entry with the wrong type is still used as the root when it is entry 0 and has a valid child.
+- Valid stream entries that the tree no longer reaches are offered as `orphans` (not in `streams`), unless their chain is shared with a reachable stream, which is what a deleted stream looks like.
+- Version 3 ignores the high 32 bits of a stream size, as MS-CFB 2.6.3 recommends.
+
+### Measured
+
+| Check | Result |
+|---|---|
+| `node tools/reach/cfb-check.mjs` (1565 files from the pinned URLs) | 0 throws. 1393 of 1393 healthy files give the same stream paths, sizes and SHA-256 as `olefile` 0.47, and none of them gets a finding. 172 of 172 damaged files return `ok: true` with what could be read. |
+| Damaged files against `olefile`'s lenient read | On the 96 damaged POI files, 1136 of the 1157 streams `olefile` returns are returned identically. The 21 others are fuzzer files where `olefile` follows a looping chain to its declared size and the reader stops at the loop. |
+| Format refinement on the 1444 `.doc`, `.xls`, `.ppt` files in the set | `identify` names 29 wrongly (a `.ppt` with an embedded workbook is called XLS; upper-case stream names are missed). The real top-level streams name 17 wrongly, all fuzzer files. |
+| Speed | A 100 MB stream: 16 ms to parse and 53 ms to read with 512-byte sectors, 4 ms and 49 ms with 4096-byte sectors. |
+| Healthy labels (300 files, `tools/run-seam.mjs` on `origin/v2` and on the R1 head) | 300 of 300 identical outcomes and finding codes; 296 No problems found and 4 Repaired on both sides (the 4 are on `v2` already). |
+
+"Healthy" in this set means `olefile` opens the file in strict mode (`DEFECT_INCORRECT`), reads every stream without a parsing issue, and the name does not mark a fuzzer or crash file (`clusterfuzz-*`, `crash-*`, the 40-hex POI names and the like).
+
+### Differences from the brief
+
+- The brief does not ask R1 to touch the pipeline. It has to, because `tests/offline.test.mjs` requires every file under `js/` to be reachable from the page. The dispatch went in at the line the main agent named, and the only visible change is the detected format of a legacy file.
+- The fixtures are a separate manifest, `corpus/reach/cfb.json`, not `corpus/reach/manifest.json`, which R2 will use for the ODF fixtures it generates.
+
+### Not done in R1
+
+- No guessing of contiguous sectors when a FAT sector is lost; such a chain ends there. R3 may add it as an option if salvage recall needs it.
+- No scan for directory records beyond the root entry when the directory chain itself is broken.
+- Firefox and WebKit were not run locally (Playwright cannot download them in this workspace); `unit` CI ran all three, green.
+
+
+## R2: OpenDocument repair
+
+| Item | State |
+|---|---|
+| `js/core/odf/identify.js` | `odfIdentity(bytes)` finds an ODF package by its `mimetype` entry, its manifest root, or ODF part names in the central directory, before the generic ZIP check. Text, spreadsheet, presentation and drawing documents and their templates (`odt ods odp odg ott ots otp otg odm`) are handled. Charts, formulas, databases and images come back Not supported. |
+| `js/core/odf/repair.js` | `repairOdf` reads the package with the shared ZIP layers (`strictRead`, `recoverEntries`, `mergeCopies` for an added copy). It runs every XML part through the shared tolerant XML layers, chooses the document type, checks the mimetype and the manifest, rewrites the package, and checks the output again with `verifyOdf` before offering it. |
+| `js/core/odf/manifest.js` | `checkManifest` applies the ODF 1.2 manifest rules listed below and rebuilds what it must, keeping the original entries, attributes and root element, and gives a rebuilt or corrected manifest the `office:version` of the content. |
+| `js/core/odf/zip-audit.js` | `auditZip` looks for the ZIP irregularities that make LibreOffice refuse a package Seam's readers would accept: duplicate or case-folded names, unsafe names, local headers that disagree with the central directory (name, method, flag bits other than 1, 2 and 11, and CRC and sizes unless a data descriptor follows), a local header next to a data descriptor whose CRC or sizes are neither zero nor equal to the central directory's, a version 4.5 header with a 32-bit descriptor, wrong or stray data descriptors, overlapping entries, and data before the first entry or between the last entry and the end record. |
+| `js/core/odf/salvage.js` | When the package cannot be rebuilt, `salvageOdf` writes a new text document or spreadsheet from the paragraphs or table cells it can still read. The walks are iterative, so deeply nested damaged XML cannot overflow the stack. |
+| `js/core/odf/vocabulary.js` | `snapNamespaces` restores a damaged OpenDocument namespace name; `vocabularyIssue` says whether the root and the `office:` elements of a part are OpenDocument's. Both apply only to parts that were damaged. |
+| `js/core/odf/write.js`, `findings.js` | The writer (`mimetype` first and stored, the rest deflated) and the ODF finding codes. Copy is in `js/copy.js` under `copy.odf`. |
+| Shared edits | `js/core/identify.js` (one import, one call, one chip), `js/core/pipeline.js` (`await` on the existing `reachResult` line), the `accept` list in `index.html`, `js/copy.js` (`copy.odf`), one line in `tests/runner.js`. `js/core/cfb/route.js` is mine and sends ODF to `repairOdf`. |
+| Tests | `tests/odf-repair.test.mjs` (Node) and `tests/odf-repair.test.js` (browser). |
+| `tools/reach/` | `odf-gen.mjs` (fixtures), `odf-reference.py` (LibreOffice strict load), `odf-conform.py` (package checks without Seam), `odf-index.mjs` (the corpus manifest), `odf-check.mjs` (Seam in Node over a list), `odf-damage.mjs` (the damage lab and `results/work/reach/cases.json`). Dev only; nothing ships. |
+| `corpus/reach/odf.json` | The ODF files in LibreOffice `core` at `2e885d0`, the same commit as the healthy corpus, pinned by commit and SHA-256. |
+| `corpus/reach/manifest.json` | The fixtures `odf-gen.mjs` makes with LibreOffice from the healthy corpus. Each fixture records its source file, that file's licence and SHA-256, the producer and the command. The files themselves stay in `corpus/cache/reach/odf-gen/` and are never committed. |
+
+### The rules, and where they come from
+
+All of these are from OASIS ODF 1.2 Part 3, *Packages*, checked against the text at docs.oasis-open.org.
+
+| Rule | Source | What Seam does |
+|---|---|---|
+| `mimetype` is the first file, stored, with no extra field | §3.3 | When the package is rewritten anyway, it is written that way. Otherwise a wrong position, compression or extra field is not a reason to rewrite, because LibreOffice opens such files and the healthy rule says leave them alone. |
+| A package should have a `mimetype` file | §2.2.1(C) | Same: one is added when the package is rewritten for another reason. |
+| The `mimetype` content equals the manifest root's media type | §3.2 | A mismatch, or a `mimetype` that is not an ODF type, is fixed from the document body: the body family decides, and the mimetype, root, identity and file extension are tried in that order for the subtype. |
+| The manifest has a root `/` entry when there is a `mimetype` | §3.2 | Added or fixed (`ODF_MANIFEST_ROOT_FIXED`). |
+| The manifest version is 1.2 or later when the content says so, on the root element and on the `/` entry | §4.8.14.1, §4.8.14.2, and LibreOffice (below) | Both are set to the `office:version` of `content.xml` (`styles.xml`, `meta.xml` or `settings.xml` if the content has none) when Seam writes a manifest, and a stored version that differs is corrected (`ODF_MANIFEST_VERSION_FIXED`). A manifest that already agrees, or that gives the version only on the `/` entry or not at all, is left alone. |
+| Every file except `mimetype` and `META-INF/*` has exactly one entry; the manifest does not list itself or `mimetype` | §3.2 | Unlisted files get an entry (`ODF_MANIFEST_ENTRY_ADDED`), duplicates are removed, self-entries are dropped. |
+| Directory entries only for sub-documents | §4.3 | Directory entries are kept; sub-documents get their media type from their own content. |
+| No other files in `META-INF` than the manifest, signatures and the like | §2.2.1(E) | Not enforced. The pinned set has one healthy package with a stray text file in `META-INF`; LibreOffice opens it. Its two C2PA packages are a different case, see "Known gaps". |
+| Encrypted entries carry `encryption-data` | §3.4 | A package with encrypted entries is Not supported and left untouched. |
+| Signatures live in `META-INF/*signatures*` | §3.5 | Kept when only the container changes, since the signed bytes are the same; removed with `ODF_SIGNATURE_REMOVED` when content changes. |
+| Entries for files that are not there | not covered | Listed content that is gone (a picture, an object) is a loss (`ODF_LISTED_MISSING`) and the entry is removed. Listed caches LibreOffice rebuilds (`Thumbnails/`, `Configurations2/`, `layout-cache`) are removed silently, and only when the package is rewritten anyway. |
+
+Other rules:
+- Zero-length XML parts are left as they are (LibreOffice writes an empty `Configurations2/accelerator/current.xml`).
+- A `DOCTYPE` with only an external ID (old OpenOffice manifests) is ignored when checking that the XML is well-formed, and the original bytes are kept.
+- The old OpenOffice manifest namespace `http://openoffice.org/2001/manifest` is read like the OASIS one.
+- An XML part only goes through hole resolution when the ZIP layer spliced holes into it. U+E000, the hole marker, is a private-use character that real text uses.
+- A content part with no `office:body` after repair counts as missing content (`ODF_NO_CONTENT`), and Seam falls back to salvage. Before, this came out as a failed check of its own output.
+- The cut-back that looks for the last well-formed point in a truncated part stops after 32 MB of repair attempts (or one pass over the part, if that is larger), so a big damaged part cannot run for minutes.
+
+### What the spec does not say, and LibreOffice enforces
+
+Found with the damage lab, from 562 outputs LibreOffice refused in a strict load although every OASIS rule held. When `content.xml` says `office:version` 1.2 or later, LibreOffice (`SvXMLImport::IsODFVersionConsistent`, `xmloff/source/core/xmlimp.cxx` at `2e885d0`) requires the version the package reports to equal it, and `ZipPackage.cxx` takes that version from the `/` entry or, without one, from the root element of the manifest. A rebuilt manifest that said `1.2` for a `1.3` document was refused with "Inconsistent ODF versions in content.xml and manifest.xml!". Tested with five variants of one file: no version, version on the root element only, on the `/` entry only, and on both, all load when they equal the content's version or are absent. Seam now writes the content's version.
+
+Local headers: `ZipFile.cxx` `readLOC_Impl` compares more than Seam's readers need. The audit now covers the flag bits (every bit but 1, 2 and 11 must match the central directory), the CRC and sizes next to a data descriptor (zero, or equal to the central directory), and version 4.5 headers with a 32-bit descriptor. Without these, two bit flips in the lab were called No problems found while LibreOffice refused the file.
+
+### Damage that keeps the XML well-formed
+
+In a deflate stream, one flipped bit in a literal byte is copied by every later back-reference. The lab produced `urndoasis:names:...` for `urn:oasis:names:...` (18 declarations in one part), `office:document-stymes` for `office:document-styles`, `office:masterlstyles` for `office:master-styles`, and `xhl` for `xml` in the declaration. Each part is still well-formed XML, but LibreOffice refuses the file. Two rules, both applied only to a part that was damaged (its ZIP entry did not check out or its XML needed repair), so a healthy part is never judged on its names:
+
+- A namespace declaration on the root whose value is not one of the twenty OpenDocument namespace names (ODF 1.2 Part 1, section 1.5) is replaced by the one name it differs from by at most two characters, when there is exactly one (`ODF_NAMESPACE_FIXED`, Repaired). The same applies to the manifest.
+- A part whose root is not `office:document`, `document-content`, `-styles`, `-meta` or `-settings`, or that has an element in the office namespace that the schema does not define (28 names), is treated as lost (`XML_UNRECOVERABLE`) like any part that cannot be repaired. A lost `styles.xml` loses the formatting but not the text. A lost `content.xml` goes to salvage.
+
+Names are not guessed: the namespace list is closed and short, the element names are not.
+
+A `draw:image` whose `xlink:href` names a file that is not in the package makes LibreOffice refuse the whole document, with or without a manifest entry for the file, while LibreOffice opens the same document without the image. Seam removes the `draw:image`, and the `draw:frame` too when nothing else is in it (the schema needs a frame to have content), when the package is rewritten anyway (`ODF_IMAGE_DROPPED`, a loss; the missing file itself is `ODF_LISTED_MISSING`). A picture stored in the content as `office:binary-data` is kept. Other dangling references (sounds, linked objects) are still only reported (`REF_DANGLING`).
+
+### Known gaps in the rules
+
+Eight of the 76 pinned `core` files that the strict load refuses come back No problems found from Seam, because they follow the package rules. They are LibreOffice's own test files, and the installed LibreOffice (24.2.7) is older than the `core` commit they come from. Two (`tdf-metainf-manifest-declared.odt` and `-undeclared.odt`) hold a `META-INF/content_credential.c2pa` entry; the first loads once that entry is removed. One (`tdf163364.ods`) has no `mimetype` and a directory entry first: adding the `mimetype`, or removing the directory entries, makes it load, but two healthy files in the set have no `mimetype` either, so no rule that fits only this one was added. One is `vaidator-fine-libreoffice-no-open.odt`, a file LibreOffice names as valid and not openable. One crashes LibreOffice (`tdf169541_two_data_mapping.ods`). Three were not looked at further (`tdf163818.odg`, `tdf163343.odp`, `invalid_ooo3_2_doc1.odt`).
+
+### Measured
+
+Judged by LibreOffice 24.2.7.2, which is also the producer of the fixtures. The pinned files are from `core` at `2e885d0`.
+
+Healthy ODF: 2,858 files, 306 fixtures from `odf-gen.mjs` and 2,552 of the 2,628 pinned `core` files. Healthy means that the strict load (`RepairPackage` false) opens the file, it is not empty, and `odf-conform.py` finds no package issue. False alarms: 0. All 2,858 are No problems found and none is rewritten.
+
+Damage lab (`node tools/reach/odf-damage.mjs all`): the 13 `tools/damage.mjs` kinds, 2 seeds each, on half of the 306 fixtures per kind, 3,956 cases. The labels use the scoreboard's names; Failed is `unrecoverable` in `cases.json`.
+
+| Damage | Cases | No problems | Repaired | Partially repaired | Salvaged | Failed | Outputs refused | Median recall | Recall 1.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| truncate | 299 | 0 | 8 | 189 | 21 | 81 | 0 of 218 | 1.000 | 188 of 218 |
+| zero512 | 300 | 0 | 0 | 189 | 35 | 76 | 0 of 224 | 1.000 | 183 of 224 |
+| zero4096 | 305 | 0 | 0 | 143 | 56 | 106 | 0 of 199 | 1.000 | 145 of 199 |
+| losttail | 306 | 0 | 9 | 196 | 59 | 42 | 0 of 264 | 1.000 | 199 of 264 |
+| head | 289 | 0 | 69 | 175 | 21 | 24 | 0 of 265 | 1.000 | 249 of 265 |
+| crlf | 318 | 0 | 297 | 19 | 2 | 0 | 0 of 318 | 1.000 | 314 of 318 |
+| bitflip | 325 | 2 | 7 | 162 | 18 | 136 | 0 of 187 | 1.000 | 161 of 189 |
+| insert | 312 | 0 | 85 | 202 | 11 | 14 | 0 of 298 | 1.000 | 277 of 298 |
+| dropblock | 313 | 0 | 8 | 210 | 34 | 61 | 0 of 252 | 1.000 | 217 of 252 |
+| prefix | 306 | 0 | 299 | 7 | 0 | 0 | 0 of 306 | 1.000 | 306 of 306 |
+| suffix | 279 | 279 | 0 | 0 | 0 | 0 | 0 of 0 | 1.000 | 279 of 279 |
+| concat | 290 | 0 | 286 | 4 | 0 | 0 | 0 of 290 | 1.000 | 290 of 290 |
+| padzero | 314 | 0 | 18 | 254 | 22 | 20 | 0 of 294 | 1.000 | 254 of 294 |
+| all | 3,956 | 281 | 1,086 | 1,750 | 279 | 560 | 0 of 3,115 | 1.000 | 3,062 of 3,396 |
+
+- Outputs refused by the strict load: 0 of 3,115. Refused by `tools/judge-lo.sh` (`--convert-to pdf`, 60 s limit): 0 of 3,115, none timed out.
+- Damaged inputs called No problems found that LibreOffice refuses: 0. The 281 No problems are 279 `suffix` files (bytes appended after the end record) and 2 `bitflip` files that LibreOffice still opens.
+- Recall is the share of the pristine text's tokens found in the output. Median by label: No problems 1.000, Repaired 1.000, Partially repaired 1.000, Salvaged 0.004. 3,062 of the 3,396 judged cases (outputs and No problems) keep all the text.
+- Salvaged is the weak spot: 218 of 279 recover under half the text. Every salvaged case has `ODF_NO_CONTENT`, meaning the document body is gone, and what is left is the text of master pages and headers in `styles.xml` (a truncated `.odp` gives "Click to edit Master title style"). The follow-up after "Not done in R2" changes this: such reads are Failed now.
+- Failed (560): every one has `ODF_NO_CONTENT`, the document body cannot be read at all. `bitflip` (136), `zero4096` (106), `truncate` (81) and `zero512` (76) cost the most.
+- Pinned `core` files, all 2,628 in Chromium: 2,560 No problems found, 17 Repaired, 19 Partially repaired, 28 Not supported (10 of them encrypted), 4 Failed. The 8 named under "Known gaps" are among the No problems found.
+
+Gates on the head: `node --test` 342 of 342; `node tools/run-suite.mjs` (Chromium) 741 of 741; healthy labels over the 300 files with `tools/run-seam.mjs --pages 1` on `origin/v2` (`90cc7e7`) and on the head: 300 of 300 same outcome and finding codes, 296 No problems found and 4 Repaired both times.
+
+Size and time. `js/core/odf` is 60,567 bytes (16,701 gzipped when each file is compressed alone) in 8 files. All of `js/` grows from 759,139 to 824,392 bytes, and from 174,760 to 193,373 gzipped as one stream, which counts the shared edits (`js/copy.js` 4.4 KB, the rest under 1 KB). In Chromium on a 2-CPU workspace, one page: pinned healthy files take a median of 3 ms (p95 20, p99 52, max 787); the 3,956 damaged files a median of 58 ms (p95 239, p99 1,230). The slowest is 11 s for a 608 KB `.ods` that holds a 25 MB `content.xml`; the sampled peak heap went past 1.3 GB on one slow case. 16 of the 3,956 take over 3 s: 11 are from `LIBRE_OFFICE-116306-0`, 4 more are `crlf` cases and 1 is a `bitflip`.
+
+### Differences from the brief
+
+- The brief names LibreOffice headless through `tools/judge-lo.sh` as the judge. The lab judges with a strict UNO load (`odf-reference.py`, `RepairPackage` false, a watchdog), which is stricter than `--convert-to`, and the same outputs also went through `judge-lo.sh`: both give 0 refused. No change to `judge-lo.sh` was needed.
+- "Confirm every rule against the OASIS ODF 1.2 schema and the manifest rules": the package rules are checked against Part 3 as in the table. Two rules are LibreOffice's and are not in the spec (the manifest version and the local header checks, under "What the spec does not say"). The vocabulary lists come from Part 1; Seam does not validate a document against the RELAX NG schema.
+- The fixtures are made with `soffice --convert-to` from files already in the corpus (306, producer LibreOffice 24.2.7.2). The tests build their packages in code. `corpus/sources.json` is not edited: the pinned files use its existing `libreoffice` source, and the licence of each fixture is in `corpus/reach/manifest.json`.
+- Pipeline: `reachResult` is awaited, since `repairOdf` reports progress and runs the shared ZIP and XML layers. The `accept` list in `index.html` has the nine ODF extensions.
+- The installed LibreOffice (24.2.7) is older than the pinned `core` commit, so the rules that cite LibreOffice source (`ZipFile.cxx`, `ZipPackage.cxx`) were read from the pinned commit and tested on 24.2.7. Where they differ, 24.2.7 is the judge.
+
+### Not done in R2
+
+- Encrypted ODF is Not supported. Signatures are kept for container-only changes and removed when content changes.
+- Flat OpenDocument XML (`.fodt` and the like) and charts, formulas, databases and images (`.odc .odf .odb .odi`) are not handled.
+- Salvage writes a text document or a spreadsheet. Presentations and drawings become a text document with one paragraph per text paragraph. No styles, pictures, formulas or tracked changes.
+- A reference to a missing file is only dropped for `draw:image`. Other dangling references are reported.
+- The vocabulary check covers the `office:` namespace only; a damaged name in `text:`, `table:` or `style:` is not checked, and the lab found none that LibreOffice refused.
+- The 8 pinned files above, and any damage LibreOffice 24.2.7 refuses for a reason that is not in the package rules or the ones in this section.
+- Firefox and WebKit were not run locally; `unit` CI runs all three.
+
+### R2 follow-up: a damage sweep over the salvage path
+
+`node tools/reach/odf-sweep.mjs` (Node only, no browser) runs the 306 fixtures through `runPipeline` with the 13 damage kinds of `tools/damage.mjs`, 2 seeds each, 7,956 reads. Options: `--seeds`, `--sample`, `--kinds`, `--only`, `--ids <file>`, `--shard i/n`, `--out <jsonl>` and `--report a.jsonl,b.jsonl` (merge shards without running). For each output, or for a damaged input called No problems found, it takes the tokens of `content.xml` and `styles.xml` and compares them with those of the undamaged file. A token that is a piece of an undamaged token is a fragment (a cut word, not counted). One with U+FFFD marks its own damage (not counted). The rest is invented text: markup (`="`, `/>`, a namespace prefix) or other words. The table says whether the part carries `ZIP_ENTRY_CRC`, whose sentence is "The checksum of this part does not match. It was kept and may contain damaged data."
+
+First run, before any change: 554 of 7,956 reads were Salvaged, and in 344 of them every word of the output was in `styles.xml` only (the master page of a presentation, the default header and footer of a spreadsheet: "Click to edit Master title style", `<number>`, "???", "Page 1"). The body was gone and Seam still said Salvaged. Of the 554, 473 had not one word that only the body holds. Median recall of the body text over the Salvaged reads was 0.
+
+Changes in `js/core/odf/salvage.js` (and one line in `repair.js`):
+
+- Text of `styles.xml` goes through `masterParagraphsOf`. Presentations and drawings give nothing (their master text is the template). For text and spreadsheets only the paragraphs of a header or footer count, the cached value of a field (page number, sheet name, date, title) is left out, and a paragraph that had a field and has two words or fewer is dropped ("Page 1", "(???)"). Real header text ("Quarterly figures for the board") stays. When the body is lost and nothing real is left, the read is Failed.
+- `readable` drops a token that is a piece of markup (`="`, `">`, `/>`, `</`, `prefix:name=`, an entity such as `&gt;`) in any line, not only in lines with U+FFFD, and drops the whole line when it has three such tokens, or two and a tenth of its tokens. This runs on spreadsheet cells too.
+
+Second run, same 7,956 reads:
+
+| | Salvaged | Failed | Reads with invented text | of which with `ZIP_ENTRY_CRC` |
+|---|---|---|---|---|
+| before | 554 | 1,105 | 41 | 28 |
+| after | 78 | 1,581 | 37 | 22 |
+
+The 476 reads that moved from Salvaged to Failed are the 473 above and 3 whose text was only markup remnants. The other 78 Salvaged reads carry text of the body or real header text. The healthy files are untouched (salvage runs only after a repair has failed): 300 of 300 labels the same, and the sweep's `noProblems`, `repaired` and `partial` columns are equal to before.
+
+What is left, 37 reads (0.5 %), by cause:
+
+- A flipped bit or inserted bytes inside a deflated part (22 reads, all with `ZIP_ENTRY_CRC`): the decoder goes on after the damage and its output has wrong letters ("Thirecond" and "Fourthcond" in `testPPT-3`; `<text:s/>Style4c/>` in `tdf123705` where the file has `<text:s/>Describe the activity)`) or pieces of tag text. The label is Partially repaired or Salvaged with the checksum finding. The decoder is the Bytes agent's (`inflate-tolerant.js`, `inflatePartial` in `zip-recover.js`): the bytes it writes just before its first error come from bits it was already reading out of step.
+- A hole or a zero run inside a text node that removes the tags between cells joins the neighbours into one word (`ZeitÃ¼berschneidungPausen6h`; the `Ã¼` is in the undamaged file). 3 reads.
+- Pieces of a header whose field was removed ("A/" from "A/<page number>"). 5 reads, all `tdf91095`.
+- Tag text left as text, in one Salvaged read (`Sheet>`) and 6 Partially repaired ones, with no checksum finding. 7 reads.
+
+None of these 15 carries `ZIP_ENTRY_CRC`; I have not checked each against the other loss findings. The same sweep over 220 of the pinned `core` files (`--dir`, 13 kinds, 1 seed, 2,860 reads): Salvaged 23, Failed 654, Partially repaired 1,145, Repaired 812, No problems found 223 (220 of them `suffix`); 10 reads with invented text (0.35 %), 6 of them with `ZIP_ENTRY_CRC`. The Ship agent's independent audit (240 files, 1,920 reads) found 1,433 of 1,448 outputs clean and 4 Salvaged outputs with markup debris; those four files give no debris after this change (8 kinds, 12 seeds each). The sweep's exit code is 1 while any read has invented text without `ZIP_ENTRY_CRC`; it is not a CI gate yet.
+
+## R3: older Word files, and the check of the three legacy readers
+
+| Item | State |
+|---|---|
+| `js/core/legacy/doc.js` | `readDoc(streams)` reads the text of a Word 97 to 2003 file (and Word 6 and 95) from the `WordDocument` stream and the `0Table` or `1Table` stream, and returns `{ status, paragraphs, findings, stats }`. It never throws and allocates nothing from a size the file declares. |
+| `js/core/cfb/legacy.js`, `findings.js` | `salvageDoc` turns the read into a verified `<name> (salvaged text).docx` with `buildDocx` and `verifyPackage`, labels it Salvaged with `SALVAGE_TEXT_ONLY`, and carries the reader's findings. A protected file is Not supported, a file with no text is Failed. |
+| `js/core/cfb/route.js` | One line sends a resolved `LEGACY_DOC` to `salvageDoc`. The `.xls` line is the Bytes agent's (`xlsResult`) and `.ppt` stays in `pipeline.js` (`pptResult`). |
+| `js/copy.js` | `copy.legacy`: the Salvaged sentence, the Failed sentence, the encrypted sentence and the `DOC_*` and container findings. |
+| `tools/reach/doc-check.mjs` | Pinned files, fidelity of the `.docx`, and the truncation and hole sweep (CI step proposed in the notes). |
+| `tools/reach/legacy-lab.mjs` | Runs Seam over every legacy file in `corpus/reach/cfb.json` (`.doc`, `.dot`, `.xls`, `.ppt`), writes the outputs for the judges and the rows of `results/work/reach/cases.json`, and prints recall per kind against LibreOffice. `legacy-text.mjs` holds the token readers it and `doc-check.mjs` share. |
+| Tests | `tests/legacy-doc.test.mjs` (Node, 25) and `tests/legacy-doc.test.js` (browser), with `tests/support/reach/doc-build.mjs` building Word files in code. |
+
+### How `.doc` is read
+
+- The FIB (file information block) gives the flags (`fComplex`, `fEncrypted`, which table stream), the lengths of the stories (`ccpText`, footnotes, headers, comments, endnotes, text boxes, header text boxes) and the offset of the Clx. The Clx holds the piece table: for each run of characters, where it sits in the `WordDocument` stream and whether it is 8-bit (cp1252) or UTF-16LE.
+- Text is cut by story. The body comes first; footnotes, endnotes and text boxes follow it, each after an empty paragraph. A footnote reference in the body is written `[1]`, an endnote reference `[i]` (roman), and the same mark stands in front of the text of that note (see "R3 follow-up: note marks"). Headers, footers, comments and header text boxes are used only when nothing else has text, because they are mostly repeated boilerplate.
+- Controls: `\r` ends a paragraph, a cell or row mark (`\x07`) ends a table paragraph, `\x0b` is a line break, `\x0c` a page or section break, `\x09` a tab. A field keeps its result and drops its instruction. Picture and object placeholders, the characters U+FFFE and U+FFFF, and lone surrogates are dropped; they cannot be written into XML.
+- Damage. A byte range the CFB reader marked as a hole removes only the characters that lie in it (`DOC_TEXT_LOST`, with the count). A stream that ends early gives the text before the end (`DOC_TEXT_SHORT`). The table stream has two names; when the one the FIB points to is gone or has no piece table, the other is tried (`DOC_TABLE_OTHER`). When no piece table can be read, the text is read from the range the FIB names in `fcMin` and `fcMac` (`DOC_TEXT_SCANNED`, `fixed`), and when that gives nothing, from runs of printable text at least 24 characters long (`scan`). A field-begin mark lost in a hole would let the field's instruction text show; the next separator with no begin takes the text back to the hole.
+- Word 6 and 95 (nFib 101 to 105) keep 8-bit text in a code page. The page is chosen from the Macintosh flag, then from the font table's charset bytes and the document language. A double-byte page (GBK, Big5, Shift-JIS, Korean) is used only when at least a quarter of the text bytes are above 0x7f; without that rule a German file with one Japanese font in its table was read as Shift-JIS. Fast-saved Word 95 files keep a piece table inside the `WordDocument` stream; with the "extended characters" flag set, its pieces follow the Word 97 rules.
+- Far East Word 6 (FIB identifiers `0xA697` to `0xA69A`) stores each character as a 16-bit unit: a high byte of 0 is a single byte, `0x10` a single cp1252 byte, anything else a double-byte character in the document's code page. The page is the language id of the FIB when it names a double-byte one, else the first double-byte charset of the font table, else the one the identifier suggests (`A699` is used for GBK and for Big5 files, so it comes last); a damaged font table with no usable language id makes the read say `DOC_CODEPAGE_GUESSED`.
+- The output has one paragraph per paragraph of the file and no formatting. The report says so on every result, and says what is carried (footnotes, endnotes, text boxes after the body) and what is not.
+
+### Measured
+
+Corpus: the 487 `.doc` and `.dot` files and the 737 `.xls` and 220 `.ppt` files pinned in `corpus/reach/cfb.json` (LibreOffice `core` at `2e885d0`, Apache POI test data). Judge: LibreOffice 24.2.7.2. The recall reference is LibreOffice's own conversion of the same file: `--convert-to txt` for `.doc` (25 s limit), `--convert-to xlsx` for `.xls`, `--convert-to pptx` for `.ppt`. Recall is measured on the salvaged outputs that have a non-empty reference (400 of 426 `.doc`, 642 of 644 `.xls`, 135 of 149 `.ppt`; the others have none because LibreOffice produced no text for them or timed out). It is the share of the reference's whitespace-separated tokens found, in order, in Seam's output (`tools/text-extract.mjs` `recall`); numbers are compared to 15 significant digits.
+
+| Kind | Files | Salvaged | Failed | Not supported | Salvaged outputs loaded by LibreOffice | Recall median | p10 | Mean | At least 0.99 |
+|---|---|---|---|---|---|---|---|---|---|
+| `.doc`, `.dot` (Reach) | 487 | 426 | 58 | 3 | 426 of 426 | 1.000 | 0.750 | 0.917 | 286 of 400 |
+| `.xls` (Bytes) | 737 | 644 | 86 | 7 | 644 of 644 | 1.000 | 0.963 | 0.969 | 515 of 642 |
+| `.ppt` (main) | 220 | 149 | 52 | 19 | 149 of 149 | 1.000 | 0.714 | 0.922 | 86 of 135 |
+
+- No file threw. The slowest `.doc` read in the sweep took 117 ms. All 1,444 rows (487 + 737 + 220) are in `results/work/reach/cases.json`; `judges.oxml` is `null` for all of them, because the Open XML SDK judge is CI only and no workflow runs it on these outputs yet.
+- `.doc`, 363 files that are not named after a fuzzer: median 1.000, mean 0.940, 276 at 0.99 or more. The 47 below 0.9 are list and chapter numbering (LibreOffice writes "1.", "a)" and the Chinese list labels; the file only holds the numbering definition), footnote and endnote marks, conditional-field results that LibreOffice evaluates. Measured before the Far East Word 6 reader of the follow-up; the five Word 6 Far East files (`ooo17498-1` to `-4`, `ooo8726-1`) that were among the 47 now read at recall 1.00. The 37 fuzzer-named files: median 0.950, mean 0.695.
+- `.xls`: of the 642 files with a reference, the 206 with no formulas, no 1904 date system and no damage finding are 1.000 on every file. The 422 with formulas have a mean of 0.960, because LibreOffice recalculates the formulas of files that Excel did not save and Seam keeps the stored result. The 12 files with damage findings have a mean of 0.836.
+- `.ppt`: 24 of 135 are under 0.9. I did not look at why; the reader is the main agent's.
+- Failed `.doc` (58): 43 have no damage finding and no readable text (an empty body, or a body that is only list labels); 14 have a damaged container as well (7 where the text was looked for by scanning, 3 where the file ends early, 4 with nothing else); 1 ends early. The 3 Not supported are password-protected.
+
+Checks on the reader (`node tools/reach/doc-check.mjs --all --ref=<LibreOffice txt exports>`): over all 487 files, 6,480 truncations and 6,480 punched holes, applied to the `WordDocument` stream and to the two table streams, produced 0 reads with text that an undamaged read of the same file does not hold (that read is `readDoc(streams, { everything: true })`: every story, field instructions visible). The `.docx` of all 425 salvaged `.doc` files is well-formed XML in every part and holds exactly the reader's tokens. Without arguments the tool checks 22 pinned files: status, mode, character count, paragraph count and a SHA-256 of the text.
+
+What the sweep found, each now fixed and tested: U+FFFE and U+FFFF in wide text made the `.docx` fail verification (the reader said ok, the pipeline said failed); a file whose only text was whitespace was called ok; a hole over a field-begin mark made the instruction text visible; and a Word 6 file with a Japanese font in its table was decoded as Shift-JIS.
+
+Healthy labels over the 300 files (`tools/run-seam.mjs --pages 1`): see the notes for the final run against `origin/v2`.
+
+Budget. `js/core/legacy/doc.js` is 19,462 bytes (5,643 gzipped alone), `js/core/cfb/legacy.js` 2,752 and `findings.js` 410; `js/copy.js` grows by 1,876 bytes. `readDoc` reads the 482 files that have a `WordDocument` stream in 280 ms in Node.
+
+### Differences from the brief
+
+- Judges: LibreOffice judged every salvaged output (`tools/judge-lo.sh`, 60 s limit, no timeouts). The Open XML SDK judge has not run on them. `.github/workflows/**` is the Bytes agent's; the step is proposed in `NOTES-FROM-REACH.md`.
+- The brief gives Reach all the wiring. The Bytes agent wired `.xls` (`xlsResult`, with its copy in `copy.legacyXls` and severities in `report.js`) and the main agent wired `.ppt` (`pptResult`, called from `pipeline.js`) while I worked on `.doc`. I kept both as they landed. Their finding is `SALVAGE_TEXT_ONLY`, and the `.doc` result uses the same one, with its sentence in `copy.legacy.salvaged`.
+- The output names differ by kind: `(salvaged text).docx`, `(salvaged text).pptx` and `(salvaged).xlsx`.
+- The `.doc` reader returns plain strings, not `{ text, bold }`: nothing in the file is read for formatting.
+
+### Not done in R3
+
+- Formatting of any kind: styles, bold, tables as tables, lists as lists, pictures, headers and footers (except as a fallback), comments, tracked changes, macros, fields as fields.
+- Text that the file does not hold: automatic numbering, bullets, page numbers, the evaluated result of a conditional field.
+- Password-protected files (RC4 and the XOR obfuscation): Not supported, as in the brief.
+- A file whose FIB identifier is neither Word 97's nor Word 6 and 95's: read only through the table or scanning fallbacks of the follow-up below, never through the header.
+- The Open XML SDK judge on the outputs; see "Differences".
+
+## R3 follow-up: damage at the start of a compound file
+
+The main agent's damage lab found two kinds that no legacy reader could survive, because the file was no longer recognised as a compound file: `prefix` (an error page of 250 bytes in front) and `head` (the first 512 or 4096 bytes replaced by random bytes). Before this, none of the 4,876 damaged copies of the `.doc`, `.xls` and `.ppt` files that Seam salvages undamaged was salvaged: 3,454 were Not supported, 1,414 Failed, and 8 were taken for a damaged ZIP package and Repaired as one, wrongly.
+
+### What was added
+
+- `readCfb` looks for the signature in the first 64 KiB when the file does not start with it, skips what is in front (`CFB_PREFIX_DATA`, with the byte count) and reads on from there. A file that does start with the signature is never searched, so a signature inside a stream is not taken for the start of the file.
+- When the header is not a header, `readCfb` rebuilds one (`CFB_HEADER_REBUILT`):
+  - Sector size 512 or 4096: the first `Root Entry` found on a sector boundary says where the directory is; when both sizes fit, the one whose FAT sectors mark themselves (`0xFFFFFFFD` at their own number) wins.
+  - FAT sectors are the sectors whose 128 (or 1,024) entries are all valid sector numbers or the special values and that show chains (runs of consecutive numbers), a `0xFFFFFFFD` mark, or, as a weaker sign, plenty of distinct numbers. Their order is read from the content: a FAT sector for sectors `r*128..` holds mostly `i+1+r*128`; failing that, the marks must point at FAT sectors; failing that, sector order, and only when the number of such sectors fits the free places.
+  - A sector with chains but no mark whose numbers are all below the size of the mini stream is the mini FAT, not a FAT sector; when several such sectors exist, the one that starts a chain of exactly the length the mini stream needs and whose FAT entry is in use is taken. Of several `Root Entry` sectors, the one the rebuilt FAT marks as used is the directory (an entry counts as a root only if it has a name, so a block of stream data that happens to start with a type byte of 5 is not one).
+  - Older copies of the FAT or the directory are common in files written by Apache POI and LibreOffice (an earlier version of the file, left behind in sectors that are now free). Several FAT sectors can claim the same place, so the set of FAT sectors is chosen as a whole: a self-mark that contradicts the order the entries show is not trusted, a sector that another FAT sector lists as "FAT sector" beats one that nobody lists, and a copy that calls a sector with FAT contents "data" loses to one that calls it "free".
+  - Where the FAT says nothing (`UNKNOWN`, as opposed to "free" or "end"), a chain is continued as if contiguous, for the directory only while the next sector still looks like directory entries, for streams only inside the file and over sectors nobody has claimed (`CFB_CHAIN_GUESSED`). This only happens after a rebuild, so a healthy or otherwise damaged file reads exactly as before.
+- `identify` finds a compound file behind a prefix (before the ZIP and HTML branches would claim it) and one without its header (a `Root Entry` on a 512-byte boundary, tried last, only for files that nothing else recognised).
+- `readDoc`: a damaged FIB no longer reads as encrypted (the flag counts only when the identifier is a Word one), and when the FIB cannot be used the piece table is searched for in the table streams (`DOC_TEXT_SCANNED`, mode `table`; all stories in character order, so footnotes and headers are mixed in). In that mode a paragraph is kept only if it is mostly printable ASCII, or mostly one script; the rest is counted as lost. Without that filter the lab showed random bytes returned as text and called Salvaged.
+- Reports: `LEGACY_PREFIX_REMOVED` ("Skipped N bytes of extra data in front of the file.") and `LEGACY_HEADER_REBUILT`, both noted. The generic container count no longer includes them or the signature error that a rebuild explains.
+
+### Measured
+
+`node tools/reach/legacy-damage.mjs --kinds=prefix,head --seeds=2`, over the 1,444 pinned legacy files, each damaged twice per kind with `tools/damage.mjs`; compared with the undamaged salvage of the same file (identical means the same text tokens, in order).
+
+| Kind | Format | Damaged files | Before | After: Salvaged | After: identical to undamaged |
+|---|---|---|---|---|---|
+| prefix | `.doc` | 854 | 0 | 854 | 854 |
+| prefix | `.xls` | 1,288 | 0 | 1,288 | 1,288 |
+| prefix | `.ppt` | 298 | 0 | 298 | 298 |
+| head, 512 bytes | `.doc` | 427 | 0 | 419 | 417 |
+| head, 512 bytes | `.xls` | 644 | 0 | 644 | 642 |
+| head, 512 bytes | `.ppt` | 149 | 0 | 147 | 146 |
+| head, 4096 bytes | `.doc` | 427 | 0 | 151 | 53 (recall of the rest: median 1.0, p10 0.62 over all `.doc` head files) |
+| head, 4096 bytes | `.xls` | 644 | 0 | 9 | 0 |
+| head, 4096 bytes | `.ppt` | 149 | 0 | 56 | 55 |
+
+Nothing threw and there was no `INTERNAL_ERROR`. The `.doc` head files with 512 bytes damaged that are still not salvaged (8 of 427) are small or broken originals (most are fuzzer-made files of a few KiB whose directory holds no usable root once the header is gone, and in four of the 4,096-byte cases the damage covers the whole file). The two `.ppt` ones are of the same kind. The other damage kinds of the lab, measured over 14,440 rows against v2 before this change, did not get worse in 14,438 and got better in 1,298 (a bit flipped in the header is the main gain); the two that got worse were `zero512` cases, one of which is fixed (table mode now falls back to the scan when it finds no plausible text) and one fuzz-made `.doc` where table mode reads 48 % of the text and the old scan 64 %.
+
+Why 4096 bytes cost so much: those bytes are the header and the first seven sectors, which for Word, Excel and PowerPoint files is where the document stream starts (the Word header, the Excel workbook globals, the first PowerPoint records) and, in small files, where the directory and the FAT are. For `.doc` the text of a small file is inside them: the reader returns what is left and counts the rest as lost. For `.xls` the Bytes agent's reader needs the workbook globals, which are gone; that is not something the container can give back.
+
+Gates on this change: `cfb-check` (the R1 comparison with olefile over 1,565 files) unchanged at 1,393 healthy files read exactly and 172 damaged files read; `doc-check --all` clean (6,480 + 6,480 trials, 0 reads with text the undamaged read does not hold); healthy labels 300 of 300 unchanged (296 No problems found, 4 Repaired); node 431 tests, Chromium 789.
+
+Sizes: `read.js` 35,480 bytes (9,373 gzipped, was 23,491 and 6,350), `doc.js` 21,851 (6,245 gzipped, was 19,462 and 5,636), `identify.js` 6,354 (2,049 gzipped), `legacy.js` 3,250 (1,249 gzipped).
+
+### Not done
+
+- A directory that is itself destroyed. No file name, no stream: nothing to read (the unit tests build such a file on purpose).
+- Contiguity is a guess. A fragmented stream whose FAT sector is lost reads wrong sectors; the report says the chains were guessed, and for `.doc` the checks that follow (piece table inside the stream, text that is mostly printable) keep most of the wrong data out, but not all of it.
+- A prefix that is not an error page of under 64 KiB: the signature is looked for in the first 64 KiB only.
+- `.xls` and `.ppt` after a 4096-byte head: the readers are the Bytes agent's and the main agent's.
+
+## R3 follow-up: `.xls` and `.ppt` after a lost start, and what the `.doc` reader does with noise
+
+Board line "damage coverage for `.xls` and `.ppt` after a lost head or prefix". `tools/reach/legacy-damage.mjs` now counts, for every damaged read that has an output, the tokens the output holds that the undamaged read does not (and that are not a piece of the undamaged text; for `.doc` also not text that the reader finds in the headers, notes and boxes of the same file). A read with such tokens is a read with invented content. A change of code page (`DOC_CODEPAGE_GUESSED`) is declared and not counted.
+
+### Measured
+
+`node tools/reach/legacy-damage.mjs --kinds=prefix,head --seeds=2`, 1,444 pinned files, 2 seeds per kind, 3,414 damaged reads of files that Seam salvages undamaged.
+
+| Kind | Format | Reads | Salvaged | Failed | Not supported | Identical to undamaged | Reads with invented content |
+|---|---|---|---|---|---|---|---|
+| prefix | `.doc` | 850 | 850 | 0 | 0 | 850 | 0 |
+| prefix | `.xls` | 1,288 | 1,288 | 0 | 0 | 1,286 (2 have no output in both reads) | 0 |
+| prefix | `.ppt` | 314 | 314 | 0 | 0 | 314 | 0 |
+| head (512 or 4096 bytes) | `.doc` | 850 | 561 | 259 | 30 | 471 | 15 |
+| head | `.xls` | 1,288 | 653 (and 1 Repaired) | 490 | 144 | 641 | 1 |
+| head | `.ppt` | 314 | 219 | 41 | 54 | 218 | 0 |
+
+No read threw and none had `INTERNAL_ERROR`. After a prefix every read is the same as the undamaged one. After a lost head, Failed is the honest answer when the first sectors held the only text, and Not supported ("Unknown file") is what a 4096-byte head gives when it took the directory with it: no stream name is left to tell Word from Excel from PowerPoint, and the file is never taken for a wrong kind.
+
+### What was changed
+
+- A stored compound file inside a stream is not the start of the file. A `.ppt` keeps older revisions of the show as embedded compound files in its `PowerPoint Document` stream. After a lost head, `identify` and `readCfb` took the first signature they found, 1,000 bytes into that stream, as the start of the file, and read the embedded file instead (the old text, or nothing). The signature now counts only where the bytes in front of it end on a 512-byte boundary of the whole file (`(length - at) % 512 === 0`) or the file length is not a multiple of 512 (a prefix). `.ppt` head files identical to the undamaged read: 216 of 219 before, 218 of 219 now; reads with invented content: 2 before, 0 now. Test: `identify: a stored compound file inside a stream is not the start of the file when the header is lost`.
+- `readDoc` takes `{ rebuilt }` (the route sets it when the container reported `CFB_HEADER_REBUILT`). Then a 512-byte sector of the Word stream with 208 or more different byte values is noise, not text, and is a hole: random bytes have 221 on average (spread 4.5), and the rule changes the read of 1 of the 481 undamaged `.doc` and `.dot` files of the corpus when it is forced on (a fuzzer-made Word 6 file whose text is scrambled bytes); no sector of real text of any script in the other 480 reaches 208. A lost head of 4096 bytes is replaced by random bytes in the lab, and before this the reader returned them as text in 28 of 850 reads (Greek-looking or Hangul-looking runs, a PNG colour profile string, XMP markup, rows of `ÿ`). Now: 15 reads, and the ones that are left are a short real fragment (`1:2`, `39/1`), real text that the undamaged read did not have (`ofz19065`, `ofz34749-1`, whose undamaged read is itself scrambled), and `Bug50955` seed 0, a Russian novel in which 16 lost characters (`DOC_TEXT_LOST`, declared) join words into 184 new tokens), and the rest are one to three short tokens (`,`, `К`, `0-2`, `1:2`, `39/1`) that the undamaged read leaves out.
+- The last-resort scan for text and the fixed-range read drop what is not words: a run needs at least 60 % of its characters in words of 3 letters or digits, spaces, or a line of one repeated mark (`____`); a run with XML tags, `xmlns`, an XMP packet header or `ICC profile` is metadata of an image; a paragraph that is one repeated high character (rows of `ÿ` from a free FAT sector read as text) is fill. The table-mode check of the first R3 follow-up uses the second and third rule too.
+- Effect on the `.doc` head files (850 reads from 425 salvaged originals, 427 before: two fuzzer-made files that Seam salvaged as scrambled text are now Failed undamaged too): Salvaged 573 → 561, Failed 249 → 259, Not supported 32 → 30; the 15 reads that lost their output held only junk (recall 0 against the undamaged text) except one fuzzer file; recall of the rest: median 1.000, p10 0.62 → 0.76. Healthy files are untouched: the rules apply to a rebuilt header or to the scan, and `doc-check --all` (6,480 reads), the sweep (9,180 reads at 60 trials, 1,900 declared, 0 failures), the 300 healthy labels (300 of 300 unchanged) and the Chromium suite (795 of 795) are the same as before.
+
+### Not done
+
+- The scrambled text in a `.doc` that the undamaged reader already returns as text (fuzzer-made `ww6` and `ofz` files): a paragraph that looks like random bytes in a healthy read is still returned. A test with the same rules over the 30,822 paragraphs of the 1,444 corpus reads flags 601 of them, 311 for repeated characters (`xxxx`, `zzzz` in real test documents), so the rule would have to know more than the text. Not done.
+- A `.xls` whose head and directory are gone and that holds a Word document as an embedded object: `identify` finds `PK` at byte 4,351, takes it for a ZIP behind 4,351 bytes of garbage, and the read is a Repaired `.docx` of the embedded document, not of the workbook (`poi-spreadsheet_angelo.edu_..._19555-nsse-2011-multiyear-benchmark.xls`, head seed 1; the one `.xls` read with invented content in the table). The text is real and the label says Repaired. Telling the two apart needs evidence of a compound file where no directory is left (the length is a multiple of 512 and FAT-like sectors are there); I did not add a guess of that kind for 1 read in 1,288.
+- `.xls` head: 144 reads are "Unknown file" and 490 Failed. The workbook globals sit in the first sectors, and the Bytes agent's reader needs them. Counts in `NOTES-FROM-REACH.md`.
+
+## R3 follow-up: note marks
+
+Board line "footnote and endnote marks". Before, a note's text sat after the body with no sign of where it belonged.
+
+- `readDoc` (mode `pieces`, Word 97 and later) reads the four note lists of the FIB (`PlcffndRef`, `PlcffndTxt`, `PlcfendRef`, `PlcfendTxt`, pairs 2, 3, 46 and 47) from the table stream. A list counts only if its character positions rise one by one, stay inside the story, and the reference list and the text list have the same length; otherwise that kind of note has no marks and reads as before.
+- The reference character (`0x02`) at a listed position in the body becomes `[n]` for footnotes and `[i]`, `[ii]`, ... for endnotes. The first `0x02` inside each note's range of the note story gets the same mark, so `(` `0x02` `)` at the start of a note becomes `([2])` and the number is where the file put it, not at the start of the paragraph. The number is the place of the note in the file's list, not the number Word shows (Word restarts by section or page and leaves out notes with a custom mark); it is the same number in both places, which is what links them.
+- A listed position that is one before the reference character is taken for it (7 of the 50 notes of `forcepoint50-rows-1` are written that way); every mark is used once. A reference that was lost to a hole leaves the other notes with their own numbers, because the number comes from the list and not from counting what survived.
+- Measured on the corpus: 19 of the 378 files read in `pieces` mode carry notes; in all 19 every mark that is in the body is also in front of its note and the other way round (checked by counting each mark over the whole output: every number occurs twice). `doc-check --all` compares damaged and undamaged text with the marks left out (`[1]`, `[i]` are added text by construction, and the undamaged oracle has none): 0 reads with text the undamaged read does not hold, 6,480 + 6,480 trials. Sweep 9,180 reads, 0 failures, 1,900 declared; 300 of 300 healthy labels unchanged; node 469, Chromium 795.
+- Not done: custom marks (`*`, `†`) are text in the body and stay as they are; the number of a note is not Word's when Word restarts numbering; notes in text boxes and in headers have no marks; Word 6 files (`word6` mode) have no note lists that Seam reads.

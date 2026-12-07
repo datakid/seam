@@ -98,7 +98,7 @@ for (const fmt of ['docx', 'xlsx', 'pptx']) {
       if (c.id === 'C8') {
         eq(result.outcome, 'partial', dump());
         assert(found.includes('REL_REMOVED'), dump());
-        assert(found.includes(fmt === 'docx' ? 'DOCX_IMAGE_REMOVED' : 'PPTX_IMAGE_REMOVED'), dump());
+        assert(result.findings.some((f) => f.code === 'REF_REMOVED' && f.data.loss === 'image'), dump());
         await checkOutput(result, fmt);
         return;
       }
@@ -122,14 +122,17 @@ for (const fmt of ['docx', 'xlsx', 'pptx']) {
         return;
       }
       if (c.id === 'C12') {
-        assert(['salvaged', 'failed'].includes(result.outcome), `outcome ${dump()}`);
-        if (result.outcome === 'salvaged') await checkOutput(result);
+        if (fmt === 'docx') eq(result.outcome, 'failed', dump());
+        else {
+          eq(result.outcome, 'partial', dump());
+          assert(found.includes(fmt === 'xlsx' ? 'XLSX_WORKBOOK_REBUILT' : 'PPTX_PRESENTATION_REBUILT'), dump());
+          await checkOutput(result, fmt);
+        }
         return;
       }
       if (c.id === 'C18') {
-        eq(result.outcome, 'repaired', dump());
-        assert(found.includes('XML_REENCODED'), dump());
-        await checkOutput(result, fmt);
+        eq(result.outcome, 'noProblems', dump());
+        assert(!found.includes('XML_REENCODED'), dump());
       }
     });
   }

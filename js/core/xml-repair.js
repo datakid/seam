@@ -120,10 +120,32 @@ export function scan(text, collect = true) {
   };
   const stats = { autoClosed: 0, strayClosed: 0, dupAttrs: 0, quotedAttrs: 0, droppedAttrs: 0, escaped: 0, dropped: 0, trailingContent: 0 };
   const stack = [];
+  const places = new Map();
+  const pushOpen = (name) => {
+    const list = places.get(name);
+    if (list) list.push(stack.length);
+    else places.set(name, [stack.length]);
+    stack.push(name);
+  };
+  const popOpen = () => {
+    const name = stack.pop();
+    places.get(name).pop();
+    return name;
+  };
   const n = text.length;
   let i = 0;
   let rootSeen = false;
   let cut = n;
+  const events = [];
+  let seen = 0;
+  let mark = 0;
+  const watch = () => {
+    const total = stats.autoClosed + stats.strayClosed + stats.dupAttrs + stats.droppedAttrs + stats.escaped + stats.dropped;
+    if (total !== seen) {
+      seen = total;
+      if (events.length < 256) events.push(mark);
+    }
+  };
   let ended = false;
 
   function openText(raw) {
@@ -134,6 +156,8 @@ export function scan(text, collect = true) {
   }
 
   while (i < n) {
+    watch();
+    mark = i;
     if (text[i] !== '<') {
       let j = text.indexOf('<', i);
       if (j === -1) j = n;
@@ -240,16 +264,17 @@ export function scan(text, collect = true) {
         stats.strayClosed++;
         continue;
       }
-      const at = stack.lastIndexOf(name);
+      const list = places.get(name);
+      const at = list && list.length > 0 ? list[list.length - 1] : -1;
       if (at === -1) {
         stats.strayClosed++;
         continue;
       }
       while (stack.length - 1 > at) {
-        push({ t: 'close', name: stack.pop() });
+        push({ t: 'close', name: popOpen() });
         stats.autoClosed++;
       }
-      push({ t: 'close', name: stack.pop() });
+      push({ t: 'close', name: popOpen() });
       if (stack.length === 0) {
         if (!onlyTrivia(text, i)) stats.trailingContent = 1;
         i = n;
@@ -275,7 +300,7 @@ export function scan(text, collect = true) {
       stats.droppedAttrs += tag.found.droppedAttrs;
       push({ t: 'open', name: tag.name, attrs: tag.attrs, self: tag.self });
       rootSeen = true;
-      if (!tag.self) stack.push(tag.name);
+      if (!tag.self) pushOpen(tag.name);
       else if (stack.length === 0) {
         if (!onlyTrivia(text, i)) stats.trailingContent = 1;
         i = n;
@@ -292,12 +317,14 @@ export function scan(text, collect = true) {
     i++;
   }
 
+  watch();
   const unclosed = stack.length;
-  while (stack.length > 0) push({ t: 'close', name: stack.pop() });
+  while (stack.length > 0) push({ t: 'close', name: popOpen() });
 
   return {
     tokens,
     stats,
+    events,
     hasRoot: rootSeen,
     unclosed,
     truncated: ended || unclosed > 0,
@@ -355,6 +382,7 @@ export function repairXml(text) {
   return {
     text: serializeTokens(result.tokens),
     stats: result.stats,
+    events: result.events,
     hasRoot: result.hasRoot,
     unclosed: result.unclosed,
     truncated: result.truncated,
@@ -440,10 +468,24 @@ export function elementChildren(node, local) {
 }
 
 export function descendants(node, local, out = []) {
-  for (const child of node.children) {
+  const stack = [];
+  let list = node.children;
+  let at = 0;
+  for (;;) {
+    if (at >= list.length) {
+      if (stack.length === 0) break;
+      at = stack.pop();
+      list = stack.pop();
+      continue;
+    }
+    const child = list[at++];
     if (child.type !== 'el') continue;
     if (local === undefined || localName(child.name) === local) out.push(child);
-    descendants(child, local, out);
+    if (child.children.length > 0) {
+      stack.push(list, at);
+      list = child.children;
+      at = 0;
+    }
   }
   return out;
 }
