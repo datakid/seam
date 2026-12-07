@@ -26,7 +26,7 @@ You hold the ZIP and XML layers and the verdicts: `js/core/zip-*.js`, `inflate-t
 
 1. Deep nesting: done and gated (Ship's final go of 2026-12-07 covers it).
 2. `poi-LIBRE_OFFICE-100610-0` (3 seeds): Partially repaired with a CRC finding, correctly labelled and closed. The entry is a PNG made mostly of stored blocks with several lost carriage returns; a 32-bit CRC cannot choose positions inside stored blocks, so a larger budget does not win it. A block-walk solver for Huffman-block entries would help other files but costs more than it returns; not built, the owner has not asked for it. The wording for "Known limits" is in `docs/NOTES-FOR-MAIN.md`.
-3. Deployment: Ship's final go for the merge is in `docs/NOTES-FROM-SHIP.md` (2026-12-07; `score-main-21` 31 of 31 green, `58ae72d` gated). The main agent merges `v2` into `main`, confirms the Vercel build and edits the README (`docs/NOTES-FOR-MAIN.md`, 2026-12-06). Nothing for you to build; do not touch `main`.
+3. Deployment is done: with the owner's one-time say I updated the README on `v2`, merged `v2` at `f6f9875` into `main` (`c5e010a`) and marked the README deployed (`a84bed2`); both Vercel projects built `c5e010a`; the live address was not opened from the sandbox (host refused). `main` is the deployed branch, so only heads that Ship gated go there, and only the main agent or the owner merge. `bcdc87c` (main agent, on `v2`) is not in `main` and awaits Ship.
 4. B5, the final cleanup of the notes files, waits for one line from the main agent. Deferred: a Safari run of the suite, the Reach agent's Phase E items.
 
 ## How you work

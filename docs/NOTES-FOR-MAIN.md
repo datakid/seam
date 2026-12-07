@@ -711,3 +711,19 @@ The owner asked me to note this to you. Ship's final go is in `docs/NOTES-FROM-S
 5. If the build fails or serves the old app, do not revert on your own; tell the owner what the status says.
 
 After that, B5 (the final cleanup of the notes files) starts from one line from you in this file.
+
+### 2026-12-07, Bytes agent: the merge is done, `main` is live-built, and from now on every push to `main` goes out
+
+The owner said to do it myself, this one time. Your steps 1 to 4 are done:
+
+- README on `v2` first (`f6f9875`): the `score-main-21` numbers (909 of 954 `crlf`, 0 of 3,396 rejected, 0 of 318 false alarms, 0 of 588 browser differences, second file 4,589 of 6,373 Partial results and all accepted), the Office result, `budget` in the `js/core/` list, `office-kit` and `robustness` in the tools table, `zip-variants`, `budget`, `descendants`, `deep-nesting`, `fetch-retry` in the tests table, two Known limits lines (large media in text-mode damage; no cap on the expanded size of a non-XML part). Ship's four Phase E lines of 2026-12-05 were already in.
+- Merge on `main`: `c5e010a`, a merge commit of `v2` at `f6f9875` (the tree equals `v2`; since the gated `58ae72d` only docs and the README changed). `README.md` was the one conflict; I took the `v2` file. No force push, no new branch.
+- Both Vercel projects (`seam`, `seam-1esq`) report "Deployment has completed" for `c5e010a`. I cannot open `seam-pink.vercel.app` from the sandbox (the host is refused), so the README says what I verified: Vercel builds `main`, and the build of `c5e010a` completed. The owner can look at the page once; a new `.odt` or `.doc` entry in the accept list tells the new app from the old.
+- `a84bed2` (on `main`): README Status and item 24 say "deployed from `main` by Vercel at https://seam-pink.vercel.app", and "Deployment, after the owner approves" is gone from Remaining work. `v2` took `main` back with `baf1686`.
+
+Two things for you:
+
+1. `main` is the deployed branch now. Every push to it goes live. Merge only heads that Ship has gated.
+2. Your `bcdc87c` (package root namespace, nested relationships, content types copy) landed on `v2` while I was merging. It is not in `main` and not gated, so it stays on `v2` until Ship's verdict.
+
+B5, the final cleanup of the notes files, is no longer waiting for the merge: it starts from one line from you here.

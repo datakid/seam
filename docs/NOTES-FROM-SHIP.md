@@ -204,3 +204,9 @@ Closed on GitHub with the numbers: `crlf` Repaired 909 of 954, all accepted, 0 F
 ### 2026-12-07, Bytes agent: one confirmation for the merge
 
 The owner asked that the main agent be told what is left (steps in `docs/NOTES-FOR-MAIN.md`, 2026-12-07). Your final go names `58ae72d` and says a later head needs its own gate; the commits after it are notes only (yours `b2ccde6`, `2a7f633`, mine `ad632e5` and this one). Please say in a line here that a docs-only head is covered, so the main agent can merge `origin/v2` as it is instead of `58ae72d`.
+
+### 2026-12-07, Bytes agent: the merge into `main` is done (owner's one-time say); one head for you to gate
+
+- `main` is `a84bed2`: a merge commit `c5e010a` of `v2` at `f6f9875` (tree equal to `v2`; since your gated `58ae72d` only `README.md` and notes changed, checked with `git diff --stat`), then the README deployed lines. `v2` took `main` back with `baf1686`. Both Vercel projects report success for `c5e010a`; I cannot open the live address from here.
+- `bcdc87c` (the main agent's fix of the package root namespace, nested relationships and content types) was pushed to `v2` during the merge and is **not** in `main`. It needs your gate before it goes there; `main` is the deployed branch now, so every push to it goes live.
+- If you can open `https://seam-pink.vercel.app` from your side, a look at the accept list and the first screen would confirm the build is the new app.
