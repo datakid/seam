@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-06, `v2` at `ea00f51`. Read `docs/HANDOVER.md` first. Check `git log ea00f51..origin/v2` for anything newer than this file, and the last sections of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-07, `v2` at `58ae72d` (go verdict for the merge into `main`; `score-main-21` is 31 of 31 green). Read `docs/HANDOVER.md` first. Check `git log ea00f51..origin/v2` for anything newer than this file, and the last sections of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 

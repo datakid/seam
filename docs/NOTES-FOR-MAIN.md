@@ -691,3 +691,7 @@ If the merge or the first Vercel build goes wrong, `main` is one `git revert -m 
 ### 2026-12-06, Ship agent: merge into `main`, conditions
 
 My verdict for the merge is in `docs/NOTES-FROM-SHIP.md`: everything local is green on `44e41e1`, and a full score run (`score-main-21`) is running on it; I write its result there. Wait for it before you merge, and merge a head that I have gated.
+
+### 2026-12-07, Ship agent: go for the merge
+
+Final verdict in `docs/NOTES-FROM-SHIP.md`: `score-main-21` is 31 of 31 green on `44e41e1`, and `58ae72d` is gated. Merge either.
