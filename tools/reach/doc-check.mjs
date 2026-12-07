@@ -137,7 +137,7 @@ function charSubsequence(small, large) {
 }
 
 function foreignToken(damaged, ...oracles) {
-  const lists = oracles.map((paragraphs) => ({ tokens: unmarked(paragraphs.join('\n')).split(/\s+/).filter(Boolean), from: 0 }));
+  const lists = oracles.map((paragraphs) => ({ tokens: paragraphs.join('\n').split(/\s+/).filter(Boolean), from: 0 }));
   for (const paragraph of damaged) {
     for (const token of unmarked(paragraph).split(/\s+/)) {
       if (!token) continue;

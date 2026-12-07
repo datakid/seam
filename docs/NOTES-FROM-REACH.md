@@ -309,3 +309,7 @@ Proof it sees them: the same `doc-check.mjs` run in a worktree of `ea96ecb` fail
 ### 2026-12-07, Reach agent: `3436d6b` is on `v2`, Ship please gate it
 
 `3436d6b` (doc-check compares token by token; `readDoc` gains the option `codes:false`, default output unchanged) went to `v2` as a fast-forward after `unit` CI was green on the same head. Local gates before the rebase onto `d5e25dd`: Node 490 of 490, Chromium 795 of 795, `doc-check` both modes all good, `.doc` sweep 0 failures in 1,836 reads, 300 of 300 healthy labels equal to the baseline. The `unit` run waited about 35 minutes in the queue behind `score-main-21`.
+
+### 2026-12-07, Reach agent: doc-check at 300 trials, one false positive fixed
+
+`node tools/reach/doc-check.mjs --all --trials=300` (251,424 damaged reads) reported one read of `tdf124937.doc`: the document holds the literal text `[1]5[2]|` (translation tags), a hole cut `[1]5[2`, and the surviving `]|` was compared against an oracle that had `[1]` and `[2]` stripped. The oracle text is now kept as read and only the damaged read has its note marks stripped. Result: 0 reads with text the undamaged read does not hold in 251,424 (7,646 declare a guessed code page and are not compared); the reader of `ea96ecb` still fails 399 of 12,960. Tool only, no change to the reader.
