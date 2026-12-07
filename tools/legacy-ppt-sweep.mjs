@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readCfb } from '../js/core/cfb/read.js';
 import { readPpt } from '../js/core/legacy/ppt.js';
+import { fetchRetry } from './fetch-retry.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = join(root, 'corpus', 'cache', 'reach', 'cfb');
@@ -20,7 +21,7 @@ const norm = (text) => text.replace(/\s+/g, ' ').trim();
 async function fetchFile(entry) {
   const target = join(cacheDir, entry.id);
   if (existsSync(target) && sha256(readFileSync(target)) === entry.sha256) return new Uint8Array(readFileSync(target));
-  const response = await fetch(entry.url);
+  const response = await fetchRetry(entry.url);
   if (!response.ok) throw new Error(`${entry.id}: HTTP ${response.status}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (sha256(bytes) !== entry.sha256) throw new Error(`${entry.id}: sha256 differs from the pinned value`);

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readCfb } from '../js/core/cfb/read.js';
 import { readDoc } from '../js/core/legacy/doc.js';
+import { fetchRetry } from './fetch-retry.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = join(root, 'corpus', 'cache', 'doc-sweep');
@@ -57,7 +58,7 @@ const flat = (paragraphs) => paragraphs.map((p) => (typeof p === 'string' ? p : 
 async function fetchFile(url, hash) {
   const target = join(cacheDir, `${hash.slice(0, 12)}-${url.slice(url.lastIndexOf('/') + 1)}`);
   if (existsSync(target) && sha256(readFileSync(target)) === hash) return new Uint8Array(readFileSync(target));
-  const response = await fetch(url);
+  const response = await fetchRetry(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (sha256(bytes) !== hash) throw new Error(`${url}: sha256 differs from the pinned value`);

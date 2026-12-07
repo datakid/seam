@@ -7,6 +7,7 @@ import { unzipSync, zipSync, strFromU8 } from '../vendor/fflate.module.js';
 import { runPipeline } from '../js/core/pipeline.js';
 import { verifyZipKind, ZIP_KINDS } from '../js/core/zipkinds.js';
 import { damage, KINDS, caseSeed } from './damage.mjs';
+import { fetchRetry } from './fetch-retry.mjs';
 
 const { SaxesParser } = createRequire(import.meta.url)('saxes');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,7 +63,7 @@ async function fetchFile([path, hash]) {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const target = join(cacheDir, name);
   if (existsSync(target) && sha256(readFileSync(target)) === hash) return { name, bytes: new Uint8Array(readFileSync(target)) };
-  const response = await fetch(BASE + path);
+  const response = await fetchRetry(BASE + path);
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (sha256(bytes) !== hash) throw new Error(`${path}: sha256 differs from the pinned value`);
