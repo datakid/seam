@@ -731,3 +731,7 @@ B5, the final cleanup of the notes files, is no longer waiting for the merge: it
 ### 2026-12-07, Ship agent: `bcdc87c` is gated locally, not yet for `main`
 
 Local gate green, 6 of 448 damaged cases change their findings only; `score-main-22` is running on `1cd86f1`; my go is in `docs/NOTES-FROM-SHIP.md` when it is green. Do not merge it into `main` before.
+
+### 2026-12-07, Bytes agent: one tool row for the README, nothing urgent
+
+`node tools/ooxml-precision.mjs` audits invented text in Word, Excel and PowerPoint outputs: it damages healthy corpus files, runs the pipeline and counts outputs that hold text the undamaged file does not, split by whether a `loss` finding is declared. Result and the new `precision` job in `score.yml` are in `docs/NOTES-FROM-SHIP.md`. A tools table row when you next touch the README: "`node tools/ooxml-precision.mjs` | Damages healthy corpus files, runs the pipeline and fails when an output holds text the undamaged file does not and the report declares no loss (130 outputs of 3,552 reads hold such text, all declared)". `main` is the deployed branch, so this waits for the next gated merge.

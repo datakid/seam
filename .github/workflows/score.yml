@@ -217,6 +217,27 @@ jobs:
           path: results/work/browser-${{ matrix.browser }}/seam.json
           retention-days: 14
 
+  precision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: python3 -m pip install -r tools/corpus-gen/requirements.txt
+      - run: npm run corpus:gen
+      - run: npm run corpus
+      - run: node tools/ooxml-precision.mjs --sample 0.5 --seeds 1 --gate 0 2>&1 | tee precision.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: precision
+          path: precision.txt
+          retention-days: 14
+
   scoreboard:
     needs: [plan, healthy, damaged, browsers, legacy]
     if: ${{ !cancelled() }}
