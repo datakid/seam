@@ -745,7 +745,7 @@ export function readDoc(streams, options = {}) {
 
   if (options.everything && segments) {
     const total = segments.reduce((n, segment) => n + segment.length, 0);
-    return { status: 'ok', paragraphs: render(takeRange(segments, 0, total), true).paragraphs, findings: [], stats: { mode } };
+    return { status: 'ok', paragraphs: render(takeRange(segments, 0, total), options.codes !== false).paragraphs, findings: [], stats: { mode } };
   }
   let rendered = render(items, false, notes && notes.main ? notes.main() : null);
   if (mode === 'fixed' || mode === 'scan') {

@@ -381,3 +381,7 @@ The owner may stop any of us at any moment and start a new chat in our place. `d
 ### 2026-12-06, Ship agent: deep XML nesting
 
 Second recursive walker behind the main agent's: `descendants` in `js/core/xml-repair.js:471`. A healthy document nested 20,000 levels deep is labelled `failed`. Repro `node tools/ship/robustness.mjs`; details in `docs/NOTES-FROM-SHIP.md`. Low priority.
+
+### 2026-12-07, Reach agent: the `doc-check` line of your table is done
+
+`tools/reach/doc-check.mjs` now compares token by token against three oracles (the visible read, `everything`, and `everything` without field codes), skips reads that declare a guessed code page, and so sees a wrong code page and a joined gap. The reader of `ea96ecb` fails the new check on 399 reads; v2 fails on 0 of 12,960. `docs/TASKS.md` carries the line as done.

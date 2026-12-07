@@ -68,7 +68,7 @@ function wellFormed(text) {
 const env = { isWellFormed: async (text) => wellFormed(text), progress: () => {} };
 const failures = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
-const counts = { notWord: 0, files: 0, salvaged: 0, failed: 0, notSupported: 0, packages: 0, truncations: 0, holes: 0, invented: 0, slowest: 0 };
+const counts = { notWord: 0, files: 0, salvaged: 0, failed: 0, notSupported: 0, packages: 0, truncations: 0, holes: 0, invented: 0, declared: 0, slowest: 0 };
 const modes = {};
 const recalls = [];
 
@@ -124,9 +124,9 @@ function shapeProblem(result) {
   return null;
 }
 
-const squash = (paragraphs) => paragraphs.join('').replace(/\s+/g, '');
+const unmarked = (text) => text.replace(/\[(?:\d+|[ivxlcdm]+)\]/g, '');
 
-function subsequence(small, large) {
+function charSubsequence(small, large) {
   let at = 0;
   for (let i = 0; i < small.length; i++) {
     at = large.indexOf(small[i], at);
@@ -134,6 +134,24 @@ function subsequence(small, large) {
     at++;
   }
   return true;
+}
+
+function foreignToken(damaged, ...oracles) {
+  const lists = oracles.map((paragraphs) => ({ tokens: unmarked(paragraphs.join('\n')).split(/\s+/).filter(Boolean), from: 0 }));
+  for (const paragraph of damaged) {
+    for (const token of unmarked(paragraph).split(/\s+/)) {
+      if (!token) continue;
+      const found = lists.some((list) => {
+        let at = list.from;
+        while (at < list.tokens.length && !charSubsequence(token, list.tokens[at])) at++;
+        if (at === list.tokens.length) return false;
+        list.from = at;
+        return true;
+      });
+      if (!found) return token;
+    }
+  }
+  return null;
 }
 
 function random(seed) {
@@ -148,7 +166,7 @@ function random(seed) {
   };
 }
 
-function damage(name, streams, whole, everything, kind, seed, target) {
+function damage(name, streams, whole, everything, visible, kind, seed, target) {
   const next = random(seed);
   const stream = streams[target];
   if (!stream || !stream.bytes || stream.bytes.length === 0) return;
@@ -173,11 +191,14 @@ function damage(name, streams, whole, everything, kind, seed, target) {
     return;
   }
   if (whole.stats.mode !== result.stats.mode) return;
-  const unmarked = (text) => text.replace(/\[(?:\d+|[ivxlcdm]+)\]/g, '');
-  const plain = result.stats.mode === 'word6' ? (text) => text.replace(/[^\u0000-\u007f]/g, '') : (text) => unmarked(text);
-  if (!subsequence(plain(squash(result.paragraphs)), plain(squash(everything.paragraphs)))) {
+  if (result.findings.some((f) => f.code === 'DOC_CODEPAGE_GUESSED')) {
+    counts.declared++;
+    return;
+  }
+  const alien = foreignToken(result.paragraphs, whole.paragraphs, everything.paragraphs, visible.paragraphs);
+  if (alien !== null) {
     counts.invented++;
-    fail(where, 'the damaged read holds text that the undamaged read does not');
+    fail(where, `the damaged read holds "${alien.slice(0, 40)}", which the undamaged read does not`);
   }
 }
 
@@ -239,12 +260,13 @@ async function check(entry, expect) {
   }
   if (result.status === 'ok' && (result.stats.mode === 'pieces' || result.stats.mode === 'word6') && bytes.length < 3_000_000) {
     const everything = readDoc(streams, { everything: true });
+    const visible = readDoc(streams, { everything: true, codes: false });
     const id = parseInt(entry.sha256.slice(0, 6), 16);
-    for (let i = 0; i < trials; i++) damage(entry.id, streams, result, everything, 'cut', id + i, 'word');
-    for (let i = 0; i < trials; i++) damage(entry.id, streams, result, everything, 'hole', id + 100000 + i, 'word');
+    for (let i = 0; i < trials; i++) damage(entry.id, streams, result, everything, visible, 'cut', id + i, 'word');
+    for (let i = 0; i < trials; i++) damage(entry.id, streams, result, everything, visible, 'hole', id + 100000 + i, 'word');
     for (const target of ['0Table', '1Table']) {
-      for (let i = 0; i < Math.min(trials, 4); i++) damage(entry.id, streams, result, everything, 'cut', id + 200000 + i, target);
-      for (let i = 0; i < Math.min(trials, 4); i++) damage(entry.id, streams, result, everything, 'hole', id + 300000 + i, target);
+      for (let i = 0; i < Math.min(trials, 4); i++) damage(entry.id, streams, result, everything, visible, 'cut', id + 200000 + i, target);
+      for (let i = 0; i < Math.min(trials, 4); i++) damage(entry.id, streams, result, everything, visible, 'hole', id + 300000 + i, target);
     }
   }
 }
@@ -285,7 +307,7 @@ for (const [id, expect] of work) {
 }
 
 console.log(`files ${counts.files}: ${counts.salvaged} salvaged, ${counts.failed} failed, ${counts.notSupported} not supported; ${counts.packages} packages checked; ${counts.notWord} without a WordDocument stream`);
-console.log(`damage: ${counts.truncations} truncations, ${counts.holes} holes, ${counts.invented} reads with text the undamaged read does not hold; slowest read ${counts.slowest} ms`);
+console.log(`damage: ${counts.truncations} truncations, ${counts.holes} holes, ${counts.invented} reads with text the undamaged read does not hold, ${counts.declared} reads that declare a guessed code page and are not compared; slowest read ${counts.slowest} ms`);
 console.log(`reads: ${JSON.stringify(modes)}`);
 if (recalls.length) {
   const sorted = recalls.map((r) => r.value).sort((a, b) => a - b);

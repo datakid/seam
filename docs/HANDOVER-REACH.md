@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-06, `v2` at `ea00f51`, your branch `v2-reach` at `d014ad7` or later. Read `docs/HANDOVER.md` first. Check `git log origin/v2` and `git log origin/v2-reach` for anything newer than this file.
+State as of 2026-12-07, `v2` at `ea00f51`, your branch `v2-reach` at `d014ad7` or later. Read `docs/HANDOVER.md` first. Check `git log origin/v2` and `git log origin/v2-reach` for anything newer than this file.
 
 ## Role and files
 
@@ -15,6 +15,7 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 - ODF salvage sweep `tools/reach/odf-sweep.mjs` (S4): salvage counts 554 → 78 of 7,956 reads, master-page text and markup debris no longer count as recovered text (`d02ee1b`).
 - `.xls` and `.ppt` prefix and head coverage with an invented-content check (`legacy-damage.mjs`): a compound file inside a stream is no longer the start of the file after a lost head; in `.doc`, noise sectors are holes after a header rebuild and the scan drops runs with no words (2026-12-06; see `docs/PHASE-E-NOTES.md`, "R3 follow-up: `.xls` and `.ppt` after a lost start").
 - Footnote and endnote marks in `.doc` text: `[1]` in the body and in front of the note, `[i]` for endnotes (2026-12-06; "R3 follow-up: note marks").
+- `tools/reach/doc-check.mjs` compares token by token against three oracles (visible, `everything`, `everything` without field codes), skips reads that declare a guessed code page, and so sees a wrong code page and a joined gap (2026-12-07; the old reader fails it on 399 reads, v2 on 0 of 12,960). `readDoc` gained the option `codes:false` for this.
 
 ## Open work (your lines of `docs/TASKS.md`, all with your name on them)
 
