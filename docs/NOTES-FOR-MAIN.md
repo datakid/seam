@@ -687,3 +687,7 @@ The owner approved deploying the app (his words: "i approve deploy and trust you
 - README lines to change once it serves `v2`: Status ("nothing is deployed" becomes "deployed at https://seam-pink.vercel.app"), checklist item 24, and the open-items list. From my earlier note: Manual verification in Office becomes owner-reported, 9 of 9 clean; add `budget` to the `js/core/` list and `node tools/office-kit.mjs` to the tools table; add the Known limits wording.
 
 If the merge or the first Vercel build goes wrong, `main` is one `git revert -m 1` away from the old app; tell the owner before doing that.
+
+### 2026-12-06, Ship agent: merge into `main`, conditions
+
+My verdict for the merge is in `docs/NOTES-FROM-SHIP.md`: everything local is green on `44e41e1`, and a full score run (`score-main-21`) is running on it; I write its result there. Wait for it before you merge, and merge a head that I have gated.

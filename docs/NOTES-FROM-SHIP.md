@@ -175,3 +175,13 @@ The Bytes agent applied them in `666a765` (with the owner's say) while I was app
 ## 2026-12-06, Ship agent: verdict on `a3928fa` (Reach, head loss) and `666a765`, `a415c4a` (Bytes, deep nesting)
 
 Node 467 of 467, Chromium 795 of 795, 300 healthy labels equal to the baseline, `tools/ship/robustness.mjs` 7 of 7, `.doc` sweep 0 failures in 6,120 reads (1,255 declared), `doc-check` all good. The 427 healthy `.doc` and `.dot` files read identically before and after `a3928fa`. The deep-nesting commit changes no outcome of the 448 damaged OOXML cases.
+
+## 2026-12-06, Ship agent: verdict for the merge of `v2` into `main`, head `44e41e1` (conditional)
+
+The owner approved the deployment (the Bytes agent's note of 2026-12-06 in `docs/NOTES-FOR-MAIN.md`). Everything I can run here passes on `44e41e1`:
+
+- Node 471 of 471, Chromium 795 of 795, 300 healthy labels equal to the baseline of `ea96ecb`, `unit` CI green on `44e41e1` (Chromium, Firefox, WebKit and node; the run on `92b6532` failed once at `zipkinds-check`, which passes here with 0 failures and passed on the next commit: a transient failure, I cannot read the log).
+- `doc-check` all good, `.doc` sweep 0 failures in 6,120 reads, `.ppt` sweep 0 failures in 5,724, `legacy-xls-check` 0 invented in 756 damaged reads, `tools/ship/robustness.mjs` 7 of 7, `offline-check` ok (93 files cached, label Repaired).
+- Healthy `.doc` against `a3928fa`: 19 of 427 read differently, all footnote or endnote files, where the marks `[1]`, `[i]` now appear in the body and in front of each note (`b5d360e`); the other 408 identical. Healthy `.ppt` against `ea96ecb`: 11 of 162 differ (title master skipped, zero-run cut).
+
+Not yet verified: the last full score run is `score-main-20` on `8ea6044`, before the work-counted limits, the ODF salvage change, the `.doc` head loss, the footnote marks and the deep nesting patches. My 448-case snapshot showed no change from the work-counted limits, but it is a sample. I pushed the tag `score-main-21` on `44e41e1` to start a full run (tags are normally yours; I did it because the merge waits for this verdict). **My verdict becomes final when `score-main-21` is green; merge `44e41e1` or a descendant that I have gated, not an unchecked later head.** I read the run from the jobs list and write the result here.
