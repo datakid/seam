@@ -1,3 +1,4 @@
+import { distance } from './ns-repair.js';
 import { decodeEntities, getAttr, elementChildren, documentElement, localName, prefixOf, parseTree, serializeTree, createElement, removeNode, setAttr, removeAttr } from './xml-repair.js';
 import { encodeUtf8 } from './xml-clean.js';
 import { finding } from './report.js';
@@ -287,6 +288,16 @@ function spellingVotes(ctx) {
   return votes;
 }
 
+const INVALID_PART_NAME = /[\u0000-\u001f\u007f\ufffd?#\\]/;
+
+export function dropInvalidPartNames(ctx) {
+  for (const name of ctx.index.names()) {
+    if (name === '[Content_Types].xml' || !INVALID_PART_NAME.test(name)) continue;
+    removePart(ctx, name);
+    addFinding(ctx, 'ZIP_PATH_DROPPED', name.replace(/[\u0000-\u001f\u007f]/g, '?'), {});
+  }
+}
+
 export function reconcilePartNames(ctx) {
   if (ctx.strictIntact) return;
   const votes = spellingVotes(ctx);
@@ -400,6 +411,48 @@ function referencedIn(ctx, source, id) {
   return part.text.includes(`"${id}"`);
 }
 
+function flattenRelationships(ctx, name, root) {
+  let moved = 0;
+  for (const parent of elementChildren(root, 'Relationship')) {
+    let at = root.children.indexOf(parent);
+    const nested = elementChildren(parent);
+    for (const child of nested) {
+      removeNode(child);
+      child.parent = root;
+      at++;
+      root.children.splice(at, 0, child);
+      moved++;
+    }
+    parent.children = parent.children.filter((node) => node.type !== 'text' || node.raw.trim() === '');
+  }
+  if (moved > 0) addFinding(ctx, 'RELS_ELEMENT_FIXED', name, { n: moved });
+  return moved;
+}
+
+function fixPackageRoot(ctx, name, root, namespace) {
+  let n = 0;
+  if (root.name.indexOf(':') === -1) {
+    const at = root.attrs.findIndex(([attr]) => attr === 'xmlns');
+    if (at === -1) {
+      root.attrs.push(['xmlns', namespace]);
+      n++;
+    } else if (decodeEntities(root.attrs[at][1]) !== namespace) {
+      root.attrs[at][1] = namespace;
+      n++;
+    }
+  }
+  const kept = root.children.filter((child) => child.type !== 'text' || child.raw.trim() === '');
+  if (kept.length !== root.children.length) {
+    root.children = kept;
+    n++;
+  }
+  if (n > 0) {
+    touch(ctx, name);
+    addFinding(ctx, 'XML_NAMESPACE_FIXED', name, { n });
+  }
+  return n;
+}
+
 export function repairRels(ctx) {
   for (const name of ctx.index.names()) {
     if (!isRelsPath(name)) continue;
@@ -419,6 +472,8 @@ export function repairRels(ctx) {
       touch(ctx, name);
       addFinding(ctx, 'RELS_ROOT_FIXED', name);
     }
+    if (relsRoot) fixPackageRoot(ctx, name, relsRoot, PKG_REL_NS);
+    if (relsRoot && flattenRelationships(ctx, name, relsRoot) > 0) touch(ctx, name);
     if (relsRoot) {
       let corrected = 0;
       for (const child of elementChildren(relsRoot)) {
@@ -592,6 +647,17 @@ export function repairContentTypes(ctx, silentParts) {
   }
   const root = ct.root;
   let changed = false;
+  let copies = 0;
+  for (const other of ctx.index.names()) {
+    if (other === canonical || !(distance(other.toLowerCase(), '[content_types].xml', 2) <= 2)) continue;
+    removePart(ctx, other);
+    copies++;
+  }
+  if (copies > 0) {
+    addFinding(ctx, 'CT_COPY_REMOVED', canonical, { n: copies });
+    changed = true;
+  }
+  if (fixPackageRoot(ctx, canonical, root, CT_NS) > 0) changed = true;
   const cleanedEntries = cleanContentTypeEntries(root);
   if (cleanedEntries > 0) {
     changed = true;

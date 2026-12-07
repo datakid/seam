@@ -75,7 +75,7 @@ const START_TAG = /<([A-Za-z_][^\s/>]*)((?:\s[^<>]*)?)>/g;
 const DECLARATION = /(\s)(xmlns(?::[^\s=]+)?)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const MAX_DISTANCE = 3;
 
-function distance(a, b, limit = MAX_DISTANCE) {
+export function distance(a, b, limit = MAX_DISTANCE) {
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {

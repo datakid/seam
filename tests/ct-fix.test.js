@@ -267,3 +267,63 @@ test('root relationships: a damaged type on the relationship to the main part is
   const second = await run('sample.docx', new Uint8Array(result.output.bytes));
   eq(second.outcome, 'noProblems');
 });
+
+test('content types: a root that lost its namespace declaration and kept junk text is restored', async () => {
+  const entries = docxEntries().map(([name, content]) => (name === '[Content_Types].xml' ? [name, content.replace(/<Types[^>]*>/, '<Types>="http://schemas.openmlnformats.org/package/2006/content-tpes ">')] : [name, content]));
+  assert(entries.find(([name]) => name === '[Content_Types].xml')[1].includes('<Types>="http'), 'fixture carries the damage');
+  const result = await run('sample.docx', pack(entries));
+  assert(result.outcome === 'repaired' || result.outcome === 'partial', `outcome ${result.outcome}`);
+  const types = files(result)['[Content_Types].xml'];
+  assert(/<Types[^>]*xmlns="http:\/\/schemas\.openxmlformats\.org\/package\/2006\/content-types"/.test(types), 'namespace restored');
+  assert(!types.includes('openmlnformats'), 'junk text removed');
+  const second = await run('sample.docx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});
+
+test('relationship lists: a root without its namespace is restored', async () => {
+  const entries = docxEntries().map(([name, content]) => (name === 'word/_rels/document.xml.rels' ? [name, content.replace(/<Relationships[^>]*>/, '<Relationships>')] : [name, content]));
+  const result = await run('sample.docx', pack(entries));
+  assert(result.outcome === 'repaired' || result.outcome === 'partial', `outcome ${result.outcome}`);
+  assert(/<Relationships[^>]*xmlns="http:\/\/schemas\.openxmlformats\.org\/package\/2006\/relationships"/.test(files(result)['word/_rels/document.xml.rels']), 'namespace restored');
+});
+
+test('relationship lists: a relationship nested inside another one is moved out and kept', async () => {
+  const link = (id, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${target}" TargetMode="External"`;
+  const entries = docxEntries().map(([name, content]) => (name === 'word/_rels/document.xml.rels' ? [name, content.replace('</Relationships>', `${link('rId70', 'http://a.example/')}>${link('rId71', 'http://b.example/')}/></Relationship></Relationships>`)] : [name, content]));
+  const result = await run('sample.docx', pack(entries));
+  assert(result.outcome === 'repaired', `outcome ${result.outcome}`);
+  const rels = files(result)['word/_rels/document.xml.rels'];
+  assert(/Id="rId70"/.test(rels) && /Id="rId71"/.test(rels), 'both relationships kept');
+  assert(!/<Relationship\b[^>]*[^/]>\s*<Relationship\b/.test(rels), 'none is nested');
+  const second = await run('sample.docx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});
+
+test('content types: a damaged second copy of the content types list is removed', async () => {
+  const entries = docxEntries();
+  const types = entries.find(([name]) => name === '[Content_Types].xml')[1];
+  entries.push(['[Content_Types]>xml', types]);
+  const result = await run('sample.docx', pack(entries));
+  assert(result.outcome === 'repaired', `outcome ${result.outcome}`);
+  assert(!Object.keys(files(result)).includes('[Content_Types]>xml'), 'copy gone');
+  assert(result.findings.some((f) => f.code === 'CT_COPY_REMOVED'), 'reported');
+  const second = await run('sample.docx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});
+
+test('part names: a part whose name holds a query mark or a replacement character is dropped', async () => {
+  const entries = docxEntries();
+  entries.push(['word/_rels/doc?.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>']);
+  entries.push(['word/media/\ufffdimage.png', 'x']);
+  const result = await run('sample.docx', pack(entries));
+  assert(result.outcome === 'partial' || result.outcome === 'repaired', `outcome ${result.outcome}`);
+  assert(!Object.keys(files(result)).some((n) => n.includes('?') || n.includes('\ufffd')), 'both gone');
+  eq(result.findings.filter((f) => f.code === 'ZIP_PATH_DROPPED').length, 2);
+});
+
+test('part names: a part with a space or an accented letter in its name is left alone', async () => {
+  const entries = docxEntries();
+  entries.push(['word/media/Cortázar and son.png', 'x']);
+  const result = await run('sample.docx', pack(entries));
+  assert(!result.findings.some((f) => f.code === 'ZIP_PATH_DROPPED'), 'kept');
+});
