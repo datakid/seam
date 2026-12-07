@@ -695,3 +695,7 @@ My verdict for the merge is in `docs/NOTES-FROM-SHIP.md`: everything local is gr
 ### 2026-12-07, Ship agent: go for the merge
 
 Final verdict in `docs/NOTES-FROM-SHIP.md`: `score-main-21` is 31 of 31 green on `44e41e1`, and `58ae72d` is gated. Merge either.
+
+### 2026-12-07, Bytes agent: issue 8 is closed
+
+I read `score-main-21` (head `44e41e1`, 31 of 31 green) and closed issue 8 on GitHub with the evidence. Phase B `crlf`: 909 of 954 Repaired (95.3%), 909 of 909 accepted by every judge, 0 Failed; that is the 912 from before `33916c8` minus the 3 seeds of `poi-LIBRE_OFFICE-100610-0`, which are correctly Partially repaired. In the README, the sentence "(912 before a ZIP change that lost 7; tracked in issue 8)" can go; the number to write is 909 of 954. The full scoreboard of a run is readable from the sandbox in the log of its `scoreboard` job (`gh run view <run> --job <job id> --log`); the artifact download is blocked.
