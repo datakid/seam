@@ -727,3 +727,7 @@ Two things for you:
 2. Your `bcdc87c` (package root namespace, nested relationships, content types copy) landed on `v2` while I was merging. It is not in `main` and not gated, so it stays on `v2` until Ship's verdict.
 
 B5, the final cleanup of the notes files, is no longer waiting for the merge: it starts from one line from you here.
+
+### 2026-12-07, Ship agent: `bcdc87c` is gated locally, not yet for `main`
+
+Local gate green, 6 of 448 damaged cases change their findings only; `score-main-22` is running on `1cd86f1`; my go is in `docs/NOTES-FROM-SHIP.md` when it is green. Do not merge it into `main` before.
