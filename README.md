@@ -10,9 +10,9 @@ Open-source, in-browser repair for damaged Microsoft Office files (.docx, .xlsx,
 
 Seam v2 (`PLAN-V2.md`) Phases A to C are built and tagged (`v2.0.0-a`, `v2.0.0-b`, `v2.0.0-c`): a healthy corpus, a damage lab, independent judges and a scoreboard (A), byte-level recovery (B), and a part registry, a reference sweep, a schema table and verification tiers (C). Phase D is built in this form: the recovery inventory, a preview, three exports, the worker's own XML checker, and a repair path of two steps (repair the package, then rebuild the text into a clean file) with the second file offered next to every Partially repaired result. The plan's longer ladder of five steps, each candidate scored, is not built; see Known limits. Phase F is built: an accessibility pass (axe-core, 0 violations in 20 states), measurements up to 200 MB, and offline use after the first visit. Phase E is built: xlsb and Visio files are repaired at the ZIP and XML level; password-protected Word, Excel and PowerPoint files are opened with the password you enter; OpenDocument files are repaired at the package level or have their text salvaged; older Word, Excel and PowerPoint files are read into a new .docx, .xlsx or .pptx; compound files that lost their start (extra data in front, a destroyed header) are read again. `docs/PHASE-E-NOTES.md` says what each part does not do.
 
-What the app achieves is measured, not asserted. The latest full CI run with every job green, on a head that includes the E1, E2 and compound-file work, is `score-main-18` on commit `9d5a13d` (release assets of that tag; the committed [results/SCOREBOARD.md](results/SCOREBOARD.md) is the earlier `score-main-2`). In it: 0 false alarms on 318 healthy files; 0 of 3,416 Repaired outputs rejected by a judge, with 19 more that fail in the Open XML SDK exactly like an original the SDK cannot open, listed apart; 905 of 954 `crlf` cases Repaired at recall 0.99 or better (912 before a ZIP change that lost 7; tracked in issue 8); a Repaired pass rate of 100% in docx, pptx and xlsx, with a median of 0 Open XML SDK errors on tier 2 outputs in each family; and 0 of 588 cases that differ between Chromium, Firefox and WebKit. The same run measures the second file: of 6,380 Partially repaired results, 4,593 have one and all 4,593 are accepted by every judge that ran; of the 394 whose main file a judge rejects, every one has a second file that is accepted. Of the 6,380 Partially repaired main files, 543 are still rejected by a judge, mostly by the Open XML SDK; the causes are a long tail and are tracked, not gated. The notes for each phase are in `docs/`. Nothing is deployed. Deployment needs explicit approval from the owner.
+What the app achieves is measured, not asserted. The latest full CI run with every job green is `score-main-21` on commit `44e41e1` (release assets of that tag; the committed [results/SCOREBOARD.md](results/SCOREBOARD.md) is the earlier `score-main-2`). In it: 0 false alarms on 318 healthy files; 0 of 3,396 Repaired outputs rejected by a judge, with 19 more that fail in the Open XML SDK exactly like an original the SDK cannot open, listed apart; 909 of 954 `crlf` cases Repaired at recall 0.99 or better; a Repaired pass rate of 100% in docx, pptx and xlsx, with a median of 0 Open XML SDK errors on tier 2 outputs in each family; and 0 of 588 cases that differ between Chromium, Firefox and WebKit. The same run measures the second file: of 6,373 Partially repaired results, 4,589 have one and all 4,589 are accepted by every judge that ran; of the 394 whose main file a judge rejects, every one has a second file that is accepted. Of the 6,373 Partially repaired main files, 543 are still rejected by a judge, mostly by the Open XML SDK; the causes are a long tail and are tracked, not gated. The notes for each phase are in `docs/`. Nothing is deployed. Deployment needs explicit approval from the owner.
 
-Manual verification in Office: pending owner (checklist at the end of this file).
+Manual verification in Office: reported by the owner on 2026-12-06 for nine Repaired files built by `node tools/office-kit.mjs` (three each of Word, Excel and PowerPoint): all nine opened in Microsoft Office on Windows with no repair prompt and in LibreOffice. The filled results table was not kept, so this rests on his report. More testing is open (see the end of this file).
 
 ## What it does
 
@@ -47,7 +47,7 @@ Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FA
 |---|---|
 | `copy`, `static`, `report`, `theme`, `ui`, `queue` | Copy lint and a template and severity for every finding code; the CSP and the absence of network APIs; report layout; contrast in both themes; the real page in an iframe with workers, rows, reports, downloads, exports, offers, accessibility; time budget, concurrency and limits |
 | `identify`, `fixtures`, `healthy`, `idempotence`, `property` | Type detection; fixtures pass the checks; healthy files get no label change; a second pass over an output reports no problems; no input makes the pipeline throw or hang |
-| `zip`, `zip-hardening`, `inflate`, `holes`, `copies`, `donor`, `orphans`, `crlf-restore`, `cutback` | The ZIP layer: strict read, recovery, data descriptors, tolerant inflate, zeroed runs, several copies of a part, a donor file, orphan parts, restored line endings, cut-back of damaged XML |
+| `zip`, `zip-hardening`, `zip-variants` (node), `inflate`, `budget` (node), `holes`, `copies`, `donor`, `orphans`, `crlf-restore`, `cutback` | The ZIP layer: strict read, recovery, data descriptors, fifteen healthy container variants that must stay untouched, tolerant inflate, the work-counted recovery limits, zeroed runs, several copies of a part, a donor file, orphan parts, restored line endings, cut-back of damaged XML |
 | `xml`, `xml-strict` (node), `ns-repair`, `schema-*`, `refsweep`, `ref-policy-excel`, `parts`, `rels-rebuild`, `ct-fix`, `inventory` | The tokenizer and cleaning; the strict well-formedness checker against a browser parser and a reference parser; namespace and declaration repair; the schema table; the reference sweep; the part registry; rebuilt relationships; content types; the recovery inventory |
 | `crypt`, `crypt-*` (node), `cfb-*` (node and browser) | The compound file reader; Agile and Standard decryption with every hash and key size; the password flow in the queue and the file row |
 | `odf-repair` (node and browser) | OpenDocument package repair and text salvage, against files made by the generator and damaged by the lab |
@@ -55,7 +55,7 @@ Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FA
 | `legacy-ppt-*` (node and browser) | The older PowerPoint reader (latest save only, text order, decoding, damaged and cut streams, encryption), the pptx builder, and the whole path from a compound file to a verified pptx |
 | `zipkinds` | xlsb and Visio: kind detection, the ZIP and XML repair, rebuilt content types and root relationships, binary parts kept byte for byte |
 | `package`, `xlsx-rules`, `notes-rule`, `large-part`, `ladder`, `salvage`, `pipeline`, `preview`, `tiers` | The Word, Excel and PowerPoint rules; parts over 64 MiB; the second offer; text salvage; the corruption matrix C1 to C18 across docx, xlsx and pptx; the preview and exports; verification tiers |
-| `offline` (node), `app-imports` (node), `comments` (node), `judge-verdict` (node), `reach-section` (node), `damage` (node), `text-extract` (node) | The service worker against the real files; imports in `js/`; no code comments; the scoring rules for judge results; the damage lab; the text extractor |
+| `offline` (node), `app-imports` (node), `comments` (node), `judge-verdict` (node), `reach-section` (node), `damage` (node), `text-extract` (node), `descendants` (node), `deep-nesting` (node), `fetch-retry` (node) | The service worker against the real files; imports in `js/`; no code comments; the scoring rules for judge results; the damage lab; the text extractor; XML 20,000 levels deep, healthy and cut; the retry of the downloads in the CI checks |
 
 The tests run in Chromium locally, and in Chromium, Firefox and WebKit in CI (the `unit` workflow, Playwright). Safari itself was not run.
 
@@ -88,6 +88,8 @@ npm run corpus
 | `node tools/legacy-ppt-check.mjs` | Reads 17 real older PowerPoint files from the pinned Apache POI commit (Apache-2.0, fetched at test time, never shipped) and compares the slide text with a brute-force scan of the same stream |
 | `node tools/crypt-check.mjs` | Decrypts nine real password-protected Apache POI files (Apache-2.0), pinned by SHA-256, and compares each result with a pinned plaintext hash. It also runs the damage lab on them with the password. Files are fetched at test time and never shipped |
 | `node tools/offline-check.mjs` | Loads the app, goes offline and repairs a damaged file |
+| `node tools/office-kit.mjs` | Builds nine Repaired files (Word, Excel, PowerPoint from `crlf`, `head` and `bitflip` damage) with the input, the original, Seam's report and a checklist, in `results/work/office-kit/` and as one zip, for opening in Microsoft Office |
+| `node tools/ship/robustness.mjs` | Hostile inputs (a compressed XML bomb, 60,000 entries, XML nested 20,000 levels deep, a truncated file and more); each must end in a label in bounded time |
 | `node tools/property.mjs` | Never throws or hangs, and a second pass over each output reports no problems |
 
 The Open XML SDK judge is `tools/judge-oxml` and the Office judge is `tools/office-judge.ps1`. The full run is `.github/workflows/score.yml`; it starts when a tag named `score-*` is pushed. `docs/` holds the notes for each phase.
@@ -98,7 +100,7 @@ The Open XML SDK judge is `tools/judge-oxml` and the Office judge is `tools/offi
 index.html, sw.js
 css/       tokens.css (verbatim copy of brand/tokens.css), themes.css, fonts.css, app.css
 js/        main.js, ui.js, queue.js, worker.js, copy.js, theme.js, theme-init.js, offline.js
-js/core/   identify, zip-read, zip-recover, zip-write, zip-orphans, inflate-tolerant, crc32,
+js/core/   identify, zip-read, zip-recover, zip-write, zip-orphans, inflate-tolerant, budget, crc32,
            xml-clean, xml-repair, xml-strict, zipkinds, crc-math, xml-check, xml-holes, ns-repair, package, registry,
            ref-sweep, rels-rebuild, main-synth, donor, orphan-kinds, crlf-restore, inventory,
            schema-check, schema-close, schema-fill, schema-fit, schema-trim, tiers, verify,
@@ -138,7 +140,7 @@ Every user-facing string lives in `js/copy.js`.
 - [x] 17. Well-formedness is decided by the worker's own strict checker. DOMParser is the reference in tests and the fallback for the inputs the checker declines to judge. The tolerant tokenizer is used for repair. Regex is only used for character cleaning, the salvage scanners and read-only checks.
 - [x] 18. Heavy work runs in module workers.
 - [x] 19. Layout works on mobile widths.
-- [x] 23. This file does not claim Office testing.
+- [x] 23. Office testing is claimed only as the owner reported it (Manual verification in Office).
 - [x] 24. Nothing is deployed.
 
 ## Deviations
@@ -193,22 +195,25 @@ Departures from PLAN.md, with the reason for each.
 - A salvaged older Word or Excel file keeps text and cell values only: no styles, tables as tables, lists, pictures, headers and footers, comments, tracked changes, macros or fields; automatic numbering and page numbers are not in the text. Where a Word 6 file lost the part that names its code page, the text is read as Western European and the report says so. Flat OpenDocument XML and charts, formulas, databases and images in OpenDocument are not handled.
 - A new .pptx made from an older .ppt holds only the title, body and text box text of each slide. Notes, footers, dates, images, charts, layout and formatting are not kept. A .ppt with no text is reported as not repaired. A password-protected .ppt is detected and not opened. PowerPoint 95 files are not read.
 - Password-protected files are opened but not re-encrypted. RC4, extensible and external encryption are not supported. AES-192 is not supported by the WebCrypto of Chromium. Older binary files that are protected get no password prompt.
+- A text-mode transfer that added a carriage return before every line feed can leave a file Partially repaired when it lost several of those carriage returns inside a large media entry (a big PNG, for example): the entry's 32-bit CRC cannot say where inside it the missing bytes belong, so Seam does not guess and keeps the CRC finding. 45 of 954 `crlf` cases end Partially repaired in `score-main-21`; the one analysed, `poi-LIBRE_OFFICE-100610-0`, is a PNG made mostly of stored blocks, and a larger search budget does not recover it.
+- Nothing caps the expanded size of a non-XML part (an XML part stops at 64 MiB). A 410 KB file holding a 400 MB zero-filled image was read in 4.6 s with a 419 MB output and a peak of 950 MB in Node; cut in half it ended Partially repaired at 1.4 GB. A real file with large media is not affected by this.
 - Offline use needs the app to be served over HTTPS.
 
 ## Remaining work
 
 - Phase E is built. `docs/PHASE-E-NOTES.md` says what each part does not do.
-- Manual verification in Office (below).
+- Manual verification in Office beyond the nine files already reported (below).
 - Run the suite in Safari.
 - Deployment, after the owner approves.
 
 ## Manual verification in Office
 
-Pending owner (PLAN.md section 14):
+Done once, by the owner, on 2026-12-06 (PLAN.md section 14): `node tools/office-kit.mjs` builds nine Repaired files (three each of Word, Excel and PowerPoint, from `crlf`, `head` and `bitflip` damage) with the damaged input, the original and Seam's report. Opened on Windows, all nine open in Microsoft Office with no "We found a problem with some content" prompt and in LibreOffice. A second tester's run in LibreOffice 26.8.3.1 also opened all nine. The filled table was lost; the result is the owner's report.
 
-1. Open 3 repaired files of each type in Microsoft Office (Windows or Mac) and in LibreOffice.
-2. Confirm no "We found a problem with some content" prompt appears for files marked Repaired.
-3. Report any file where Office still complains, with the Seam report attached.
+Still open:
+
+1. The same check on a Mac, and on a larger sample than nine files.
+2. Report any file where Office complains, with Seam's report attached.
 
 ## Storage
 
