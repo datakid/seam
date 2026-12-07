@@ -316,6 +316,26 @@ test('doc: a zero fill over whole two-byte characters drops them and splits the 
   assert.equal(r.findings[0].data.chars, 30);
 });
 
+function pieceAfterZeroFill(first, from) {
+  const built = buildDocStreams({ pieces: [{ text: first, wide: true }, { text: '\u0416'.repeat(8) + 'ab\r', wide: true }] });
+  const end = 0x800 + first.length * 2;
+  built.word.fill(0, end + from, end + 16);
+  return readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: built.table, holes: [] } });
+}
+
+test('doc: a zero fill that starts inside the last character of a text piece drops that character and splits the paragraph', () => {
+  for (const from of [-2, -1]) {
+    const r = pieceAfterZeroFill('\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440', from);
+    assert.deepEqual(r.paragraphs, ['\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438', 'ab'], `from ${from}`);
+    assert.deepEqual(codes(r), ['DOC_TEXT_LOST']);
+  }
+});
+
+test('doc: a piece that ends in punctuation before zeros keeps it', () => {
+  const r = pieceAfterZeroFill('\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440.', -1);
+  assert.deepEqual(r.paragraphs, ['\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440.', 'ab']);
+});
+
 test('doc: two-byte text that ends in zero padding claims no loss', () => {
   const built = buildDocStreams({ text: 'Plain words in two-byte units\r', wide: true });
   const r = readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: built.table, holes: [] } });

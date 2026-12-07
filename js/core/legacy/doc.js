@@ -379,7 +379,14 @@ function findClx(tables, wordLength) {
   return null;
 }
 
-function lostRanges(from, count, width, holes, limit, zeros = []) {
+const HALF_ZEROED = /[0-9A-Za-z<=>@[\\^`{|}~]/;
+
+function halfZeroed(word, at) {
+  if (!word || at < 3) return false;
+  return HALF_ZEROED.test(String.fromCharCode(word[at - 1])) && word[at - 2] >= 0x03;
+}
+
+function lostRanges(from, count, width, holes, limit, zeros = [], word = null) {
   const stop = Math.min(count, Math.floor(Math.max(0, limit - from) / width));
   const found = [];
   for (const [a, b] of holes) {
@@ -391,7 +398,7 @@ function lostRanges(from, count, width, holes, limit, zeros = []) {
   const end = from + stop * width;
   for (const [a, b] of zeros) {
     if (b <= from || a >= end) continue;
-    if (a > from && a >= end - width) continue;
+    if (a > from && a > end - width && !halfZeroed(word, a)) continue;
     const first = Math.max(0, Math.floor((a - from) / width));
     const last = b >= end ? stop : Math.ceil((b - from) / width);
     if (last > first) found.push([first, last]);
@@ -432,7 +439,7 @@ function pieceSegments(word, holes, piece, zeros) {
     return piece.narrow ? (piece.charset ? decoderFor(piece.charset) : NARROW).decode(chunk) : WIDE.decode(chunk);
   };
   let cursor = 0;
-  for (const [a, b, kind] of lostRanges(piece.offset, piece.length, width, holes, word.length, zeros)) {
+  for (const [a, b, kind] of lostRanges(piece.offset, piece.length, width, holes, word.length, zeros, word)) {
     if (a > cursor) segments.push({ text: decode(cursor, a), length: a - cursor });
     segments.push({ text: null, kind, length: b - a });
     cursor = b;

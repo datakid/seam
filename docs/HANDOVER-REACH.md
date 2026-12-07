@@ -16,6 +16,7 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 - `.xls` and `.ppt` prefix and head coverage with an invented-content check (`legacy-damage.mjs`): a compound file inside a stream is no longer the start of the file after a lost head; in `.doc`, noise sectors are holes after a header rebuild and the scan drops runs with no words (2026-12-06; see `docs/PHASE-E-NOTES.md`, "R3 follow-up: `.xls` and `.ppt` after a lost start").
 - Footnote and endnote marks in `.doc` text: `[1]` in the body and in front of the note, `[i]` for endnotes (2026-12-06; "R3 follow-up: note marks").
 - `tools/reach/doc-check.mjs` compares token by token against three oracles (visible, `everything`, `everything` without field codes), skips reads that declare a guessed code page, and so sees a wrong code page and a joined gap (2026-12-07; the old reader fails it on 399 reads, v2 on 0 of 12,960). `readDoc` gained the option `codes:false` for this.
+- A zero fill that starts inside the last character of a text piece is lost text when it starts at the low byte, and when it starts at the high byte of a character that looks like a zeroed non-Latin letter; `legacy-doc-sweep --trials=200` has 0 failures in 30,600 reads (2026-12-07; "R3 follow-up: a zero fill that starts inside the last character of a piece"). Run the sweep at 200 trials after any change to `lostRanges`.
 
 ## Open work (your lines of `docs/TASKS.md`, all with your name on them)
 
