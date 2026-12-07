@@ -104,6 +104,31 @@ function cfbWithoutHeader(bytes) {
   return null;
 }
 
+function fatSector(bytes, at) {
+  let first = -1;
+  let hits = 0;
+  for (let i = 0; i < 128; i++) {
+    const p = at + i * 4;
+    const rank = ((bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16) | (bytes[p + 3] << 24)) >>> 0) - i - 1;
+    if (rank < 0 || rank % 128 !== 0 || rank >= bytes.length / 512) continue;
+    if (first === -1) first = rank;
+    if (rank === first) hits++;
+  }
+  return hits >= 64;
+}
+
+function endsAsZip(bytes) {
+  for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 65557); at--) if (startsWith(bytes, SIG.EOCD, at) && at + 22 + (bytes[at + 20] | (bytes[at + 21] << 8)) === bytes.length) return true;
+  return false;
+}
+
+function cfbWithoutDirectory(bytes) {
+  if (bytes.length % 512 !== 0 || endsAsZip(bytes)) return null;
+  if (indexOfBytes(bytes, SIG.LOCAL) === -1 && indexOfBytes(bytes, SIG.CENTRAL) === -1) return null;
+  for (let at = 512; at + 512 <= bytes.length; at += 512) if (fatSector(bytes, at)) return { kind: 'CFB_UNKNOWN', headerLost: true };
+  return null;
+}
+
 export function identify(bytes) {
   const n = bytes.length;
   if (n === 0 || isAllZero(bytes)) return { kind: 'EMPTY' };
@@ -142,6 +167,8 @@ export function identify(bytes) {
   if (behindPrefix && alignedBehind(bytes, behindPrefix.prefix)) return behindPrefix;
   const headless = cfbWithoutHeader(bytes);
   if (headless) return headless;
+  const bare = cfbWithoutDirectory(bytes);
+  if (bare) return bare;
   const prefixAt = indexOfBytes(bytes, SIG.LOCAL, 0, Math.min(n, 1024 * 1024));
   if (prefixAt > 0) return { kind: 'ZIP', prefix: prefixAt, prefixGarbage: prefixAt };
 

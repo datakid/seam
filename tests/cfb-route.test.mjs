@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readCfb } from '../js/core/cfb/read.js';
 import { legacyIdentity, reachResult } from '../js/core/cfb/route.js';
 import { identify } from '../js/core/identify.js';
+import { zipSync } from '../vendor/fflate.module.js';
 import { buildCfb, patternBytes, entryOffset } from './support/reach/cfb-build.mjs';
 
 const ppt = () => buildCfb([
@@ -44,4 +45,44 @@ test('cfb route: an unreadable container keeps what identify said, a clean unkno
 test('cfb route: only the legacy kinds are routed here', async () => {
   const { bytes } = ppt();
   for (const kind of ['ZIP', 'ENCRYPTED_OOXML', 'UNKNOWN', 'EMPTY', 'PDF']) assert.equal(await reachResult({ kind }, bytes), null);
+});
+
+function headlessWorkbook() {
+  const data = patternBytes(40000, 7);
+  data.set(zipSync({ 'word/document.xml': new TextEncoder().encode('<w:document/>') }), 3000);
+  const { bytes, map } = buildCfb([{ path: 'Workbook', data }], { fatAtEnd: true });
+  bytes.set(patternBytes((map.dir[map.dir.length - 1] + 2) * 512, 8), 0);
+  return { bytes, fat: (map.fatSids[0] + 1) * 512 };
+}
+
+test('cfb route: a compound file that lost its header and directory is not taken for the ZIP embedded in it', async () => {
+  const { bytes } = headlessWorkbook();
+  assert.deepEqual(identify(bytes), { kind: 'CFB_UNKNOWN', headerLost: true });
+  const result = await reachResult(identify(bytes), bytes);
+  assert.equal(result.outcome, 'notSupported');
+  assert.equal(result.output, null);
+});
+
+test('cfb route: without a surviving allocation table the embedded ZIP is still read', () => {
+  const { bytes, fat } = headlessWorkbook();
+  bytes.fill(0, fat, fat + 512);
+  assert.equal(identify(bytes).kind, 'ZIP');
+});
+
+test('cfb route: only a length of whole sectors is taken for a compound file without a directory', () => {
+  const { bytes } = headlessWorkbook();
+  const longer = new Uint8Array(bytes.length + 1);
+  longer.set(bytes);
+  assert.equal(identify(longer).kind, 'ZIP');
+});
+
+test('cfb route: a file that ends as a ZIP stays a ZIP, whatever sectors it holds', () => {
+  const bytes = patternBytes(8192, 9);
+  bytes.set([0x50, 0x4b, 0x03, 0x04], 600);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < 128; i++) view.setUint32(1024 + i * 4, i + 1, true);
+  assert.equal(identify(bytes).kind, 'CFB_UNKNOWN');
+  bytes.fill(0, bytes.length - 22);
+  bytes.set([0x50, 0x4b, 0x05, 0x06], bytes.length - 22);
+  assert.equal(identify(bytes).kind, 'ZIP');
 });

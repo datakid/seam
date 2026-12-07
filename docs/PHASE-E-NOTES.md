@@ -335,7 +335,7 @@ No read threw and none had `INTERNAL_ERROR`. After a prefix every read is the sa
 ### Not done
 
 - The scrambled text in a `.doc` that the undamaged reader already returns as text (fuzzer-made `ww6` and `ofz` files): a paragraph that looks like random bytes in a healthy read is still returned. A test with the same rules over the 30,822 paragraphs of the 1,444 corpus reads flags 601 of them, 311 for repeated characters (`xxxx`, `zzzz` in real test documents), so the rule would have to know more than the text. Not done.
-- A `.xls` whose head and directory are gone and that holds a Word document as an embedded object: `identify` finds `PK` at byte 4,351, takes it for a ZIP behind 4,351 bytes of garbage, and the read is a Repaired `.docx` of the embedded document, not of the workbook (`poi-spreadsheet_angelo.edu_..._19555-nsse-2011-multiyear-benchmark.xls`, head seed 1; the one `.xls` read with invented content in the table). The text is real and the label says Repaired. Telling the two apart needs evidence of a compound file where no directory is left (the length is a multiple of 512 and FAT-like sectors are there); I did not add a guess of that kind for 1 read in 1,288.
+- A `.xls` whose head and directory are gone and that holds a Word document as an embedded object was read as a Repaired `.docx` of the embedded document. Fixed 2026-12-07, see "R3 follow-up: a compound file with no directory".
 - `.xls` head: 144 reads are "Unknown file" and 490 Failed. The workbook globals sit in the first sectors, and the Bytes agent's reader needs them. Counts in `NOTES-FROM-REACH.md`.
 
 ## R3 follow-up: note marks
@@ -357,3 +357,18 @@ Found by `node tools/legacy-doc-sweep.mjs --trials=200` (30,600 reads, 3 failure
 - The 482 `.doc` and `.dot` files of the corpus read identically in both modes; 300 of 300 healthy labels and the Chromium suite unchanged; the sweep at 200 trials has 0 failures. Two new tests in `tests/legacy-doc.test.mjs`.
 - Second round, from `--trials=600` (91,800 reads, 92 failures, now 0). (a) A zero fill that starts at the high byte of a character after a Chinese character turns it into a Latin-1 character; after any character with a high byte of 0x30 or more (kana, CJK, Hangul) every visible low byte now counts as half-zeroed, and the look back for the character before skips spaces (`Водни A`). (b) A declared hole over the CLX in the table stream (or, for Word 6, in the word stream) means the piece table is not read: before, a hole that left the first bytes of a piece's file offset gave an offset of 0 and the text was read from the header (`fdo68963.doc`, 27 of 3,600 reads, text such as `ꗬā⁍Љደ¿`); now the read falls to the fixed or scanning mode with `DOC_TEXT_SCANNED`. A Word 97 piece whose offset lies inside the first 512 bytes (the header) is not accepted either. (c) The 62 failures of `fdo66692-2.doc` were the sweep's own baseline: `tools/legacy-doc-sweep.mjs` now also holds the `everything` read without field codes (`codes:false`), as `doc-check` does.
 - Limit: an uppercase Cyrillic letter whose high byte is zeroed becomes punctuation or a control character (`Ю` becomes `.`), which cannot be told from real punctuation; one such character can survive as a stray mark at the end of a paragraph.
+
+## R3 follow-up: a compound file with no directory
+
+A compound file that lost both its header and its directory leaves no signature and no stream names. If it holds a ZIP (an embedded Office object, a theme), `identify` took it for that ZIP behind garbage. In the worst case the result was a Repaired `.docx` made from an object embedded in a workbook.
+
+The rule, in `identify` after the other compound file checks and before the ZIP ones. It applies only to a file that would otherwise be taken for a ZIP (a local or central directory signature is present). The file is `CFB_UNKNOWN` when its length is a whole number of 512-byte sectors, it does not end in a ZIP end record, and one sector holds 64 or more of its 128 words that each point to the sector after their own (word `i` is `128k + i + 1`, same `k`): an allocation table. No format is guessed from stray names.
+
+Measured, 2026-12-07:
+
+- `legacy-damage.mjs --seeds=2` (prefix and head), the same 5,776 reads before and after: 37 change, all reads that were handled as a ZIP before. 35 go from Failed ("The main document part is missing") to Not supported (Microsoft compound file). The wrong Repaired `.docx` goes to Not supported, so `.xls` head reads with invented content go from 1 to 0. `poi-spreadsheet_drawings.xls` head seed 1 goes from a Salvaged `.xlsx` of 45 words to Not supported; the words came from objects embedded in the workbook, and the undamaged read of that file is Failed.
+- Detection is the same as before on 11,989 reads of the 300 healthy OOXML files and 104,772 reads of 2,620 ODF files (files up to 4 MB; every damage kind but `concat`, 3 seeds, and 512, 1,024 and 4,096 bytes cut off the front).
+- `.doc` head reads with invented content: 15 of 850, the same count as before the 2026-12-07 `.doc` fixes.
+
+Not done: when every allocation table sector was in the lost part (a small file has one, usually at the front), the embedded ZIP is still read as before.
+
