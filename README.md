@@ -10,7 +10,7 @@ Open-source, in-browser repair for damaged Microsoft Office files (.docx, .xlsx,
 
 Seam v2 (`PLAN-V2.md`) Phases A to C are built and tagged (`v2.0.0-a`, `v2.0.0-b`, `v2.0.0-c`): a healthy corpus, a damage lab, independent judges and a scoreboard (A), byte-level recovery (B), and a part registry, a reference sweep, a schema table and verification tiers (C). Phase D is built in this form: the recovery inventory, a preview, three exports, the worker's own XML checker, and a repair path of two steps (repair the package, then rebuild the text into a clean file) with the second file offered next to every Partially repaired result. The plan's longer ladder of five steps, each candidate scored, is not built; see Known limits. Phase F is built: an accessibility pass (axe-core, 0 violations in 20 states), measurements up to 200 MB, and offline use after the first visit. Phase E is built: xlsb and Visio files are repaired at the ZIP and XML level; password-protected Word, Excel and PowerPoint files are opened with the password you enter; OpenDocument files are repaired at the package level or have their text salvaged; older Word, Excel and PowerPoint files are read into a new .docx, .xlsx or .pptx; compound files that lost their start (extra data in front, a destroyed header) are read again. `docs/PHASE-E-NOTES.md` says what each part does not do.
 
-What the app achieves is measured, not asserted. The latest full CI run with every job green is `score-main-21` on commit `44e41e1` (release assets of that tag; the committed [results/SCOREBOARD.md](results/SCOREBOARD.md) is the earlier `score-main-2`). In it: 0 false alarms on 318 healthy files; 0 of 3,396 Repaired outputs rejected by a judge, with 19 more that fail in the Open XML SDK exactly like an original the SDK cannot open, listed apart; 909 of 954 `crlf` cases Repaired at recall 0.99 or better; a Repaired pass rate of 100% in docx, pptx and xlsx, with a median of 0 Open XML SDK errors on tier 2 outputs in each family; and 0 of 588 cases that differ between Chromium, Firefox and WebKit. The same run measures the second file: of 6,373 Partially repaired results, 4,589 have one and all 4,589 are accepted by every judge that ran; of the 394 whose main file a judge rejects, every one has a second file that is accepted. Of the 6,373 Partially repaired main files, 543 are still rejected by a judge, mostly by the Open XML SDK; the causes are a long tail and are tracked, not gated. The notes for each phase are in `docs/`. Nothing is deployed. Deployment needs explicit approval from the owner.
+What the app achieves is measured, not asserted. The latest full CI run with every job green is `score-main-21` on commit `44e41e1` (release assets of that tag; the committed [results/SCOREBOARD.md](results/SCOREBOARD.md) is the earlier `score-main-2`). In it: 0 false alarms on 318 healthy files; 0 of 3,396 Repaired outputs rejected by a judge, with 19 more that fail in the Open XML SDK exactly like an original the SDK cannot open, listed apart; 909 of 954 `crlf` cases Repaired at recall 0.99 or better; a Repaired pass rate of 100% in docx, pptx and xlsx, with a median of 0 Open XML SDK errors on tier 2 outputs in each family; and 0 of 588 cases that differ between Chromium, Firefox and WebKit. The same run measures the second file: of 6,373 Partially repaired results, 4,589 have one and all 4,589 are accepted by every judge that ran; of the 394 whose main file a judge rejects, every one has a second file that is accepted. Of the 6,373 Partially repaired main files, 543 are still rejected by a judge, mostly by the Open XML SDK; the causes are a long tail and are tracked, not gated. The notes for each phase are in `docs/`. The app is deployed from `main` by Vercel at https://seam-pink.vercel.app; the build of `c5e010a` completed on 2026-12-07 (the owner approved the deployment).
 
 Manual verification in Office: reported by the owner on 2026-12-06 for nine Repaired files built by `node tools/office-kit.mjs` (three each of Word, Excel and PowerPoint): all nine opened in Microsoft Office on Windows with no repair prompt and in LibreOffice. The filled results table was not kept, so this rests on his report. More testing is open (see the end of this file).
 
@@ -141,7 +141,7 @@ Every user-facing string lives in `js/copy.js`.
 - [x] 18. Heavy work runs in module workers.
 - [x] 19. Layout works on mobile widths.
 - [x] 23. Office testing is claimed only as the owner reported it (Manual verification in Office).
-- [x] 24. Nothing is deployed.
+- [x] 24. Deployed from `main` by Vercel at https://seam-pink.vercel.app (owner approved, 2026-12-07).
 
 ## Deviations
 
@@ -204,7 +204,6 @@ Departures from PLAN.md, with the reason for each.
 - Phase E is built. `docs/PHASE-E-NOTES.md` says what each part does not do.
 - Manual verification in Office beyond the nine files already reported (below).
 - Run the suite in Safari.
-- Deployment, after the owner approves.
 
 ## Manual verification in Office
 
