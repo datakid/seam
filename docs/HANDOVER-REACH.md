@@ -53,3 +53,34 @@ Open work, in order:
 
 Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code; the GitHub token lives only at `$S/.tok` (scratchpad), never in the repo or memory. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
 
+## Summary: what matters and what Reach found (for the fresh chat)
+
+Read this section first. The earlier sections give the file map and the gates.
+
+What the readers do now:
+- `.doc`/`.dot` (Word 6 to 2003) are read through the piece table, with fallbacks (`word6`, `fixed`, `table`, `scan`) and findings for every kind of loss (`DOC_TEXT_LOST`, `DOC_TEXT_SCANNED`, `DOC_CODEPAGE_GUESSED`, `CFB_HEADER_REBUILT`, `CFB_CHAIN_GUESSED`). Footnote and endnote marks are reproduced (`[1]`, `[i]`) from the note lists, and a note mark is never invented when its reference is lost.
+- Compound files (`.doc`, `.xls`, `.ppt`) with a lost head are rebuilt. An embedded compound signature inside a stream is not taken for the start of the file (`identify` guard).
+- OpenDocument (`.odt .ods .odp .odg` and templates) are repaired and salvaged. Salvage counts fell from 554 to 78 of 7,956 reads when master-page text and markup debris stopped counting as recovered text (`d02ee1b`).
+
+What the checks measure:
+- `tools/reach/doc-check.mjs` compares each damaged `.doc` read token by token with three oracles: the visible read, the `everything` read, and the `everything` read without field codes. It skips reads that declare a guessed code page. On `v2` it finds 0 bad reads in 251,424 damaged reads at 300 trials; the reader of `ea96ecb` fails 399 of 12,960.
+- `tools/legacy-doc-sweep.mjs` at 600 trials (91,800 reads): 0 failures after the 2026-12-07 fixes. Before them it had 92: 62 were a missing oracle in the sweep itself, 27 a declared hole over the piece table, 3 a half-zeroed letter at the end of a piece.
+- `tools/reach/odf-sweep.mjs` at 6 seeds (23,868 reads): nothing throws; 49 reads (0.2 %) hold text the undamaged file does not, with no checksum finding. The 2-seed run gave 0.19 %. The causes are listed in `docs/PHASE-E-NOTES.md`.
+- `tools/reach/legacy-damage.mjs` (prefix and head damage on `.doc`, `.xls`, `.ppt`) measured earlier in `docs/PHASE-E-NOTES.md`: prefix damage gives 0 invented-content reads; head damage on `.doc` gives 15 in 850 reads. That was measured before the 2026-12-07 fixes, so it should be re-measured if it matters.
+
+Known limits, not fixed (each is written up in `docs/PHASE-E-NOTES.md`):
+- A `.xls` with an embedded Word document and no head or directory is taken for a ZIP (1 in 1,288 reads).
+- 144 `.xls` and 54 `.ppt` head reads say "Unknown file" when the directory is lost.
+- Some fuzzer-made `.doc` files are scrambled even when undamaged.
+- Custom footnote marks and Word's own numbering are not reproduced.
+- An uppercase Cyrillic letter whose high byte is zeroed can read as punctuation.
+- Flat OpenDocument XML (`.fodt .fods .fodp`) is not supported; only if the owner asks.
+
+How the sweeps are used:
+- The fast gates are in `docs/HANDOVER.md`. Run both `doc-check` modes (pinned and `--all`), not just one.
+- The 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`. The default 12 trials does not find the zero-fill and hole cases.
+
+Where the work came from:
+- Ship's notes (`docs/NOTES-FROM-SHIP.md`) and the Bytes notes (`docs/NOTES-FOR-BYTES.md`) hold the cross-agent requests. The `.doc` code-page finding and the rule that a hole or zero run ends a paragraph came from Ship (`1ba08f1`). The doc-check item on the board came from Bytes and is done.
+- The `v2` hold and its reason are in `docs/NOTES-FROM-REACH.md`.
+
