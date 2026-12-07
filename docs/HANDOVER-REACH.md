@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-07, `v2` and `v2-reach` at `3436d6b` or later. Read `docs/HANDOVER.md` first. Check `git log origin/v2` and `git log origin/v2-reach` for anything newer than this file.
+State as of 2026-12-07: `v2` at `3436d6b` or later (`58ae72d` is the head Ship gated); `v2-reach` at `d10cdd5`, holding the `.doc` change of `965bc42`. Newer `v2` work is possible; check `git log origin/v2`. Read `docs/HANDOVER.md` first. Check `git log origin/v2` and `git log origin/v2-reach` for anything newer than this file.
 
 ## Role and files
 
@@ -33,3 +33,23 @@ Run `node tools/reach/doc-check.mjs` (the 26 pinned files, what CI runs) as well
 ## Keep this file current
 
 At every milestone: edit this file, then save the same progress to your memory.
+
+## Current state and goals for the next chat (written 2026-12-07)
+
+Goal: the final app (Seam v2) works and is merged to `main` with the Reach containers and `.doc`/`.xls`/`.ppt` reads gated. Reach's own work is kept honest by the sweeps, not by new features.
+
+Where things stand:
+
+- On `v2`: `3436d6b` (doc-check token by token) and `58ae72d` (false positive fixed). Ship gated `58ae72d`; `main` is meant to merge it (see `docs/NOTES-FOR-MAIN.md`, the Bytes agent's steps).
+- On `v2-reach` only, not yet on `v2`: `965bc42` (zero fill at the last character of a piece; piece table that overlaps a hole is refused; half-zeroed letters after CJK text or spaces), then `d10cdd5` (notes). `unit` CI was green on `965bc42`. Local gates on the final code: Node 494 of 494, Chromium 795 of 795, 300 of 300 healthy labels unchanged, `doc-check` both modes clean, `legacy-doc-sweep --trials=600` 0 failures in 91,800 reads, 482 healthy corpus files identical.
+- Why the `v2` fast-forward is held: Ship's go covers `58ae72d` only, and Ship asked for a gate on any later head. Lift the hold when `main` has merged `58ae72d`, or when Ship gates `v2-reach`. Integrate with `git push origin v2-reach:v2` after a rebase and green `unit` CI on the same head.
+- ODF: 6-seed sweep (23,868 reads) shows 49 reads (0.2 %) with text the undamaged file does not hold; rate unchanged; no ODF change planned.
+
+Open work, in order:
+
+1. Ship gates `v2-reach` (asked in `docs/NOTES-FROM-REACH.md`); then fast-forward `v2`.
+2. Known, not started: `.xls` with an embedded Word document and no head or directory is taken for a ZIP (`identify`, 1 in 1,288 reads).
+3. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
+
+Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code; the GitHub token lives only at `$S/.tok` (scratchpad), never in the repo or memory. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
+
