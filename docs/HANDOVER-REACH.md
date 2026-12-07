@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-07, `v2` at `ea00f51`, your branch `v2-reach` at `d014ad7` or later. Read `docs/HANDOVER.md` first. Check `git log origin/v2` and `git log origin/v2-reach` for anything newer than this file.
+State as of 2026-12-07, `v2` and `v2-reach` at `3436d6b` or later. Read `docs/HANDOVER.md` first. Check `git log origin/v2` and `git log origin/v2-reach` for anything newer than this file.
 
 ## Role and files
 
