@@ -336,6 +336,25 @@ test('doc: a piece that ends in punctuation before zeros keeps it', () => {
   assert.deepEqual(r.paragraphs, ['\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440.', 'ab']);
 });
 
+test('doc: a hole over the piece table is not read as a piece table that points into the header', () => {
+  const built = buildDocStreams({ text: 'Plain words in two-byte units\r', wide: true });
+  const whole = readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: built.table, holes: [] } });
+  assert.equal(whole.stats.mode, 'pieces');
+  const table = built.table.slice();
+  table.fill(0, 16, 40);
+  const r = readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: table, holes: [[16, 40]] } });
+  assert.notEqual(r.stats.mode, 'pieces');
+  assert.ok(codes(r).includes('DOC_TEXT_SCANNED'));
+  assert.ok(r.paragraphs.join(' ').includes('Plain words in two-byte units'));
+});
+
+test('doc: a zero fill that starts in the last character of a piece also drops a letter that follows spaces and a character that follows Chinese text', () => {
+  for (const [first, from] of [['\u0412\u043e\u0434\u043d\u0438 \u0441', -1], ['\u4e2d\u6587\u6587\u672c\u6587\u672c\u6587\u672c\u8c22', -1]]) {
+    const r = pieceAfterZeroFill(first, from);
+    assert.deepEqual(r.paragraphs, [first.slice(0, -1), 'ab'], first);
+  }
+});
+
 test('doc: two-byte text that ends in zero padding claims no loss', () => {
   const built = buildDocStreams({ text: 'Plain words in two-byte units\r', wide: true });
   const r = readDoc({ word: { bytes: built.word, holes: [] }, '1Table': { bytes: built.table, holes: [] } });

@@ -17,6 +17,7 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 - Footnote and endnote marks in `.doc` text: `[1]` in the body and in front of the note, `[i]` for endnotes (2026-12-06; "R3 follow-up: note marks").
 - `tools/reach/doc-check.mjs` compares token by token against three oracles (visible, `everything`, `everything` without field codes), skips reads that declare a guessed code page, and so sees a wrong code page and a joined gap (2026-12-07; the old reader fails it on 399 reads, v2 on 0 of 12,960). `readDoc` gained the option `codes:false` for this.
 - A zero fill that starts inside the last character of a text piece is lost text when it starts at the low byte, and when it starts at the high byte of a character that looks like a zeroed non-Latin letter; `legacy-doc-sweep --trials=200` has 0 failures in 30,600 reads (2026-12-07; "R3 follow-up: a zero fill that starts inside the last character of a piece"). Run the sweep at 200 trials after any change to `lostRanges`.
+- A piece table that overlaps a declared hole (or a Word 97 piece offset inside the header) is not used; `legacy-doc-sweep --trials=600` has 0 failures in 91,800 reads (2026-12-07). The change waits on `v2-reach` for the Ship agent's gate before it goes to `v2` (the verdict for the merge into `main` covers `58ae72d`).
 
 ## Open work (your lines of `docs/TASKS.md`, all with your name on them)
 

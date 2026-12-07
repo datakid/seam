@@ -13,6 +13,7 @@ const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [9
 const MAX_PIECES = 1 << 20;
 const MIN_RUN = 24;
 const ZERO_RUN = 16;
+const FIB_END = 0x200;
 const FIB_ZERO_RUN = 128;
 const SECTOR = 512;
 const NOISE_DISTINCT = 208;
@@ -299,9 +300,10 @@ function noteMarks(table, fib) {
   return out;
 }
 
-function readPieces(table, fib, wordLength, plain) {
+function readPieces(table, fib, wordLength, plain, holes = []) {
   if (!table || !fib.lcbClx || fib.fcClx >= table.length) return null;
   const end = Math.min(table.length, fib.fcClx + fib.lcbClx);
+  if (holes.some(([a, b]) => a < end && b > fib.fcClx)) return null;
   let at = fib.fcClx;
   while (at < end) {
     const kind = table[at];
@@ -379,11 +381,16 @@ function findClx(tables, wordLength) {
   return null;
 }
 
-const HALF_ZEROED = /[0-9A-Za-z<=>@[\\^`{|}~]/;
+const HALF_ZEROED = /[0-9A-Za-z<=>@[\\^`{|}~\u0080-\u009f\u00a1-\u00aa\u00ac-\u00af\u00b1-\u00b6\u00b8-\u00ba\u00bc-\u00ff]/;
 
 function halfZeroed(word, at) {
   if (!word || at < 3) return false;
-  return HALF_ZEROED.test(String.fromCharCode(word[at - 1])) && word[at - 2] >= 0x03;
+  const lo = word[at - 1];
+  let i = at - 2;
+  while (i >= 1 && word[i] === 0 && word[i - 1] === 0x20) i -= 2;
+  const before = word[i];
+  if (before >= 0x30) return lo > 0x20;
+  return before >= 0x03 && HALF_ZEROED.test(String.fromCharCode(lo));
 }
 
 function lostRanges(from, count, width, holes, limit, zeros = [], word = null) {
@@ -692,7 +699,8 @@ export function readDoc(streams, options = {}) {
     const names = [fib.table, fib.table === '1Table' ? '0Table' : '1Table'];
     for (const name of names) {
       const table = streams[name] && streams[name].bytes;
-      pieces = readPieces(table, fib, word.length);
+      pieces = readPieces(table, fib, word.length, undefined, (streams[name] && streams[name].holes) || []);
+      if (pieces && pieces.some((piece) => piece.offset < FIB_END)) pieces = null;
       if (pieces) {
         pieceTable = table;
         if (name !== fib.table) findings.push({ code: 'DOC_TABLE_OTHER', data: { used: name, wanted: fib.table } });
@@ -701,7 +709,7 @@ export function readDoc(streams, options = {}) {
     }
     if (pieces) mode = 'pieces';
   } else if (fib.valid) {
-    if (fib.complex) pieces = readPieces(word, fib, word.length, (fib.flags & 0x1000) === 0);
+    if (fib.complex) pieces = readPieces(word, fib, word.length, (fib.flags & 0x1000) === 0, holes);
     if (pieces) mode = 'pieces';
     else if (fib.fcMin >= 0x40 && fib.ccp.text > 0) {
       pieces = [{ cp: 0, length: fib.ccp.text, offset: fib.fcMin, narrow: !fib.fareast, fareast: Boolean(fib.fareast), charset: fib.charset }];

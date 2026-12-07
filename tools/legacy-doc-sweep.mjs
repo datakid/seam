@@ -151,7 +151,7 @@ for (const [url, hash] of FILES) {
     counts.files++;
     const plain = readDoc(streams);
     if (plain.status === 'encrypted') continue;
-    const baseline = `${flat(plain.paragraphs)} ${flat(readDoc(streams, { everything: true }).paragraphs)}`;
+    const baseline = `${flat(plain.paragraphs)} ${flat(readDoc(streams, { everything: true }).paragraphs)} ${flat(readDoc(streams, { everything: true, codes: false }).paragraphs)}`;
     const id = parseInt(hash.slice(0, 6), 16);
     for (const target of ['word', '0Table', '1Table']) {
       for (const [index, kind] of ['cut', 'hole', 'zero'].entries()) {
