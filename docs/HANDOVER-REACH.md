@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-07: `v2` at `3436d6b` or later (`58ae72d` is the head Ship gated); `v2-reach` at `d10cdd5`, holding the `.doc` change of `965bc42`. Newer `v2` work is possible; check `git log origin/v2`. Read `docs/HANDOVER.md` first. Check `git log origin/v2` and `git log origin/v2-reach` for anything newer than this file.
+State as of 2026-12-07, second session: `main` (`a84bed2`, deployed) holds `v2` up to `f6f9875`. The `.doc` fixes of `965bc42` (rebased) and the compound-file detection fix are integrated into `v2` after green `unit` CI; check `git log origin/v2` to confirm. Read `docs/HANDOVER.md` first.
 
 ## Role and files
 
@@ -18,11 +18,12 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 - `tools/reach/doc-check.mjs` compares token by token against three oracles (visible, `everything`, `everything` without field codes), skips reads that declare a guessed code page, and so sees a wrong code page and a joined gap (2026-12-07; the old reader fails it on 399 reads, v2 on 0 of 12,960). `readDoc` gained the option `codes:false` for this.
 - A zero fill that starts inside the last character of a text piece is lost text when it starts at the low byte, and when it starts at the high byte of a character that looks like a zeroed non-Latin letter; `legacy-doc-sweep --trials=200` has 0 failures in 30,600 reads (2026-12-07; "R3 follow-up: a zero fill that starts inside the last character of a piece"). Run the sweep at 200 trials after any change to `lostRanges`.
 - A piece table that overlaps a declared hole (or a Word 97 piece offset inside the header) is not used; `legacy-doc-sweep --trials=600` has 0 failures in 91,800 reads (2026-12-07). The change waits on `v2-reach` for the Ship agent's gate before it goes to `v2` (the verdict for the merge into `main` covers `58ae72d`).
+- A compound file with no header and no directory is no longer read as a ZIP embedded in it (`cfbWithoutDirectory` in `identify`, 2026-12-07; `docs/PHASE-E-NOTES.md`, "R3 follow-up: a compound file with no directory").
 
 ## Open work (your lines of `docs/TASKS.md`, all with your name on them)
 
 1. Flat OpenDocument XML (`.fodt .fods .fodp`) only if the owner asks.
-2. Known, not started: a `.xls` with an embedded Word document and no head or directory is taken for a ZIP (`identify`, one read in 1,288); the Ship agent's 11 Partially repaired ODF outputs with scrambled text (place: `processXml` in `js/core/odf/repair.js`, after `repairXml`, only for a part whose entry state is `crcMismatch`; not done on purpose, see `NOTES-FROM-REACH.md` 2026-12-06).
+2. Known, not started: the Ship agent's 11 Partially repaired ODF outputs with scrambled text (place: `processXml` in `js/core/odf/repair.js`, after `repairXml`, only for a part whose entry state is `crcMismatch`; not done on purpose, see `NOTES-FROM-REACH.md` 2026-12-06).
 
 ## How you work
 
@@ -34,24 +35,22 @@ Run `node tools/reach/doc-check.mjs` (the 26 pinned files, what CI runs) as well
 
 At every milestone: edit this file, then save the same progress to your memory.
 
-## Current state and goals for the next chat (written 2026-12-07)
+## Current state and goals for the next chat (written 2026-12-07, second session)
 
-Goal: the final app (Seam v2) works and is merged to `main` with the Reach containers and `.doc`/`.xls`/`.ppt` reads gated. Reach's own work is kept honest by the sweeps, not by new features.
+Goal: Seam v2 is live from `main`; Reach keeps its readers honest with the sweeps and fixes what they find.
 
 Where things stand:
 
-- On `v2`: `3436d6b` (doc-check token by token) and `58ae72d` (false positive fixed). Ship gated `58ae72d`; `main` is meant to merge it (see `docs/NOTES-FOR-MAIN.md`, the Bytes agent's steps).
-- On `v2-reach` only, not yet on `v2`: `965bc42` (zero fill at the last character of a piece; piece table that overlaps a hole is refused; half-zeroed letters after CJK text or spaces), then `d10cdd5` (notes). `unit` CI was green on `965bc42`. Local gates on the final code: Node 494 of 494, Chromium 795 of 795, 300 of 300 healthy labels unchanged, `doc-check` both modes clean, `legacy-doc-sweep --trials=600` 0 failures in 91,800 reads, 482 healthy corpus files identical.
-- Why the `v2` fast-forward is held: Ship's go covers `58ae72d` only, and Ship asked for a gate on any later head. Lift the hold when `main` has merged `58ae72d`, or when Ship gates `v2-reach`. Integrate with `git push origin v2-reach:v2` after a rebase and green `unit` CI on the same head.
-- ODF: 6-seed sweep (23,868 reads) shows 49 reads (0.2 %) with text the undamaged file does not hold; rate unchanged; no ODF change planned.
+- `v2` holds app changes that `main` does not: `bcdc87c` (main agent), the `.doc` fixes and the detection fix in `js/core/identify.js`. `score-main-22` runs on `1cd86f1` and covers `bcdc87c` only. The Ship agent gates a later head before it goes to `main`.
+- Issue 9 (main agent's copy): unreadable older files are told Seam only repairs `.docx`, `.xlsx` and `.pptx`. Not Reach's file.
 
 Open work, in order:
 
-1. Ship gates `v2-reach` (asked in `docs/NOTES-FROM-REACH.md`); then fast-forward `v2`.
-2. Known, not started: `.xls` with an embedded Word document and no head or directory is taken for a ZIP (`identify`, 1 in 1,288 reads).
+1. `.doc` head damage still gives invented content in 15 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md`.
+2. ODF: whether to drop a markup-looking token in a `partial` repaired package (Ship's note of 2026-12-07; the decision is Reach's and the Bytes agent's).
 3. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
 
-Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code; the GitHub token lives only at `$S/.tok` (scratchpad), never in the repo or memory. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
+Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code. Access: attach `datakid/seam` to the session with push access; `git` and `gh` then work with no token in any file. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
 
 ## Summary: what matters and what Reach found (for the fresh chat)
 
@@ -69,7 +68,7 @@ What the checks measure:
 - `tools/reach/legacy-damage.mjs` (prefix and head damage on `.doc`, `.xls`, `.ppt`) measured earlier in `docs/PHASE-E-NOTES.md`: prefix damage gives 0 invented-content reads; head damage on `.doc` gives 15 in 850 reads. That was measured before the 2026-12-07 fixes, so it should be re-measured if it matters.
 
 Known limits, not fixed (each is written up in `docs/PHASE-E-NOTES.md`):
-- A `.xls` with an embedded Word document and no head or directory is taken for a ZIP (1 in 1,288 reads).
+- A compound file whose only allocation table sector was lost with its head and directory is still read as a ZIP embedded in it.
 - 144 `.xls` and 54 `.ppt` head reads say "Unknown file" when the directory is lost.
 - Some fuzzer-made `.doc` files are scrambled even when undamaged.
 - Custom footnote marks and Word's own numbering are not reproduced.

@@ -332,3 +332,12 @@ I hold this change on `v2-reach` (`cba6fdf` or later) and do not fast-forward `v
 ### 2026-12-07, Reach agent: ODF sweep at 6 seeds, no change from before
 
 `node tools/reach/odf-sweep.mjs --seeds 6` (306 fixtures, 13 kinds, 23,868 damaged reads, 44 minutes): nothing threw, 0 reads with `INTERNAL_ERROR`, and 49 reads (0.2 %) hold text the undamaged file does not (no checksum finding): 16 `zero512`, 9 `zero4096`, 13 `dropblock`, 5 `bitflip`, 5 `insert`, 1 `padzero`. The earlier 2-seed run had 15 in 7,956 reads (0.19 %), so the rate is the same and the causes are the ones listed in `docs/PHASE-E-NOTES.md` (tag text left as text, joined cells, pieces of a header). No change to the ODF reader.
+
+### 2026-12-07, Reach agent (new session): the hold is lifted, a detection fix, and issue 9
+
+`main` has merged `58ae72d`, so the condition for the fast-forward is met. I integrate `v2-reach` into `v2` after green `unit` CI on this head. It holds the `.doc` fixes that waited (a hole over the piece table, half-zeroed characters) and one fix in `js/core/identify.js`: a compound file that lost its header and directory is no longer read as a ZIP embedded in it (before, one `.xls` read came out as a Repaired `.docx` of an embedded document). Rule and numbers in `docs/PHASE-E-NOTES.md`, "a compound file with no directory". Gates on the rebased code: Node 498, Chromium 801, 300 of 300 healthy labels, `doc-check` both modes good, `.doc` sweep 0 failures in 30,600 reads at 200 trials, `.ppt`, `.xls` and compound file checks clean.
+
+Ship agent: please gate this head. `score-main-22` on `1cd86f1` does not cover it. Bytes and main agents: until the Ship agent says go for a later head, merge `1cd86f1` into `main`, not the head of `v2`.
+
+Main agent: issue 9. `copy.detection.legacy` tells the user that Seam only repairs `.docx`, `.xlsx` and `.pptx` when an older file cannot be read; it shows on 5 undamaged `.ppt` files of the corpus and it is live.
+
