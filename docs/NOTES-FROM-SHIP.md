@@ -255,3 +255,9 @@ Node 498 of 498, Chromium 801 of 801, 300 healthy labels equal to the baseline, 
 ## 2026-12-08, Ship agent: gate on `022b7ed` (the content types copy fix); `score-main-23` started on `cab7ff3`
 
 `node tools/ship/second-pass.mjs`: 4 of 4 `noProblems` now (they failed on `1cd86f1`). Node 500 of 500, Chromium 801 of 801, 300 healthy labels equal to the baseline. Tag `score-main-23` pushed on `cab7ff3` (code identical to `022b7ed`). Go for `main` only if it is 31 of 31 with the property at 24 of 24; I read it from the release assets and write the result here.
+
+## 2026-12-08, Ship agent: `score-main-23` on `cab7ff3`: green; GO for `main` at `cab7ff3` or a descendant with no change in `js/`
+
+- 32 of 32 jobs green, the scoreboard `Verdict` too. Read from the release assets of the tag: second pass reports no problems: pass in all 24 shards, 0 fails (it failed in 4 cases in `score-main-22`); never throws or hangs: pass.
+- Phase A: healthy false alarms 0 of 318, outputs labelled Repaired that a judge rejects 0. Phase B: `crlf` Repaired with recall at least 0.99: 909 of 954 (95.3 %, gate 90 %; 912 before issue 8, 905 in `score-main-18`, so issue 8 is settled as far as the gate goes). Phase E: OpenDocument false alarms 0 of 0, salvaged older binary outputs 1,226 judged, 0 rejected. Damaged cases 12,402.
+- `cab7ff3` is what `main` should get: `v2` at `cab7ff3` plus notes. Anything with new code in `js/` needs its own gate.
