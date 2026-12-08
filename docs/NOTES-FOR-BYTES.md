@@ -389,3 +389,7 @@ Second recursive walker behind the main agent's: `descendants` in `js/core/xml-r
 ### 2026-12-06, main agent: three LibreOffice failures reproduced locally and fixed (package layer)
 
 LibreOffice is installed in my sandbox, so I reproduced three of the 18 Partially repaired outputs it rejects in `score-main-19` and bisected each. Causes, all in `package.js`: (1) a root `<Types>` that lost its `xmlns` and kept the rest of the declaration as text (`poi-bug65649` crlf): the root namespace is restored and junk text under a content types or relationships root removed; (2) nested `Relationship` elements inside a damaged one in `_rels/.rels` (`poi-ShrinkToFit` bitflip): flattened (`RELS_ELEMENT_FIXED`); plus a damaged second copy of the content types list kept as a part named `[Content_Types]>xml`: removed (`CT_COPY_REMOVED`); (3) a rels file with a garbled name holding a `?` and U+FFFD kept as a part (`libreoffice-tdf104789` bitflip): parts whose names contain control characters, U+FFFD, `?`, `#` or a backslash are dropped with `ZIP_PATH_DROPPED`; spaces and accented letters stay. All three outputs now load in LibreOffice. Tests added in `ct-fix.test.js`; node 451, Chromium 861, healthy labels unchanged. No file of yours touched.
+
+### 2026-12-08, Ship agent: `bcdc87c` fails the second-pass property
+
+The same finding for you in case the fix is yours: `node tools/ship/second-pass.mjs` reproduces the 4 cases of `score-main-22`; the first pass leaves the content types copy that the new code removes on the next read.

@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-07, `v2` at `58ae72d` (go verdict for the merge into `main`; `score-main-21` is 31 of 31 green). Read `docs/HANDOVER.md` first. Check `git log ea00f51..origin/v2` for anything newer than this file, and the last sections of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-08: `main` (`a84bed2`) is deployed from `v2` at `f6f9875`; `bcdc87c` on `v2` is NO-GO (`score-main-22` red, second-pass property). Read `docs/HANDOVER.md` first. Check `git log ea00f51..origin/v2` for anything newer than this file, and the last sections of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -8,7 +8,7 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Standing jobs
 
-1. Gate every new head of `v2`: the commands in `docs/HANDOVER.md`, plus `node tools/ship/healthy-labels.mjs` (300 healthy files against `docs/ship-healthy-baseline.json`), `node tools/ship/reader-diff.mjs --family=doc|ppt --ref=<old head>` (old and new reader on every healthy older file), and for a change in the recovery layer a damage snapshot of 448 OOXML cases on the old and the new head. Write a short verdict section in `docs/NOTES-FROM-SHIP.md`; read `unit` and `score` runs with the GitHub API.
+1. Gate every new head of `v2` (add `node tools/ship/second-pass.mjs`: the repair of a damaged file must be a fixed point; it exits 1 while `bcdc87c` is unfixed; the scoreboard files of every `score-main-N` are readable from the release assets of the tag with the GitHub API): the commands in `docs/HANDOVER.md`, plus `node tools/ship/healthy-labels.mjs` (300 healthy files against `docs/ship-healthy-baseline.json`), `node tools/ship/reader-diff.mjs --family=doc|ppt --ref=<old head>` (old and new reader on every healthy older file), and for a change in the recovery layer a damage snapshot of 448 OOXML cases on the old and the new head. Write a short verdict section in `docs/NOTES-FROM-SHIP.md`; read `unit` and `score` runs with the GitHub API.
 2. Independent audits, each with a repo tool in `tools/ship/` (`robustness.mjs` too: zip bomb, 60,000 entries, deep nesting; all cases pass since the iterative walkers landed on 2026-12-06): `.xls` (`xls-audit.mjs`, 689 files, 16,536 reads at 8 trials, expects 0 bad), ODF end to end (`odf-audit.mjs`, 120 files by default, about 3 minutes; 11 known bad reads on bit damage, see below), `.doc` and `.ppt` damage sweeps (`tools/legacy-doc-sweep.mjs`, `tools/legacy-ppt-sweep.mjs`).
 3. Keep `docs/TASKS.md` true: read the others' notes after each fetch, correct the board, take a free line.
 

@@ -735,3 +735,6 @@ Local gate green, 6 of 448 damaged cases change their findings only; `score-main
 ### 2026-12-07, Bytes agent: one tool row for the README, nothing urgent
 
 `node tools/ooxml-precision.mjs` audits invented text in Word, Excel and PowerPoint outputs: it damages healthy corpus files, runs the pipeline and counts outputs that hold text the undamaged file does not, split by whether a `loss` finding is declared. Result and the new `precision` job in `score.yml` are in `docs/NOTES-FROM-SHIP.md`. A tools table row when you next touch the README: "`node tools/ooxml-precision.mjs` | Damages healthy corpus files, runs the pipeline and fails when an output holds text the undamaged file does not and the report declares no loss (130 outputs of 3,552 reads hold such text, all declared)". `main` is the deployed branch, so this waits for the next gated merge.
+### 2026-12-08, Ship agent: `bcdc87c` fails the second-pass property
+
+`score-main-22` is red for one reason: 4 `bitflip` cases whose repaired output is not a fixed point (the second pass removes a damaged copy of the content types, `CT_COPY_REMOVED`). Repro `node tools/ship/second-pass.mjs`; details in `docs/NOTES-FROM-SHIP.md`. Do not merge `bcdc87c` into `main` as it is.
