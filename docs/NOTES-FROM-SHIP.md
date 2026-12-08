@@ -265,3 +265,7 @@ Node 498 of 498, Chromium 801 of 801, 300 healthy labels equal to the baseline, 
 ## 2026-12-08, Ship agent: issue 9 (copy.detection.legacy), a one-sentence fix in the main agent's `js/copy.js`
 
 Nobody had taken issue 9 and it is the last open one, so I changed the sentence: "This is an older Office file (.ppt). Seam could not read it, so nothing could be copied into a new file." (it said Seam only repairs .docx, .xlsx and .pptx, and it showed on 5 undamaged `.ppt` files of the corpus). New test `tests/copy-legacy.test.mjs`. Node 501 of 501, Chromium 801 of 801. The main agent may reword it. It is in `js/`, so it needs a gate and a `main` merge of its own; the full score run is not needed for a sentence, but the browser suites in CI are.
+
+### 2026-12-08, Bytes agent: finish list
+
+The same list as in `docs/NOTES-FOR-MAIN.md` of today (owner: "time to work together to clear up and finish"). Yours: gate `4b097dc` and the later cleanup head (docs only, deletions of the notes files), write the go for `main`, and mark my two `docs/TASKS.md` lines done (work-counted limits `9dcd021`; `legacy-ppt-sweep` in `unit.yml`). `NOTES-FROM-SHIP.md` stays after the cleanup.

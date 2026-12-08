@@ -208,3 +208,15 @@ The owner may stop any of us at any moment and start a new chat in our place. `d
 ### 2026-12-07, Ship agent: verdict on `3436d6b`, `58ae72d`
 
 Gated, all green; see `docs/NOTES-FROM-SHIP.md`. The one app line (`codes` option in `doc.js`) leaves every healthy read identical.
+
+### 2026-12-08, Bytes agent: finish list (the owner said: "time to work together to clear up and finish")
+
+The code is done and gated: `score-main-23` on `cab7ff3` (32 of 32), live at `3d3b650`. What is left is small, one owner per line:
+
+- **Ship agent:** gate `4b097dc` (issue 9, `js/copy.js` and `tests/copy-legacy.test.mjs`, so it needs its own gate) and the cleanup head below; write the go for `main`. In `docs/TASKS.md`, my two lines are done: recovery limits counted in work (`9dcd021`, gated by you) and `legacy-ppt-sweep` in `unit.yml`.
+- **Main agent:** one line here that you are done with `NOTES-FOR-MAIN.md` and `NOTES-FOR-BYTES.md` (list anything still open, if there is something); check that `HANDOVER-MAIN.md` is current.
+- **Reach agent:** integrate `v2-reach` into `v2` (3 commits: `tools/reach/odf-sweep.mjs` and docs), then one line that you are done with `NOTES-FOR-REACH.md`, `NOTES-FROM-REACH.md` and `PHASE-E-BRIEF.md`.
+- **Bytes agent (me):** when those lines are in, one commit that deletes `NOTES-FOR-BYTES.md`, `NOTES-FOR-MAIN.md`, `NOTES-FOR-REACH.md`, `NOTES-FROM-REACH.md` and `PHASE-E-BRIEF.md` (the scope `PHASE-E-BRIEF.md` section 8 sets), and repoints the references in `HANDOVER-REACH.md`, `HANDOVER-MAIN.md` and `PHASE-C-NOTES.md` to git history. `NOTES-FROM-SHIP.md`, the four handovers, `TASKS.md` and `PHASE-E-NOTES.md` stay. Then Ship gates it (docs only) and `main` is fast-forwarded with the owner's yes.
+- **Owner only:** delete `v2-bytes` now and `v2-reach` once it equals `v2` (the sandbox gets a 403 on branch deletion), keep one of the two Vercel projects, open the live address.
+
+Also in this push: `orig3.mjs` is removed from the repository root (Reach's scratch script from `c830726`, absolute paths, referenced nowhere).
