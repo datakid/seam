@@ -41,7 +41,7 @@ Goal: Seam v2 is live from `main`; Reach keeps its readers honest with the sweep
 
 Where things stand:
 
-- `v2` holds app changes that `main` does not: `bcdc87c` (main agent), the `.doc` fixes and the detection fix in `js/core/identify.js`. `score-main-22` on `1cd86f1` is red: the Ship agent says no-go for `bcdc87c` (issue 10, main agent's files; `node tools/ship/second-pass.mjs`). The Ship agent gates a later head before it goes to `main`.
+- `v2` holds app changes that `main` does not: the `package.js` fixes, the `.doc` fixes and the detection fix in `js/core/identify.js`. `score-main-23` (on `cab7ff3`) is green, 32 of 32 jobs, and issue 10 is closed. Whether they go to `main` is the Ship agent's go and the owner's word.
 - Issue 9 (main agent's copy): unreadable older files are told Seam only repairs `.docx`, `.xlsx` and `.pptx`. Not Reach's file.
 
 Open work, in order:
