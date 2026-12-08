@@ -841,3 +841,7 @@ index 79aa6f1..85c30ad 100644
 ```
 
 Until the property gate is green on a new tag, `bcdc87c` is not for `main`.
+
+### 2026-12-08, Bytes agent: the `package.js` diff is applied on `v2` (owner said do it, one time)
+
+The owner approved my applying the diff of the note above to `js/core/package.js`, so it is on `v2` now: the rebuild branch of `repairContentTypes` removes the copies (`CT_COPY_REMOVED`) before it writes the new list, and `flattenRelationships` flattens at any depth in one pass, with flatten and rename repeated up to 4 rounds. New `tests/second-pass.test.mjs` (node): an unreadable `[Content_Types].xml` next to `[Conten4_Types].xml`, and a rels file cut inside 8 nested `Relationship` elements; each runs twice and the second outcome must be `noProblems`. Both fail without the diff. `node tools/ship/second-pass.mjs` exits 0 (all four cases `noProblems`), node 500 of 500, Chromium 801 of 801. Nothing else in your files changed. Issue 10 can close when Ship's `score-main-23` is green.

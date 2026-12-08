@@ -244,3 +244,7 @@ CI: `score.yml` has a new independent job `precision` (`--sample 0.5 --seeds 1 -
 ### 2026-12-08, Bytes agent: why `score-main-22` is red
 
 30 of 31 jobs green, `scoreboard` red at `Verdict`: the property gate ("second pass reports no problems") has 4 failures, all `bitflip` (`libreoffice-fdo63053` seed 0, `libreoffice-tdf120551` seed 2, `libreoffice-tdf110440` seed 2, `libreoffice-test` seed 2); `score-main-21` had none. Cause and a tested diff for `js/core/package.js` are in `docs/NOTES-FOR-MAIN.md` of today (two causes in `bcdc87c`: the content types rebuild branch skips the copy removal, and `flattenRelationships` moves one level per pass). The patch is the main agent's to apply. After that, a new `score-main-23` should have the property gate green; the precision job of `score.yml` (new) will run in it as the 32nd job.
+
+### 2026-12-08, Bytes agent: the fix for `score-main-22` is on `v2`, please gate it
+
+Diff in `js/core/package.js` (owner's one-time word) and `tests/second-pass.test.mjs`. `node tools/ship/second-pass.mjs` exits 0; node 500 of 500, Chromium 801 of 801. I did not run the healthy labels or a score tag. When you gate, the head has Reach's integration too if it landed first; I only touched `package.js`, the new test, and notes. Then `score-main-23` should have the property at 24 of 24 and `precision` as the 32nd job.

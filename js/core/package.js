@@ -413,17 +413,16 @@ function referencedIn(ctx, source, id) {
 
 function flattenRelationships(ctx, name, root) {
   let moved = 0;
-  for (const parent of elementChildren(root, 'Relationship')) {
-    let at = root.children.indexOf(parent);
+  for (let at = 0; at < root.children.length; at++) {
+    const parent = root.children[at];
+    if (parent.type !== 'el' || localName(parent.name) !== 'Relationship') continue;
     const nested = elementChildren(parent);
-    for (const child of nested) {
-      removeNode(child);
-      child.parent = root;
-      at++;
-      root.children.splice(at, 0, child);
-      moved++;
-    }
+    if (nested.length === 0) continue;
+    for (const child of nested) removeNode(child);
+    root.children.splice(at + 1, 0, ...nested);
+    for (const child of nested) child.parent = root;
     parent.children = parent.children.filter((node) => node.type !== 'text' || node.raw.trim() === '');
+    moved += nested.length;
   }
   if (moved > 0) addFinding(ctx, 'RELS_ELEMENT_FIXED', name, { n: moved });
   return moved;
@@ -473,8 +472,9 @@ export function repairRels(ctx) {
       addFinding(ctx, 'RELS_ROOT_FIXED', name);
     }
     if (relsRoot) fixPackageRoot(ctx, name, relsRoot, PKG_REL_NS);
-    if (relsRoot && flattenRelationships(ctx, name, relsRoot) > 0) touch(ctx, name);
-    if (relsRoot) {
+    for (let round = 0; relsRoot && round < 4; round++) {
+      const moved = flattenRelationships(ctx, name, relsRoot);
+      if (moved > 0) touch(ctx, name);
       let corrected = 0;
       for (const child of elementChildren(relsRoot)) {
         if (localName(child.name) === 'Relationship') continue;
@@ -490,6 +490,7 @@ export function repairRels(ctx) {
         touch(ctx, name);
         addFinding(ctx, 'RELS_ELEMENT_FIXED', name, { n: corrected });
       }
+      if (moved + corrected === 0) break;
     }
     const rels = readRelationships(tree);
     const removed = [];
@@ -634,6 +635,16 @@ function relationshipTypedParts(ctx) {
   return found;
 }
 
+function removeContentTypesCopies(ctx, keep) {
+  let copies = 0;
+  for (const other of ctx.index.names()) {
+    if (other === keep || !(distance(other.toLowerCase(), '[content_types].xml', 2) <= 2)) continue;
+    removePart(ctx, other);
+    copies++;
+  }
+  return copies;
+}
+
 export function repairContentTypes(ctx, silentParts) {
   const name = '[Content_Types].xml';
   const canonical = ctx.index.canonical(name);
@@ -641,18 +652,15 @@ export function repairContentTypes(ctx, silentParts) {
   let ct = tree ? readContentTypes(tree) : null;
   if (!ct || !ct.root) {
     if (canonical) removePart(ctx, canonical);
+    const dropped = removeContentTypesCopies(ctx, name);
     addPart(ctx, name, buildTypes(ctx));
     addFinding(ctx, 'CT_REBUILT', name);
+    if (dropped > 0) addFinding(ctx, 'CT_COPY_REMOVED', name, { n: dropped });
     return;
   }
   const root = ct.root;
   let changed = false;
-  let copies = 0;
-  for (const other of ctx.index.names()) {
-    if (other === canonical || !(distance(other.toLowerCase(), '[content_types].xml', 2) <= 2)) continue;
-    removePart(ctx, other);
-    copies++;
-  }
+  const copies = removeContentTypesCopies(ctx, canonical);
   if (copies > 0) {
     addFinding(ctx, 'CT_COPY_REMOVED', canonical, { n: copies });
     changed = true;
