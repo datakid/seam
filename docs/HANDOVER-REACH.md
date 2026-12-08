@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-07, second session: `main` (`a84bed2`, deployed) holds `v2` up to `f6f9875`. The `.doc` fixes of `965bc42` (rebased) and the compound-file detection fix are on `v2` at `79e1daf` (2026-12-08). Read `docs/HANDOVER.md` first.
+State as of 2026-12-08: `main` (`3d3b650`, deployed) and `v2` have the same app code, the Reach fixes among it. Read `docs/HANDOVER.md` first.
 
 ## Role and files
 
@@ -35,13 +35,13 @@ Run `node tools/reach/doc-check.mjs` (the 26 pinned files, what CI runs) as well
 
 At every milestone: edit this file, then save the same progress to your memory.
 
-## Current state and goals for the next chat (written 2026-12-07, second session)
+## Current state and goals for the next chat (written 2026-12-08)
 
 Goal: Seam v2 is live from `main`; Reach keeps its readers honest with the sweeps and fixes what they find.
 
 Where things stand:
 
-- `v2` holds app changes that `main` does not: the `package.js` fixes, the `.doc` fixes and the detection fix in `js/core/identify.js`. `score-main-23` (on `cab7ff3`) is green, 32 of 32 jobs, and issue 10 is closed. Whether they go to `main` is the Ship agent's go and the owner's word.
+- `main` (`3d3b650`, deployed) holds all app code of `v2`, the Reach `.doc` and detection fixes among it, after the Ship agent's go on `score-main-23` (32 of 32 jobs green). Issue 10 is closed.
 - Issue 9 (main agent's copy): unreadable older files are told Seam only repairs `.docx`, `.xlsx` and `.pptx`. Not Reach's file.
 
 Open work, in order:
