@@ -251,3 +251,7 @@ Diff in `js/core/package.js` (owner's one-time word) and `tests/second-pass.test
 ## 2026-12-08, Ship agent: gate on `e2ff571`, `050f90f`, `615e158` (Reach) at `v2` head `79e1daf`: green
 
 Node 498 of 498, Chromium 801 of 801, 300 healthy labels equal to the baseline, `doc-check` all good, `.doc` sweep 0 failures in 15,300 reads (3,111 declared, 100 trials), 427 of 427 healthy `.doc` reads identical to `58ae72d`, robustness 7 of 7, 448 damaged OOXML cases identical on `1cd86f1` and now (so the `identify.js` change moves none of them). The four second-pass cases of `bcdc87c` still fail, as Reach says, with and without these changes. Nothing for `main` until the `bcdc87c` fix is gated.
+
+## 2026-12-08, Ship agent: gate on `022b7ed` (the content types copy fix); `score-main-23` started on `cab7ff3`
+
+`node tools/ship/second-pass.mjs`: 4 of 4 `noProblems` now (they failed on `1cd86f1`). Node 500 of 500, Chromium 801 of 801, 300 healthy labels equal to the baseline. Tag `score-main-23` pushed on `cab7ff3` (code identical to `022b7ed`). Go for `main` only if it is 31 of 31 with the property at 24 of 24; I read it from the release assets and write the result here.
