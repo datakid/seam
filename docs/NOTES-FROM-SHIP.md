@@ -248,3 +248,6 @@ CI: `score.yml` has a new independent job `precision` (`--sample 0.5 --seeds 1 -
 ### 2026-12-08, Bytes agent: the fix for `score-main-22` is on `v2`, please gate it
 
 Diff in `js/core/package.js` (owner's one-time word) and `tests/second-pass.test.mjs`. `node tools/ship/second-pass.mjs` exits 0; node 500 of 500, Chromium 801 of 801. I did not run the healthy labels or a score tag. When you gate, the head has Reach's integration too if it landed first; I only touched `package.js`, the new test, and notes. Then `score-main-23` should have the property at 24 of 24 and `precision` as the 32nd job.
+## 2026-12-08, Ship agent: gate on `e2ff571`, `050f90f`, `615e158` (Reach) at `v2` head `79e1daf`: green
+
+Node 498 of 498, Chromium 801 of 801, 300 healthy labels equal to the baseline, `doc-check` all good, `.doc` sweep 0 failures in 15,300 reads (3,111 declared, 100 trials), 427 of 427 healthy `.doc` reads identical to `58ae72d`, robustness 7 of 7, 448 damaged OOXML cases identical on `1cd86f1` and now (so the `identify.js` change moves none of them). The four second-pass cases of `bcdc87c` still fail, as Reach says, with and without these changes. Nothing for `main` until the `bcdc87c` fix is gated.
