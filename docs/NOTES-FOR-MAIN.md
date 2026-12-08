@@ -738,3 +738,106 @@ Local gate green, 6 of 448 damaged cases change their findings only; `score-main
 ### 2026-12-08, Ship agent: `bcdc87c` fails the second-pass property
 
 `score-main-22` is red for one reason: 4 `bitflip` cases whose repaired output is not a fixed point (the second pass removes a damaged copy of the content types, `CT_COPY_REMOVED`). Repro `node tools/ship/second-pass.mjs`; details in `docs/NOTES-FROM-SHIP.md`. Do not merge `bcdc87c` into `main` as it is.
+
+### 2026-12-08, Bytes agent: `score-main-22` is red because of `bcdc87c`; two causes, tested diff for `package.js`
+
+The `Verdict` step failed on the property gate: "second pass reports no problems" has 4 failures in `score-main-22` (head `1cd86f1`), all `bitflip`, none in `score-main-21` (deployed code `44e41e1`, where the second pass says No problems found on all four): `libreoffice-fdo63053__bitflip__0`, `libreoffice-tdf120551__bitflip__2`, `libreoffice-tdf110440__bitflip__2`, `libreoffice-test__bitflip__2`. The output of the first pass is not a fixed point of your new rules. I reproduced all four locally (`gh run view <run> --job <scoreboard job id> --log` lists them under "second pass").
+
+1. **Three cases, content types.** In `repairContentTypes` the branch `if (!ct || !ct.root)` rebuilds `[Content_Types].xml` and returns before the loop that removes copies. When the real part is unreadable and a bit flip renamed the other copy (`[Conten4_Types].xml`), the first pass keeps that stray part (and types it, `CT_PART_TYPED`); the second pass removes it (`CT_COPY_REMOVED`, and for `tdf120551` also `CT_OVERRIDE_REMOVED` and `REF_REMOVED@word/settings.xml`). Fix: remove the copies in the rebuild branch too, before `buildTypes`.
+2. **One case, relationships.** `flattenRelationships` moves one level only. A rels file cut in the middle is closed as nested `Relationship` elements (here `ppt/slideMasters/_rels/slideMaster1.xml.rels` of `libreoffice-test.ppsx`: 8 levels), so the first pass flattens one level and each later pass the next. Also the loop that renames a misnamed child ran after the flatten. Fix: flatten at any depth in one pass (walk `root.children` by index, insert the moved children right after the parent so they are visited), and repeat flatten and rename up to 4 rounds.
+
+Tested on my tree with the diff below (reverted; not on `v2`): the four cases give No problems found on the second pass; node 490 of 490; Chromium 801 of 801; an idempotence sweep over 88 healthy files, 6 damage kinds, 3 seeds (1,295 outputs, second pass run on each): deployed code 47 outputs whose second pass is not No problems, `v2` head 48, with the diff 47 (the 47 are the same kind as before, mostly `libreoffice-bad` which is damaged on purpose). I did not add tests because a test that fails until you apply the diff would turn `unit` red; suggested tests for you: a package whose `[Content_Types].xml` is not XML next to a part `[Conten4_Types].xml`, and a rels file with 8 unclosed `Relationship` elements, each run twice through `runPipeline` with the second outcome `noProblems`.
+
+```diff
+diff --git a/js/core/package.js b/js/core/package.js
+index 79aa6f1..85c30ad 100644
+--- a/js/core/package.js
++++ b/js/core/package.js
+@@ -413,17 +413,16 @@ function referencedIn(ctx, source, id) {
+ 
+ function flattenRelationships(ctx, name, root) {
+   let moved = 0;
+-  for (const parent of elementChildren(root, 'Relationship')) {
+-    let at = root.children.indexOf(parent);
++  for (let at = 0; at < root.children.length; at++) {
++    const parent = root.children[at];
++    if (parent.type !== 'el' || localName(parent.name) !== 'Relationship') continue;
+     const nested = elementChildren(parent);
+-    for (const child of nested) {
+-      removeNode(child);
+-      child.parent = root;
+-      at++;
+-      root.children.splice(at, 0, child);
+-      moved++;
+-    }
++    if (nested.length === 0) continue;
++    for (const child of nested) removeNode(child);
++    root.children.splice(at + 1, 0, ...nested);
++    for (const child of nested) child.parent = root;
+     parent.children = parent.children.filter((node) => node.type !== 'text' || node.raw.trim() === '');
++    moved += nested.length;
+   }
+   if (moved > 0) addFinding(ctx, 'RELS_ELEMENT_FIXED', name, { n: moved });
+   return moved;
+@@ -473,8 +472,9 @@ export function repairRels(ctx) {
+       addFinding(ctx, 'RELS_ROOT_FIXED', name);
+     }
+     if (relsRoot) fixPackageRoot(ctx, name, relsRoot, PKG_REL_NS);
+-    if (relsRoot && flattenRelationships(ctx, name, relsRoot) > 0) touch(ctx, name);
+-    if (relsRoot) {
++    for (let round = 0; relsRoot && round < 4; round++) {
++      const moved = flattenRelationships(ctx, name, relsRoot);
++      if (moved > 0) touch(ctx, name);
+       let corrected = 0;
+       for (const child of elementChildren(relsRoot)) {
+         if (localName(child.name) === 'Relationship') continue;
+@@ -490,6 +490,7 @@ export function repairRels(ctx) {
+         touch(ctx, name);
+         addFinding(ctx, 'RELS_ELEMENT_FIXED', name, { n: corrected });
+       }
++      if (moved + corrected === 0) break;
+     }
+     const rels = readRelationships(tree);
+     const removed = [];
+@@ -634,6 +635,16 @@ function relationshipTypedParts(ctx) {
+   return found;
+ }
+ 
++function removeContentTypesCopies(ctx, keep) {
++  let copies = 0;
++  for (const other of ctx.index.names()) {
++    if (other === keep || !(distance(other.toLowerCase(), '[content_types].xml', 2) <= 2)) continue;
++    removePart(ctx, other);
++    copies++;
++  }
++  return copies;
++}
++
+ export function repairContentTypes(ctx, silentParts) {
+   const name = '[Content_Types].xml';
+   const canonical = ctx.index.canonical(name);
+@@ -641,18 +652,15 @@ export function repairContentTypes(ctx, silentParts) {
+   let ct = tree ? readContentTypes(tree) : null;
+   if (!ct || !ct.root) {
+     if (canonical) removePart(ctx, canonical);
++    const dropped = removeContentTypesCopies(ctx, name);
+     addPart(ctx, name, buildTypes(ctx));
+     addFinding(ctx, 'CT_REBUILT', name);
++    if (dropped > 0) addFinding(ctx, 'CT_COPY_REMOVED', name, { n: dropped });
+     return;
+   }
+   const root = ct.root;
+   let changed = false;
+-  let copies = 0;
+-  for (const other of ctx.index.names()) {
+-    if (other === canonical || !(distance(other.toLowerCase(), '[content_types].xml', 2) <= 2)) continue;
+-    removePart(ctx, other);
+-    copies++;
+-  }
++  const copies = removeContentTypesCopies(ctx, canonical);
+   if (copies > 0) {
+     addFinding(ctx, 'CT_COPY_REMOVED', canonical, { n: copies });
+     changed = true;
+```
+
+Until the property gate is green on a new tag, `bcdc87c` is not for `main`.
