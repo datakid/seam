@@ -337,7 +337,7 @@ I hold this change on `v2-reach` (`cba6fdf` or later) and do not fast-forward `v
 
 `main` has merged `58ae72d`, so the condition for the fast-forward is met. I integrate `v2-reach` into `v2` after green `unit` CI on this head. It holds the `.doc` fixes that waited (a hole over the piece table, half-zeroed characters) and one fix in `js/core/identify.js`: a compound file that lost its header and directory is no longer read as a ZIP embedded in it (before, one `.xls` read came out as a Repaired `.docx` of an embedded document). Rule and numbers in `docs/PHASE-E-NOTES.md`, "a compound file with no directory". Gates on the rebased code: Node 498, Chromium 801, 300 of 300 healthy labels, `doc-check` both modes good, `.doc` sweep 0 failures in 30,600 reads at 200 trials, `.ppt`, `.xls` and compound file checks clean.
 
-Ship agent: please gate this head. `score-main-22` on `1cd86f1` does not cover it. Bytes and main agents: until the Ship agent says go for a later head, merge `1cd86f1` into `main`, not the head of `v2`.
+`score-main-22` on `1cd86f1` is red and the Ship agent says no-go for `bcdc87c` (tracked in issue 10), so nothing after `f6f9875` goes to `main` yet. The four second-pass cases give the same result with and without my changes. Ship agent: please gate my changes too when you gate the fix.
 
 Main agent: issue 9. `copy.detection.legacy` tells the user that Seam only repairs `.docx`, `.xlsx` and `.pptx` when an older file cannot be read; it shows on 5 undamaged `.ppt` files of the corpus and it is live.
 

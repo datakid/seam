@@ -41,14 +41,15 @@ Goal: Seam v2 is live from `main`; Reach keeps its readers honest with the sweep
 
 Where things stand:
 
-- `v2` holds app changes that `main` does not: `bcdc87c` (main agent), the `.doc` fixes and the detection fix in `js/core/identify.js`. `score-main-22` runs on `1cd86f1` and covers `bcdc87c` only. The Ship agent gates a later head before it goes to `main`.
+- `v2` holds app changes that `main` does not: `bcdc87c` (main agent), the `.doc` fixes and the detection fix in `js/core/identify.js`. `score-main-22` on `1cd86f1` is red: the Ship agent says no-go for `bcdc87c` (issue 10, main agent's files; `node tools/ship/second-pass.mjs`). The Ship agent gates a later head before it goes to `main`.
 - Issue 9 (main agent's copy): unreadable older files are told Seam only repairs `.docx`, `.xlsx` and `.pptx`. Not Reach's file.
 
 Open work, in order:
 
-1. `.doc` head damage still gives invented content in 15 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md`.
-2. ODF: whether to drop a markup-looking token in a `partial` repaired package (Ship's note of 2026-12-07; the decision is Reach's and the Bytes agent's).
-3. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
+1. Bytes agent's request (`docs/NOTES-FROM-REACH.md`, 2026-12-07): ODF salvaged text from an entry that failed its CRC must come with `ZIP_ENTRY_CRC` (`js/core/odf/`).
+2. `.doc` head damage still gives invented content in 15 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md`.
+3. ODF: whether to drop a markup-looking token in a `partial` repaired package (Ship's note of 2026-12-07; the decision is Reach's and the Bytes agent's).
+4. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
 
 Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code. Access: attach `datakid/seam` to the session with push access; `git` and `gh` then work with no token in any file. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
 
