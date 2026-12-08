@@ -183,7 +183,7 @@ export const copy = {
   detection: {
     ENCRYPTED_OOXML: 'This file is password-protected. Enter the password to open it. The password is used on this device only and is never sent anywhere.',
     legacy(ext) {
-      return `This is an older binary Office file (${ext}). This version of Seam only repairs .docx, .xlsx and .pptx files.`;
+      return `This is an older Office file (${ext}). Seam could not read it, so nothing could be copied into a new file.`;
     },
     CFB_UNKNOWN: 'This is a Microsoft compound file but not a recognised Office document.',
     LEGACY_PPT_ENCRYPTED: 'This is a password-protected older PowerPoint file (.ppt). Seam cannot open it.',
