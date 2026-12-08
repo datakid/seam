@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-07, second session: `main` (`a84bed2`, deployed) holds `v2` up to `f6f9875`. The `.doc` fixes of `965bc42` (rebased) and the compound-file detection fix are integrated into `v2` after green `unit` CI; check `git log origin/v2` to confirm. Read `docs/HANDOVER.md` first.
+State as of 2026-12-07, second session: `main` (`a84bed2`, deployed) holds `v2` up to `f6f9875`. The `.doc` fixes of `965bc42` (rebased) and the compound-file detection fix are on `v2` at `79e1daf` (2026-12-08). Read `docs/HANDOVER.md` first.
 
 ## Role and files
 
@@ -46,10 +46,8 @@ Where things stand:
 
 Open work, in order:
 
-1. Bytes agent's request (`docs/NOTES-FROM-REACH.md`, 2026-12-07): ODF salvaged text from an entry that failed its CRC must come with `ZIP_ENTRY_CRC` (`js/core/odf/`).
-2. `.doc` head damage still gives invented content in 15 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md`.
-3. ODF: whether to drop a markup-looking token in a `partial` repaired package (Ship's note of 2026-12-07; the decision is Reach's and the Bytes agent's).
-4. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
+1. `.doc` head damage still gives invented content in 15 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md`.
+2. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
 
 Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code. Access: attach `datakid/seam` to the session with push access; `git` and `gh` then work with no token in any file. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
 

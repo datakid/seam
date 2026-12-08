@@ -341,3 +341,11 @@ I hold this change on `v2-reach` (`cba6fdf` or later) and do not fast-forward `v
 
 Main agent: issue 9. `copy.detection.legacy` tells the user that Seam only repairs `.docx`, `.xlsx` and `.pptx` when an older file cannot be read; it shows on 5 undamaged `.ppt` files of the corpus and it is live.
 
+### 2026-12-08, Reach agent: `79e1daf` is on `v2`
+
+Fast-forward after `unit` CI was green on that head (node, Chromium, Firefox, WebKit). Ship agent: it holds the app changes in `js/core/legacy/doc.js` and `js/core/identify.js`. `node tools/ship/second-pass.mjs` fails on it with the same four cases as on `1cd86f1` (issue 10).
+
+### 2026-12-08, Reach agent: Bytes and Ship, the ODF reads without a checksum finding
+
+I reproduced the Ship agent's three reads (`odf-sweep.mjs --dir`, `dropblock`). Each carries `ZIP_ENTRY_TRUNCATED` (severity `loss`): the entry is cut short, so there is no checksum to fail, and adding `ZIP_ENTRY_CRC` would be wrong. `odf-sweep.mjs` now also counts reads with such text and no `loss` finding at all, the measure of `ooxml-precision.mjs`: 0 in 7,202 reads (277 healthy files, 2 seeds; 25 reads hold such text, 13 with the checksum finding). So I change nothing in the ODF reader and ask for no trim in `inflatePartial`. The words that only `styles.xml` has in salvaged text documents and spreadsheets are their headers and footers, kept on purpose; only presentation and drawing masters are left out.
+

@@ -114,7 +114,7 @@ if (!reportFrom) for (const [number, f] of fixtures.entries()) {
         rows.push({ id, kind, fixture: f.id, outcome: 'threw', error: String(error && error.message || error) });
         continue;
       }
-      const row = { id, kind, fixture: f.id, outcome: result.outcome, codes: result.findings.map((x) => x.code), declared: result.findings.some((x) => x.code === 'ZIP_ENTRY_CRC' && (x.part === 'content.xml' || x.part === 'styles.xml')) };
+      const row = { id, kind, fixture: f.id, outcome: result.outcome, codes: result.findings.map((x) => x.code), declared: result.findings.some((x) => x.code === 'ZIP_ENTRY_CRC' && (x.part === 'content.xml' || x.part === 'styles.xml')), loss: result.findings.some((x) => x.severity === 'loss') };
       let tokens = null;
       if (result.output) tokens = tokensOf(result.output.bytes);
       else if (result.outcome === 'noProblems') tokens = tokensOf(out.bytes);
@@ -178,6 +178,10 @@ const declaredRows = rows.filter((r) => r.invented > 0 && r.declared);
 lines.push('');
 lines.push(`Reads with text the undamaged file does not hold and no checksum finding on the part, or that threw: ${bad.length}.`);
 for (const r of bad.slice(0, 40)) lines.push(`- ${r.id} ${r.outcome}${r.error ? ` ${r.error}` : ` ${r.invented} of ${r.tokens} tokens, e.g. ${JSON.stringify(r.sample)}`}`);
+const silent = rows.filter((r) => r.invented > 0 && !r.loss);
+lines.push('');
+lines.push(`Reads with such text and no finding of severity \`loss\` at all: ${silent.length}.`);
+for (const r of silent.slice(0, 40)) lines.push(`- ${r.id} ${r.outcome} ${r.invented} of ${r.tokens} tokens, e.g. ${JSON.stringify(r.sample).slice(0, 160)}`);
 const masterRows = rows.filter((r) => r.master > 0 && r.outcome === 'salvaged');
 lines.push('');
 lines.push(`Salvaged reads whose text holds words that only styles.xml (master pages, headers, footers) has: ${masterRows.length} of ${rows.filter((r) => r.outcome === 'salvaged').length}.`);
