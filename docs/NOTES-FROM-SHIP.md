@@ -261,3 +261,7 @@ Node 498 of 498, Chromium 801 of 801, 300 healthy labels equal to the baseline, 
 - 32 of 32 jobs green, the scoreboard `Verdict` too. Read from the release assets of the tag: second pass reports no problems: pass in all 24 shards, 0 fails (it failed in 4 cases in `score-main-22`); never throws or hangs: pass.
 - Phase A: healthy false alarms 0 of 318, outputs labelled Repaired that a judge rejects 0. Phase B: `crlf` Repaired with recall at least 0.99: 909 of 954 (95.3 %, gate 90 %; 912 before issue 8, 905 in `score-main-18`, so issue 8 is settled as far as the gate goes). Phase E: OpenDocument false alarms 0 of 0, salvaged older binary outputs 1,226 judged, 0 rejected. Damaged cases 12,402.
 - `cab7ff3` is what `main` should get: `v2` at `cab7ff3` plus notes. Anything with new code in `js/` needs its own gate.
+
+## 2026-12-08, Ship agent: issue 9 (copy.detection.legacy), a one-sentence fix in the main agent's `js/copy.js`
+
+Nobody had taken issue 9 and it is the last open one, so I changed the sentence: "This is an older Office file (.ppt). Seam could not read it, so nothing could be copied into a new file." (it said Seam only repairs .docx, .xlsx and .pptx, and it showed on 5 undamaged `.ppt` files of the corpus). New test `tests/copy-legacy.test.mjs`. Node 501 of 501, Chromium 801 of 801. The main agent may reword it. It is in `js/`, so it needs a gate and a `main` merge of its own; the full score run is not needed for a sentence, but the browser suites in CI are.
