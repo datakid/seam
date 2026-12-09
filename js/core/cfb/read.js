@@ -213,6 +213,56 @@ class Reader {
     return true;
   }
 
+  latestRoot(roots) {
+    const named = roots.filter((sid) => this.isRootName(this.offset(sid)));
+    if (named.length < 2) return null;
+    let latest = null;
+    let top = 0;
+    let tied = false;
+    for (const sid of named) {
+      const at = this.offset(sid);
+      const high = this.u32(at + 112);
+      const time = high >= 0x1b00000 && high <= 0x2300000 ? high * 4294967296 + this.u32(at + 108) : 0;
+      if (time === top) tied = true;
+      else if (time > top) {
+        top = time;
+        latest = sid;
+        tied = false;
+      }
+    }
+    return tied ? null : latest;
+  }
+
+  smallStreams(first, entryOf) {
+    const out = [];
+    const seen = new Set();
+    for (let sid = first; sid !== null && sid < this.fileSectors && !seen.has(sid); sid = entryOf(sid)) {
+      seen.add(sid);
+      if (this.available(sid, 0, this.ss) < this.ss) break;
+      for (let at = this.offset(sid), end = at + this.ss; at < end; at += ENTRY_SIZE) {
+        const size = this.u32(at + 120);
+        if (this.bytes[at + 66] === 2 && size > 0 && size < MINI_CUTOFF) out.push({ start: this.u32(at + 116), length: Math.ceil(size / MINI_SIZE) });
+      }
+    }
+    return out;
+  }
+
+  fitsMini(sid, streams, count) {
+    if (this.available(sid, 0, this.ss) < this.ss) return false;
+    const at = this.offset(sid);
+    for (let i = count; i < this.perSector; i++) if (this.u32(at + i * 4) !== FREESECT) return false;
+    const taken = new Set();
+    for (const { start, length } of streams) {
+      for (let m = start, n = 0; n < length && m < this.perSector; n++) {
+        if (m >= count || taken.has(m)) return false;
+        taken.add(m);
+        m = this.u32(at + m * 4);
+        if (n === length - 1 ? m !== ENDOFCHAIN : m > MAXREGSECT) return false;
+      }
+    }
+    return true;
+  }
+
   assemble(ss) {
     this.setup({ sectorSize: ss });
     const roots = this.rootCandidates();
@@ -263,10 +313,17 @@ class Reader {
       return n;
     };
     const marked = (c) => c.marks.map((j) => c.rank * per + j);
+    const latest = this.latestRoot(roots);
+    const holds = (c) => {
+      if (latest === null || c.rank !== Math.floor(latest / per)) return 0;
+      const at = latest % per;
+      if (this.u32(this.offset(c.sid) + at * 4) === FREESECT) return -1;
+      return at > 0 && this.u32(this.offset(c.sid) + (at - 1) * 4) === latest ? -1 : 1;
+    };
     const ranks = [...claims.keys()];
     const picks = new Map();
     for (const rank of ranks) {
-      claims.get(rank).sort((x, y) => y.tier - x.tier || clashes(x) - clashes(y) || y.used - x.used || x.sid - y.sid);
+      claims.get(rank).sort((x, y) => holds(y) - holds(x) || y.tier - x.tier || clashes(x) - clashes(y) || y.used - x.used || x.sid - y.sid);
       picks.set(rank, claims.get(rank)[0]);
     }
     const competing = new Set([...claims.values()].flat().map((c) => c.sid));
@@ -275,12 +332,14 @@ class Reader {
       let agree = 0;
       let clash = 0;
       let used = 0;
+      let current = 0;
       for (const c of picks.values()) {
+        current += holds(c);
         for (const sid of marked(c)) agree += set.has(sid) ? 1 : competing.has(sid) ? -3 : 0;
         clash += clashes(c);
         used += c.used;
       }
-      return [agree, -clash, used];
+      return [current, agree, -clash, used];
     };
     const better = (a, b) => {
       for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
@@ -329,7 +388,7 @@ class Reader {
       const cover = chosen.get(Math.floor(c.sid / per));
       if (cover && this.u32(this.offset(cover.sid) + (c.sid % per) * 4) === 0xfffffffd) score++;
     }
-    return { ss, roots, chosen, spare, score, miniCount };
+    return { ss, roots, latest, chosen, spare, score, miniCount };
   }
 
   rebuild() {
@@ -352,7 +411,8 @@ class Reader {
       return v !== null && v !== FREESECT;
     });
     const named = (sid) => this.isRootName(this.offset(sid));
-    const root = used.find(named) ?? pick.roots.find(named) ?? (used.length ? used[0] : pick.roots[pick.roots.length - 1]);
+    const heads = used.includes(pick.latest) && ![...chosen.keys()].some((r) => Array.from({ length: this.perSector }, (_, i) => entryOf(r * this.perSector + i)).includes(pick.latest));
+    const root = heads ? pick.latest : used.find(named) ?? pick.roots.find(named) ?? (used.length ? used[0] : pick.roots[pick.roots.length - 1]);
     const difat = [];
     for (let r = 0; r <= top; r++) difat.push(chosen.has(r) ? chosen.get(r).sid : FREESECT);
     while (difat.length < HEADER_DIFAT) difat.push(FREESECT);
@@ -374,7 +434,14 @@ class Reader {
     const whole = spare.filter((c) => !successors.has(c.sid) && closed(c.sid) === want);
     const live = spare.filter((c) => entryOf(c.sid) !== FREESECT);
     const pool = whole.length ? whole : live.length ? live : spare;
-    const head = pool.find((c) => !successors.has(c.sid)) || pool[0];
+    let mini = (pool.find((c) => !successors.has(c.sid)) || pool[0])?.sid;
+    const small = this.smallStreams(root, entryOf);
+    const count = Math.ceil(this.u32(this.offset(root) + 120) / MINI_SIZE);
+    if (small.length && !(mini !== undefined && this.fitsMini(mini, small, count))) {
+      const fits = [];
+      for (let sid = 0; sid < this.fileSectors; sid++) if (this.fitsMini(sid, small, count)) fits.push(sid);
+      mini = fits.find((sid) => entryOf(sid) !== FREESECT) ?? fits[0] ?? mini;
+    }
     this.guess = true;
     this.find('CFB_HEADER_REBUILT', '', `${pick.ss} ${chosen.size}`);
     return {
@@ -382,7 +449,7 @@ class Reader {
       sectorSize: pick.ss,
       fatSectors: top + 1,
       firstDir: root,
-      firstMiniFat: head ? head.sid : ENDOFCHAIN,
+      firstMiniFat: mini ?? ENDOFCHAIN,
       miniFatSectors: 0,
       firstDifat: ENDOFCHAIN,
       difatSectors: 0,

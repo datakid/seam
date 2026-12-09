@@ -165,3 +165,62 @@ test('identify: files that merely mention a compound file are not taken for one'
   assert.equal(identify(zip).kind, 'ZIP');
   assert.equal(identify(patternBytes(70000, 12)).kind, 'UNKNOWN');
 });
+
+const filetime = (iso) => BigInt(Date.parse(iso) + 11644473600000) * 10000n;
+
+function withStaleSave(items, saved) {
+  const { bytes, map } = buildCfb(items, { fatAtEnd: true, directoryLast: true });
+  const sectors = bytes.length / 512 - 1;
+  const out = new Uint8Array(bytes.length + 3 * 512);
+  out.set(bytes);
+  const at = (sid) => 512 + sid * 512;
+  const view = new DataView(out.buffer);
+  const [staleDir, staleFirst, staleSecond] = [sectors, sectors + 1, sectors + 2];
+  view.setBigUint64(at(map.dir[0]) + 108, filetime(saved.current), true);
+  out.copyWithin(at(staleDir), at(map.dir[0]), at(map.dir[0]) + 512);
+  view.setBigUint64(at(staleDir) + 108, filetime(saved.old), true);
+  view.setUint32(at(staleDir) + 128 + 120, saved.oldSize, true);
+  out.copyWithin(at(staleFirst), at(map.fatSids[0]), at(map.fatSids[0]) + 512);
+  out.copyWithin(at(staleSecond), at(map.fatSids[1]), at(map.fatSids[1]) + 512);
+  const slot = (sid) => at(staleSecond) + (sid % 128) * 4;
+  for (const sid of [...map.dir, ...map.fatSids]) view.setUint32(slot(sid), 0xffffffff, true);
+  view.setUint32(slot(staleDir), 0xfffffffe, true);
+  view.setUint32(slot(staleFirst), 0xfffffffd, true);
+  view.setUint32(slot(staleSecond), 0xfffffffd, true);
+  for (let i = (staleSecond % 128) + 1; i < 128; i++) view.setUint32(at(staleSecond) + i * 4, 0xfffffffe, true);
+  return { bytes: out, map };
+}
+
+test('cfb head: when two saves of the directory are in the file the one with the latest modification time is read', () => {
+  const { bytes, map } = withStaleSave(ITEMS, { current: '2003-06-26T12:19:50Z', old: '2003-06-26T12:10:12Z', oldSize: 8000 });
+  assert.ok(map.dir.length >= 1);
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(512, 53), 0);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+  for (const item of ITEMS) {
+    const got = cfb.read(item.path);
+    assert.ok(got && same(got.bytes, item.data), item.path);
+  }
+});
+
+test('cfb head: of two mini FAT sectors the one the small streams of the directory fit is read', () => {
+  const { bytes, map } = buildCfb(ITEMS, { fatAtEnd: true, directoryLast: true });
+  const out = new Uint8Array(bytes.length + 512);
+  out.set(bytes);
+  const at = (sid) => 512 + sid * 512;
+  const first = map.miniFat[0];
+  const second = bytes.length / 512 - 1;
+  out.copyWithin(at(second), at(first), at(first) + 512);
+  const view = new DataView(out.buffer);
+  view.setUint32(at(first), 2, true);
+  out.set(patternBytes(512, 61), 0);
+  const cfb = readCfb(out);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+  for (const item of ITEMS) {
+    const got = cfb.read(item.path);
+    assert.ok(got && same(got.bytes, item.data), item.path);
+  }
+});
