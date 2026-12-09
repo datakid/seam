@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-08: `main` (`3d3b650`, deployed) and `v2` have the same app code, the Reach fixes among it. Read `docs/HANDOVER.md` first.
+State as of 2026-12-09: `main` (`3d3b650`, deployed) holds the Reach fixes up to 2026-12-08. `v2` is ahead of it with the Ship agent's copy fix for issue 9 (`4b097dc`) and, once integrated, the compound file and `.doc` scan fixes of 2026-12-09, which need the Ship agent's gate before `main`. Read `docs/HANDOVER.md` first.
 
 ## Role and files
 
@@ -19,6 +19,7 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 - A zero fill that starts inside the last character of a text piece is lost text when it starts at the low byte, and when it starts at the high byte of a character that looks like a zeroed non-Latin letter; `legacy-doc-sweep --trials=200` has 0 failures in 30,600 reads (2026-12-07; "R3 follow-up: a zero fill that starts inside the last character of a piece"). Run the sweep at 200 trials after any change to `lostRanges`.
 - A piece table that overlaps a declared hole (or a Word 97 piece offset inside the header) is not used; `legacy-doc-sweep --trials=600` has 0 failures in 91,800 reads (2026-12-07). The change waits on `v2-reach` for the Ship agent's gate before it goes to `v2` (the verdict for the merge into `main` covers `58ae72d`).
 - A compound file with no header and no directory is no longer read as a ZIP embedded in it (`cfbWithoutDirectory` in `identify`, 2026-12-07; `docs/PHASE-E-NOTES.md`, "R3 follow-up: a compound file with no directory").
+- After a lost header the rebuild takes the directory with the latest modification time and the tables that go with it, not an older save (rasp.doc came back as an earlier version); the `.doc` text scan ignores picture metadata (2026-12-09; "R3 follow-up: the older save in a compound file, and words inside pictures"). `legacy-damage.mjs --seeds=2` shows 12 of 850 `.doc` head reads with foreign words (was 15).
 
 ## Open work (your lines of `docs/TASKS.md`, all with your name on them)
 
@@ -46,7 +47,7 @@ Where things stand:
 
 Open work, in order:
 
-1. `.doc` head damage still gives invented content in 15 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md`.
+1. `.doc` head damage still gives invented content in 12 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md` ("Left"), the largest is `poi-document_Bug50955.doc` (head lost, read in `fixed` mode, a ` - ` stretch missing).
 2. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
 
 Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code. Access: attach `datakid/seam` to the session with push access; `git` and `gh` then work with no token in any file. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.

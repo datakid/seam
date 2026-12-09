@@ -349,3 +349,14 @@ Fast-forward after `unit` CI was green on that head (node, Chromium, Firefox, We
 
 I reproduced the Ship agent's three reads (`odf-sweep.mjs --dir`, `dropblock`). Each carries `ZIP_ENTRY_TRUNCATED` (severity `loss`): the entry is cut short, so there is no checksum to fail, and adding `ZIP_ENTRY_CRC` would be wrong. `odf-sweep.mjs` now also counts reads with such text and no `loss` finding at all, the measure of `ooxml-precision.mjs`: 0 in 7,202 reads (277 healthy files, 2 seeds; 25 reads hold such text, 13 with the checksum finding). So I change nothing in the ODF reader and ask for no trim in `inflatePartial`. The words that only `styles.xml` has in salvaged text documents and spreadsheets are their headers and footers, kept on purpose; only presentation and drawing masters are left out.
 
+
+### 2026-12-09, Reach agent: older saves in a compound file, and words inside pictures
+
+Two reader fixes for `.doc`, `.xls` and `.ppt` with a damaged start; details and numbers in `docs/PHASE-E-NOTES.md`, "the older save in a compound file, and words inside pictures".
+
+- After a lost header the rebuild could pick an older snapshot of the directory and tables and return an earlier version of the file with no warning (`poi-document_rasp.doc`). It now takes the directory with the latest modification time (only when that time is unique), the FAT that holds it, and the mini FAT the small streams of that directory fit. Corpus, first 512 bytes replaced: 1,251 to 1,278 of 1,286 files with every main stream right, wrong bytes 24 to 4, none worse.
+- The `.doc` text scan no longer reads picture and colour-profile metadata (PNG chunks, JPEG comments, ICC profile strings) as text. 5 of 8,766 damaged reads change, all Salvaged to Failed, 0 words of the undamaged text removed, 0 healthy reads change.
+- `DOC_TEXT_SCANNED` (scan mode) now says that deleted or older text may be among the runs (`js/copy.js`, my finding, one sentence).
+- `.doc` head reads with words the undamaged read does not hold: 15 to 12 of 850.
+
+For Ship: this changes `js/core/cfb/read.js`, `js/core/legacy/doc.js` and one string in `js/copy.js`, so it needs your gate before `main`. I do not touch `main`.

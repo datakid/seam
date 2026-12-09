@@ -372,3 +372,46 @@ Measured, 2026-12-07:
 
 Not done: when every allocation table sector was in the lost part (a small file has one, usually at the front), the embedded ZIP is still read as before.
 
+
+## R3 follow-up: the older save in a compound file, and words inside pictures
+
+Two things found while looking at the `.doc` head reads that carry words the undamaged read does not.
+
+### The directory and tables of an older save
+
+A compound file written by Word keeps older snapshots of its directory, FAT and mini FAT in sectors the current tables mark free. After the header is lost the rebuild has to choose among them, and it chose an older one in 24 of 1,286 healthy files of the corpus (the first 512 bytes replaced by noise; main streams compared byte by byte with the undamaged read). `poi-document_rasp.doc` came back as a version of the file from earlier the same day, with no finding: directory sector 42 (WordDocument 8,226 bytes) instead of 61 (8,704 bytes); each FAT marks the sectors of the other as free.
+
+What decides now (`js/core/cfb/read.js`):
+
+- When two or more `Root Entry` candidates exist, the one with the latest modification time (the FILETIME at +108, read only between the years 1986 and 2100) is the current directory. It is used only when that time is unique: a tie (as in `poi-document_Bug50955.doc`, two copies with the same time) or a missing time gives no signal and the old rules apply. The sector number is no signal: the true directory was sector 97 against stale 100 and 114, sector 0 against 1, sector 250 against 286.
+- The FAT candidate for each rank is ordered first by whether it holds that directory (its entry for the directory sector is in use and does not continue from the sector before); the combination of picks is scored the same way before the older criteria.
+- The mini FAT is the sector in which the small streams of the chosen directory fit: every chain starts and ends where its size says, inside the number of mini sectors the root declares, with nothing used after them. If the one the old rule picked does not fit, every sector is tried, preferring one the FAT marks as used.
+
+Measured, 2026-12-09 (rebuild lab, same 1,286 files, noise over the first 512 bytes):
+
+| | before | after |
+|---|---|---|
+| all main streams right | 1,251 | 1,278 |
+| wrong bytes | 24 | 4 |
+| missing or short only | 11 | 4 |
+| not opened | 0 | 0 |
+
+No file got worse. The four left are `tdf143315-WordartWithoutBullet.ppt` (Current User), `forcepoint92.doc` (WordDocument), `60460.xls` (Workbook), which have a single directory (the FAT choice is the error), and `slideshow_43781.ppt` (no `Root Entry` in the file).
+
+`legacy-damage.mjs --seeds=2` caught one regression of the first version (`poi-document_Bug50955.doc`, head seed 0: Salvaged to Failed because two directories carried the same time and the first by sector number won). That is the reason for the tie rule; the rebuild lab alone did not see it, so run both.
+
+Tests: `tests/cfb-rebuild.test.mjs`, two tests that fail on the old reader (a stale directory with a stale FAT pair of its own; a stale mini FAT with a broken chain).
+
+### Words stored inside pictures
+
+The text scan (`scanRuns` in `js/core/legacy/doc.js`) read the metadata of embedded pictures as text: PNG `tEXt`/`zTXt`/`eXIf` chunks, JPEG comment and EXIF segments, and ICC profile strings (`U.S. Web Coated (SWOP) v2`). A JPEG is skipped from its start marker to the end of image, a PNG chunk by chunk to `IEND`, an ICC profile (`acsp` at +36) by its declared length; the bytes are zeroed in the copy that is scanned. Healthy files and every other path are not touched.
+
+Measured: all `.doc` and `.dot` files of the corpus, 6 damage kinds (`head`, `zero4096`, `truncate`, `losttail`, `dropblock`, `zero512`) with 3 seeds, 8,766 reads, before and after: 5 reads change, all from Salvaged to Failed, and every word they had came from picture metadata (71 foreign words removed, 0 words of the undamaged text removed); 0 healthy reads change. Test: `tests/legacy-doc.test.mjs`, "a scan for text leaves out the words stored inside pictures and colour profiles".
+
+### The message of a scan
+
+`DOC_TEXT_SCANNED` in `scan` mode now also says that text deleted or replaced in an earlier save may be among the runs. That text is physically in the stream, so the reader cannot tell it from the live text.
+
+### Left
+
+`legacy-damage.mjs --seeds=2`, `.doc` head reads with words the undamaged read does not hold: 15 of 850 before, 12 now (`rasp.doc` two reads fixed, one read that was Salvaged on picture words is Failed). The 12: two text scans of fuzzer files (`ofz19065`, `ofz34749-1`; 75 and 23 words, recall 0.11 and 0); one-token reads (`К`, `e`, `а`, `,`, `Pg1`, `39/1`, `8/8`, `1:2`; page numbers and single letters from fields and pictures); and `poi-document_Bug50955.doc` (184 words, recall 0.996): the head is lost, so the text is read in `fixed` mode instead of through the piece table, and a three-character stretch (` - ` between `рабство,` and `сказала`) is missing in that read, which joins words. Cause not found; not fixed.
