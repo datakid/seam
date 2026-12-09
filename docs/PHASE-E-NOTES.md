@@ -384,23 +384,23 @@ A compound file written by Word keeps older snapshots of its directory, FAT and 
 What decides now (`js/core/cfb/read.js`):
 
 - When two or more `Root Entry` candidates exist, the one with the latest modification time (the FILETIME at +108, read only between the years 1986 and 2100) is the current directory. It is used only when that time is unique: a tie (as in `poi-document_Bug50955.doc`, two copies with the same time) or a missing time gives no signal and the old rules apply. The sector number is no signal: the true directory was sector 97 against stale 100 and 114, sector 0 against 1, sector 250 against 286.
-- The FAT candidate for each rank is ordered first by whether it holds that directory (its entry for the directory sector is in use and does not continue from the sector before); the combination of picks is scored the same way before the older criteria.
+- The FAT candidate for each rank is ordered first by whether it holds that directory (its entry for the directory sector is in use and does not continue from the sector before). The combination of picks is then scored by (1) the same holding test, (2) whether the stream chains of the directory close: for every stream of 4,096 bytes or more, the chain from its start must end after `ceil(size / sector size)` sectors (the latest directory when there is one, else the best of the `Root Entry` candidates), and only then by the older criteria (marks that agree, clashes, entries used). A mix of tables from two saves therefore loses against one complete save.
 - The mini FAT is the sector in which the small streams of the chosen directory fit: every chain starts and ends where its size says, inside the number of mini sectors the root declares, with nothing used after them. If the one the old rule picked does not fit, every sector is tried, preferring one the FAT marks as used.
 
 Measured, 2026-12-09 (rebuild lab, same 1,286 files, noise over the first 512 bytes):
 
 | | before | after |
 |---|---|---|
-| all main streams right | 1,251 | 1,278 |
+| all main streams right | 1,251 | 1,279 |
 | wrong bytes | 24 | 4 |
-| missing or short only | 11 | 4 |
+| missing or short only | 11 | 3 |
 | not opened | 0 | 0 |
 
-No file got worse. The four left are `tdf143315-WordartWithoutBullet.ppt` (Current User), `forcepoint92.doc` (WordDocument), `60460.xls` (Workbook), which have a single directory (the FAT choice is the error), and `slideshow_43781.ppt` (no `Root Entry` in the file).
+No file got worse. With other noise (seeds 3 and 5) the figures are the same; with 1,024, 2,048 and 4,096 bytes destroyed, where the data of the file is hit as well, the files with every main stream right go from 267 to 285, 237 to 251 and 38 to 52, none worse. The four left are `tdf143315-WordartWithoutBullet.ppt` (Current User), `forcepoint92.doc` (WordDocument), `60460.xls` (Workbook), which have a single directory (the FAT choice is the error), and `slideshow_43781.ppt` (no `Root Entry` in the file).
 
-`legacy-damage.mjs --seeds=2` caught one regression of the first version (`poi-document_Bug50955.doc`, head seed 0: Salvaged to Failed because two directories carried the same time and the first by sector number won). That is the reason for the tie rule; the rebuild lab alone did not see it, so run both.
+`legacy-damage.mjs --seeds=2` caught one regression of the first version (`poi-document_Bug50955.doc`, head seed 0: Salvaged to Failed because two directories carried the same time and the first by sector number won). That is the reason for the tie rule; the rebuild lab alone did not see it, so run both. A first version of the chain test that took the best of all directories made four small `.ppt` worse (an older save is consistent with itself); it is restricted to the latest directory when there is one.
 
-Tests: `tests/cfb-rebuild.test.mjs`, two tests that fail on the old reader (a stale directory with a stale FAT pair of its own; a stale mini FAT with a broken chain).
+Tests: `tests/cfb-rebuild.test.mjs`, three tests that fail on the old reader (a stale directory with a stale FAT pair of its own; a stale mini FAT with a broken chain; a stale FAT sector for the last range that marks itself while the true one does not).
 
 ### Words stored inside pictures
 
@@ -414,4 +414,4 @@ Measured: all `.doc` and `.dot` files of the corpus, 6 damage kinds (`head`, `ze
 
 ### Left
 
-`legacy-damage.mjs --seeds=2`, `.doc` head reads with words the undamaged read does not hold: 15 of 850 before, 12 now (`rasp.doc` two reads fixed, one read that was Salvaged on picture words is Failed). The 12: two text scans of fuzzer files (`ofz19065`, `ofz34749-1`; 75 and 23 words, recall 0.11 and 0); one-token reads (`К`, `e`, `а`, `,`, `Pg1`, `39/1`, `8/8`, `1:2`; page numbers and single letters from fields and pictures); and `poi-document_Bug50955.doc` (184 words, recall 0.996): the head is lost, so the text is read in `fixed` mode instead of through the piece table, and a three-character stretch (` - ` between `рабство,` and `сказала`) is missing in that read, which joins words. Cause not found; not fixed.
+`legacy-damage.mjs --seeds=2`, `.doc` head reads with words the undamaged read does not hold: 15 of 850 before, 12 now (`rasp.doc` two reads fixed, one read that was Salvaged on picture words is Failed). The 12: two text scans of fuzzer files (`ofz19065`, `ofz34749-1`; 75 and 23 words, recall 0.11 and 0); one-token reads (`К`, `e`, `а`, `,`, `Pg1`, `39/1`, `8/8`, `1:2`; page numbers and single letters from fields and pictures); and `poi-document_Bug50955.doc` (head seed 0: 184 words, now 123): the file holds two saves with the same root time. The true FAT sector of the last range (1112, 12 entries used) lost the order to an older one that marks itself (1152), so the rebuild mixed the two, the WordDocument stream was cut before its piece table (`CFB_STREAM_SHORT`), and the text came from the `fixed` range, which lacks the pieces inserted by fast saves (a ` - ` stretch, so words joined). Now the combination is chosen by whether the chains close, which gives the older complete save; the two saves hold almost the same text and, with equal times, nothing tells them apart.

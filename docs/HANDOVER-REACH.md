@@ -47,7 +47,7 @@ Where things stand:
 
 Open work, in order:
 
-1. `.doc` head damage still gives invented content in 12 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md` ("Left"), the largest is `poi-document_Bug50955.doc` (head lost, read in `fixed` mode, a ` - ` stretch missing).
+1. `.doc` head damage still gives invented content in 12 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md` ("Left"), the largest is `poi-document_Bug50955.doc` (two saves with the same time; the cause is in the notes).
 2. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
 
 Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code. Access: attach `datakid/seam` to the session with push access; `git` and `gh` then work with no token in any file. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
