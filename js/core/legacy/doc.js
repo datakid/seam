@@ -598,9 +598,47 @@ function looksLikeText(text) {
   return letters >= text.length * 0.5 && spaces >= text.length * 0.04;
 }
 
+const be32 = (bytes, at) => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+const named = (bytes, at, name) => [...name].every((c, i) => bytes[at + i] === c.charCodeAt(0));
+
+function jpegEnd(bytes, from) {
+  let at = from + 2;
+  while (at + 4 <= bytes.length && bytes[at] === 0xff && bytes[at + 1] >= 0xc0) {
+    const marker = bytes[at + 1];
+    at += 2 + ((bytes[at + 2] << 8) | bytes[at + 3]);
+    if (marker !== 0xda) continue;
+    while (at + 1 < bytes.length && (bytes[at] !== 0xff || bytes[at + 1] !== 0xd9)) at++;
+    return at + 2;
+  }
+  return at;
+}
+
+function pngEnd(bytes, from) {
+  let at = from + 8;
+  while (at + 12 <= bytes.length && be32(bytes, at) <= bytes.length - at - 12) {
+    const last = named(bytes, at + 4, 'IEND');
+    at += 12 + be32(bytes, at);
+    if (last) break;
+  }
+  return at;
+}
+
+function blankPictures(bytes) {
+  for (let at = 0; at + 40 <= bytes.length; at++) {
+    let end = at;
+    if (bytes[at] === 0xff && bytes[at + 1] === 0xd8 && bytes[at + 2] === 0xff) end = jpegEnd(bytes, at);
+    else if (bytes[at] === 0x89 && named(bytes, at + 1, 'PNG\r\n')) end = pngEnd(bytes, at);
+    else if (bytes[at + 36] === 0x61 && named(bytes, at + 36, 'acsp') && be32(bytes, at) >= 128 && be32(bytes, at) <= bytes.length - at) end = at + be32(bytes, at);
+    if (end === at) continue;
+    bytes.fill(0, at, Math.min(end, bytes.length));
+    at = Math.min(end, bytes.length) - 1;
+  }
+}
+
 function scanRuns(word, holes, narrowDecoder = NARROW) {
   const masked = new Uint8Array(word);
   for (const [a, b] of holes) masked.fill(0, a, Math.min(b, masked.length));
+  blankPictures(masked);
   const runs = [];
   let from = -1;
   for (let i = 0; i <= masked.length; i++) {

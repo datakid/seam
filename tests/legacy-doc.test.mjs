@@ -239,6 +239,35 @@ test('doc: a scan for text does not return image metadata, fill bytes or runs wi
   assert.deepEqual(r.paragraphs, ['A run of ordinary readable words that is the only text in this stream.']);
 });
 
+test('doc: a scan for text leaves out the words stored inside pictures and colour profiles', () => {
+  const ascii = (text) => new TextEncoder().encode(text);
+  const be = (n, bytes = 4) => Array.from({ length: bytes }, (_, i) => (n >>> (8 * (bytes - 1 - i))) & 255);
+  const chunk = (type, data) => [...be(data.length), ...ascii(type), ...data, 0, 0, 0, 0];
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]), ...chunk('tEXt', [...ascii('Comment'), 0, ...ascii('Pasted from the old reference sheet of the previous year')]), ...chunk('IEND', [])];
+  const comment = ascii('Created by an image program with its own long comment');
+  const jpeg = [0xff, 0xd8, 0xff, 0xe0, ...be(16, 2), ...ascii('JFIF'), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xfe, ...be(comment.length + 2, 2), ...comment, 0xff, 0xda, ...be(8, 2), 1, 1, 0, 0, 63, 0, 0x12, 0x34, 0xff, 0xd9];
+  const profile = new Uint8Array(160);
+  new DataView(profile.buffer).setUint32(0, 160);
+  profile.set(ascii('acsp'), 36);
+  profile.set(ascii('U.S. Web Coated (SWOP) v2 printing condition'), 100);
+  const built = buildDocStreams({ text: 'x\r', noClx: true, fcMin: 0, fcMac: 0, wordLength: 0x4000 });
+  built.word.fill(0, 0x40);
+  built.word.set(png, 0x400);
+  built.word.set(jpeg, 0x800);
+  built.word.set(profile, 0xc00);
+  built.word.set(ascii('A run of ordinary readable words that is the only text in this stream.\r'), 0x2000);
+  const r = readDoc(streamsFor(built));
+  assert.equal(r.status, 'ok');
+  assert.equal(r.stats.mode, 'scan');
+  assert.deepEqual(r.paragraphs, ['A run of ordinary readable words that is the only text in this stream.']);
+  const only = buildDocStreams({ text: 'x\r', noClx: true, fcMin: 0, fcMac: 0, wordLength: 0x4000 });
+  only.word.fill(0, 0x40);
+  only.word.set(png, 0x400);
+  const none = readDoc(streamsFor(only));
+  assert.equal(none.status, 'empty');
+  assert.deepEqual(none.paragraphs, []);
+});
+
 test('doc: random bytes where the header was do not make a document look password-protected', () => {
   const r = read({ text: 'Some readable words in a damaged file.\r', encrypted: true, ident: 0x1234, noClx: true });
   assert.notEqual(r.status, 'encrypted');
