@@ -327,3 +327,16 @@ test('part names: a part with a space or an accented letter in its name is left 
   const result = await run('sample.docx', pack(entries));
   assert(!result.findings.some((f) => f.code === 'ZIP_PATH_DROPPED'), 'kept');
 });
+
+test('part names: a damaged-name copy of a referenced part is removed, a numbered neighbour is not', async () => {
+  const entries = docxEntries();
+  const copy = entries.find(([name]) => name === 'word/document.xml');
+  entries.push(['word/docXment.xml', copy[1]]);
+  entries.push(['word/numbering2.xml', '<?xml version="1.0" encoding="UTF-8"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>']);
+  entries.push(['word/numbering1.xml', '<?xml version="1.0" encoding="UTF-8"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>']);
+  const result = await run('sample.docx', pack(entries));
+  const names = Object.keys(files(result));
+  assert(!names.includes('word/docXment.xml'), 'copy removed');
+  assert(result.findings.some((f) => f.code === 'PART_COPY_REMOVED'), 'reported');
+  assert(names.filter((n) => /word\/numbering\d\.xml$|seam-recovered/.test(n)).length >= 2, 'numbered neighbours kept, not mistaken for copies');
+});

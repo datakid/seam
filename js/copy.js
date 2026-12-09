@@ -287,6 +287,7 @@ export const copy = {
     CT_OVERRIDE_ADDED: (d) => `Added ${d.n} content type ${plural(d.n, 'entry', 'entries')} for existing parts.`,
     CT_OVERRIDE_FIXED: (d) => `Corrected ${d.n} content type ${plural(d.n, 'entry', 'entries')} to match the parts they describe.`,
     CT_COPY_REMOVED: (d) => `Removed ${d.n} damaged ${plural(d.n, 'copy', 'copies')} of the content types list.`,
+    PART_COPY_REMOVED: (d) => `Removed ${d.n} damaged ${plural(d.n, 'copy', 'copies')} of a part that is also in the file under its correct name.`,
     PART_NAME_CASE_FIXED: (d) => `Corrected the spelling of ${d.n} part ${plural(d.n, 'name', 'names')} to match the references to ${d.n === 1 ? 'it' : 'them'}.`,
     XML_TOO_LARGE_UNCHECKED: (d) => `This part is ${d.mb} MB, too large to check. It was kept as it is.`,
     SCHEMA_REORDERED: (d) => `Put ${d.n} ${plural(d.n, 'element', 'elements')} back in the order the format requires.`,

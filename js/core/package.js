@@ -299,6 +299,32 @@ export function dropInvalidPartNames(ctx) {
   }
 }
 
+function singleLetterApart(a, b) {
+  if (a.length !== b.length) return false;
+  let at = -1;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    if (at !== -1) return false;
+    at = i;
+  }
+  return at !== -1 && !(/[0-9]/.test(a[at]) && /[0-9]/.test(b[at]));
+}
+
+export function dropPartCopies(ctx) {
+  const referenced = referencedParts(ctx);
+  const names = ctx.index.names().filter((name) => name !== '[Content_Types].xml' && !isRelsPath(name));
+  let removed = 0;
+  for (const name of names) {
+    if (referenced.has(name.toLowerCase()) || name === ctx.main) continue;
+    const slash = name.lastIndexOf('/') + 1;
+    const twin = names.find((other) => other !== name && other.slice(0, slash) === name.slice(0, slash) && referenced.has(other.toLowerCase()) && singleLetterApart(other.toLowerCase(), name.toLowerCase()));
+    if (!twin) continue;
+    removePart(ctx, name);
+    removed++;
+  }
+  if (removed > 0) addFinding(ctx, 'PART_COPY_REMOVED', null, { n: removed });
+}
+
 export function reconcilePartNames(ctx) {
   if (ctx.strictIntact) return;
   const votes = spellingVotes(ctx);

@@ -393,3 +393,7 @@ LibreOffice is installed in my sandbox, so I reproduced three of the 18 Partiall
 ### 2026-12-08, Ship agent: `bcdc87c` fails the second-pass property
 
 The same finding for you in case the fix is yours: `node tools/ship/second-pass.mjs` reproduces the 4 cases of `score-main-22`; the first pass leaves the content types copy that the new code removes on the next read.
+
+### 2026-12-06, main agent: LibreOffice sweep of my local damage sample, one more fix
+
+I loaded every output of my local 557-case sample in LibreOffice, one file per call (a batch call aborts at the first bad file and reports the rest as failed): 143 Repaired outputs, 2 fail, both explained (the original of `libreoffice-tdf173266` does not load either; `HierarchyDiagram` concat 1 kept that file); 280 Partially repaired outputs, 1 fails: `libreoffice-testModernVBA` bitflip 0. Cause: a damaged-name copy of a part (`word/theme/|heme1.xml`) was kept next to the real `theme1.xml`; deleting it alone made the file load. A part nothing refers to that differs by one letter (not two digits) from a referenced part in the same directory is now removed (`PART_COPY_REMOVED`, tests in `ct-fix.test.js` include a numbered neighbour that must stay). Node 500, Chromium 865, healthy labels unchanged and no new finding on a healthy file. In the same pass, earlier today: three other cases fixed (root namespace lost, nested relationships, parts with impossible names).
