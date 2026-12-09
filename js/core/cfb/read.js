@@ -327,6 +327,37 @@ class Reader {
       picks.set(rank, claims.get(rank)[0]);
     }
     const competing = new Set([...claims.values()].flat().map((c) => c.sid));
+    const step = (sid) => {
+      const c = picks.get(Math.floor(sid / per));
+      return c ? this.u32(this.offset(c.sid) + (sid % per) * 4) : null;
+    };
+    const directories = latest !== null ? [latest] : anchors.length ? anchors : roots;
+    const fits = () => {
+      let best = -Infinity;
+      for (const root of directories) {
+        let score = 0;
+        const seen = new Set();
+        for (let sid = root; sid !== null && sid < this.fileSectors && !seen.has(sid); sid = step(sid)) {
+          seen.add(sid);
+          for (let at = this.offset(sid), end = at + this.ss; at < end; at += ENTRY_SIZE) {
+            const size = this.u32(at + 120);
+            if (this.bytes[at + 66] !== 2 || size < MINI_CUTOFF || size > this.fileSectors * this.ss) continue;
+            const want = Math.ceil(size / this.ss);
+            let n = 0;
+            let v = this.u32(at + 116);
+            const walked = new Set();
+            while (v !== null && v < this.fileSectors && !walked.has(v) && n <= want) {
+              walked.add(v);
+              n++;
+              v = step(v);
+            }
+            score += v === ENDOFCHAIN && n === want ? 1 : -1;
+          }
+        }
+        best = Math.max(best, score);
+      }
+      return best;
+    };
     const measure = () => {
       const set = new Set([...picks.values()].map((c) => c.sid));
       let agree = 0;
@@ -339,7 +370,7 @@ class Reader {
         clash += clashes(c);
         used += c.used;
       }
-      return [current, agree, -clash, used];
+      return [current, fits(), agree, -clash, used];
     };
     const better = (a, b) => {
       for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];

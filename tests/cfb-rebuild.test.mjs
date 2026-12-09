@@ -224,3 +224,27 @@ test('cfb head: of two mini FAT sectors the one the small streams of the directo
     assert.ok(got && same(got.bytes, item.data), item.path);
   }
 });
+
+test('cfb head: of two FAT sectors for the last range the one that closes the chains of the directory is read', () => {
+  const { bytes, map } = buildCfb(ITEMS);
+  const sectors = bytes.length / 512 - 1;
+  const out = new Uint8Array(bytes.length + 512);
+  out.set(bytes);
+  const at = (sid) => 512 + sid * 512;
+  const view = new DataView(out.buffer);
+  const last = map.fatSids[1];
+  assert.equal(Math.floor(sectors / 128), 1);
+  assert.notEqual(view.getUint32(at(last), true), 0xffffffff);
+  view.setUint32(at(map.fatSids[0]) + 4, 0xffffffff, true);
+  out.copyWithin(at(sectors), at(last), at(last) + 512);
+  view.setUint32(at(sectors), 0xfffffffe, true);
+  view.setUint32(at(sectors) + (sectors % 128) * 4, 0xfffffffd, true);
+  out.set(patternBytes(512, 67), 0);
+  const cfb = readCfb(out);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+  for (const item of ITEMS) {
+    const got = cfb.read(item.path);
+    assert.ok(got && same(got.bytes, item.data), item.path);
+  }
+});
