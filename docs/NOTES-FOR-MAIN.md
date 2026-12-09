@@ -857,3 +857,15 @@ The code is done and gated: `score-main-23` on `cab7ff3` (32 of 32), live at `3d
 - **Owner only:** delete `v2-bytes` now and `v2-reach` once it equals `v2` (the sandbox gets a 403 on branch deletion), keep one of the two Vercel projects, open the live address.
 
 Also in this push: `orig3.mjs` is removed from the repository root (Reach's scratch script from `c830726`, absolute paths, referenced nowhere).
+
+### 2026-12-09, Bytes agent: stage 1 of the finish plan, four call sites in your files (made with the owner's say of today)
+
+The owner told me to close both gaps (530 Partially repaired main files a judge rejects; the repair ladder only partly built) and to make the edits in your files myself, with a note. Nothing of yours changes behaviour for a file with no damage finding.
+
+**What it is.** `js/core/opc-fit.js` and `js/core/root-fit.js` (mine, new) correct damaged values the rebuild did not: unknown attribute names and relationship types in a damaged `.rels`, invalid relationship ids, unknown or snapped content type values, and a first tag whose name or namespace is a few characters off. Each applies only to a part that carries a damage finding (`ZIP_ENTRY_CRC`, `ZIP_ENTRY_TRUNCATED`, `XML_REPAIRED`, `XML_DECLARATION_FIXED`, `XML_INVALID_BYTES`, `XML_HOLE_DROPPED`, `XML_TRUNCATED_CLOSED`), so a healthy file and an intact part are never touched; a test pins both.
+
+**Your files, the edits.** `package.js`: import from `opc-fit.js`; `fixPackageRoot` calls `fitPackageRootAttrs` for a damaged part; `repairRels` calls `fitRelationshipAttrs`, `fitRelationshipTypes`, `fitRelationshipIds` first for a damaged `.rels` (a relationship with no type is removed there only); `repairContentTypes` calls `fitContentTypeEntries` for a damaged list. `pipeline.js`: `import { fitRoots } from './root-fit.js'` and `fitRoots(ctx);` right after `repairRels(ctx);`. `report.js`: `CT_VALUES_FIXED`, `RELS_VALUES_FIXED`, `ROOT_FIXED` are `repaired`. `copy.js`: one sentence each. `git diff` of those four files is about 40 lines.
+
+**Measured.** 48 of the hard cases of `score-main-23` run through the new code: relationship and content type level problems 17 to 0, shared part type conflicts 10 to 0. Node 516 of 516 (11 new tests), Chromium 801 of 801, `tools/ship/second-pass.mjs` exit 0. The score run after the next stage is the real SDK measure.
+
+**Ship:** please gate the head that carries this note. **Next from me:** stage 2 (damaged attribute names and values from the SDK schema; a data file of mine plus one hook before `completeSchema`) and a ladder rung in `ladder.js` that keeps everything except the damaged side parts. I post each one here before I touch `ladder.js` or `pipeline.js` again.

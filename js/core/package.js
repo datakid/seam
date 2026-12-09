@@ -1,4 +1,5 @@
 import { distance } from './ns-repair.js';
+import { fitPackageRootAttrs, fitRelationshipAttrs, fitRelationshipTypes, fitRelationshipIds, fitContentTypeEntries, partDamaged } from './opc-fit.js';
 import { decodeEntities, getAttr, elementChildren, documentElement, localName, prefixOf, parseTree, serializeTree, createElement, removeNode, setAttr, removeAttr } from './xml-repair.js';
 import { encodeUtf8 } from './xml-clean.js';
 import { finding } from './report.js';
@@ -440,6 +441,7 @@ function fixPackageRoot(ctx, name, root, namespace) {
       n++;
     }
   }
+  if (partDamaged(ctx, name)) n += fitPackageRootAttrs(root);
   const kept = root.children.filter((child) => child.type !== 'text' || child.raw.trim() === '');
   if (kept.length !== root.children.length) {
     root.children = kept;
@@ -492,10 +494,18 @@ export function repairRels(ctx) {
       }
       if (moved + corrected === 0) break;
     }
+    const damagedRels = Boolean(relsRoot) && partDamaged(ctx, name);
+    if (damagedRels) {
+      const valuesFixed = fitRelationshipAttrs(relsRoot) + fitRelationshipTypes(relsRoot, (target) => resolveTarget(source, target)) + fitRelationshipIds(relsRoot);
+      if (valuesFixed > 0) {
+        touch(ctx, name);
+        addFinding(ctx, 'RELS_VALUES_FIXED', name, { n: valuesFixed });
+      }
+    }
     const rels = readRelationships(tree);
     const removed = [];
     for (const rel of rels) {
-      if (!rel.id || !rel.target) {
+      if (!rel.id || !rel.target || (damagedRels && !rel.type)) {
         removed.push(rel.target || '(none)');
         removeNode(rel.node);
         continue;
@@ -666,6 +676,13 @@ export function repairContentTypes(ctx, silentParts) {
     changed = true;
   }
   if (fixPackageRoot(ctx, canonical, root, CT_NS) > 0) changed = true;
+  if (partDamaged(ctx, canonical)) {
+    const valuesFixed = fitContentTypeEntries(root);
+    if (valuesFixed > 0) {
+      changed = true;
+      addFinding(ctx, 'CT_VALUES_FIXED', name, { n: valuesFixed });
+    }
+  }
   const cleanedEntries = cleanContentTypeEntries(root);
   if (cleanedEntries > 0) {
     changed = true;

@@ -13,6 +13,7 @@ import { familyOfNames, wantedFromDonor } from './donor.js';
 import { identifyContent } from './orphan-kinds.js';
 import { sweepReferences, auditReferences } from './ref-sweep.js';
 import { completeSchema } from './schema-close.js';
+import { fitRoots } from './root-fit.js';
 import { loadSchemaTable, PART_LIMIT } from './schema-check.js';
 import { checkTree } from './schema-fit.js';
 import { openedTable } from './schema-fill.js';
@@ -598,6 +599,7 @@ async function execute(input, env, transfer) {
   repairRootRels(ctx);
   rebuildRels(ctx);
   repairRels(ctx);
+  fitRoots(ctx);
   progress('package', 0.4);
   const rules = { docx: applyDocx, xlsx: applyXlsx, pptx: applyPptx }[ctx.family];
   const verdictRules = rules(ctx);
