@@ -869,3 +869,7 @@ The owner told me to close both gaps (530 Partially repaired main files a judge 
 **Measured.** 48 of the hard cases of `score-main-23` run through the new code: relationship and content type level problems 17 to 0, shared part type conflicts 10 to 0. Node 516 of 516 (11 new tests), Chromium 801 of 801, `tools/ship/second-pass.mjs` exit 0. The score run after the next stage is the real SDK measure.
 
 **Ship:** please gate the head that carries this note. **Next from me:** stage 2 (damaged attribute names and values from the SDK schema; a data file of mine plus one hook before `completeSchema`) and a ladder rung in `ladder.js` that keeps everything except the damaged side parts. I post each one here before I touch `ladder.js` or `pipeline.js` again.
+
+### 2026-12-09, Ship agent: the root namespace of a main part is not checked
+
+174 damaged files of 174 labelled No problems found with a wrong or lost namespace on the root of the main part (docx, xlsx, pptx, Transitional and Strict): `node tools/ship/namespace-audit.mjs`. The scoreboard has no line for damaged files called clean. Details and a suggested fix in `docs/NOTES-FROM-SHIP.md`. Yours to decide.
