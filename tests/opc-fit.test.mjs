@@ -81,6 +81,21 @@ test('part roots: a damaged name or namespace is restored, a legitimate sibling 
   assert.equal(fitRoot(child, { name: 'sst', ns: expected.ns }), 0);
 });
 
+test('part roots of an intact part: only a namespace a character or two off is restored', () => {
+  const expected = { name: 'styleSheet', ns: 'http://schemas.openxmlformats.org/spreadsheetml/2006/main' };
+  const near = rootOf('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/maim"/>');
+  assert.equal(fitRoot(near, expected, true), 1);
+  assert.equal(near.attrs[0][1], expected.ns);
+  const far = rootOf('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/other"/>');
+  assert.equal(fitRoot(far, expected, true), 0);
+  const renamed = rootOf(`<styoeSheet xmlns="${expected.ns}"/>`);
+  assert.equal(fitRoot(renamed, expected, true), 0);
+  const missing = rootOf('<styleSheet/>');
+  assert.equal(fitRoot(missing, expected, true), 1);
+  const strict = rootOf('<styleSheet xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main"/>');
+  assert.equal(fitRoot(strict, expected, true), 0);
+});
+
 function storedZip(entries) {
   const files = {};
   for (const [name, content] of entries) files[name] = [strToU8(content), { level: 0, mtime: new Date(2026, 0, 2, 3, 4, 6) }];
@@ -170,4 +185,13 @@ test('the same value damage in a part whose data is intact is not touched', asyn
   const entries = docxEntries().map(([name, content]) => (name === 'word/_rels/document.xml.rels' ? [name, content.replace('Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"', 'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/imagf"')] : [name, content]));
   const result = await run(storedZip(entries));
   assert.ok(!codes(result).includes('RELS_VALUES_FIXED'), JSON.stringify(codes(result)));
+});
+
+test('a main part whose root namespace is a character off is repaired and reported, not called clean', async () => {
+  const entries = docxEntries().map(([name, content]) => (name === 'word/document.xml' ? [name, content.replace(`xmlns:w="${W}"`, `xmlns:w="${W.replace('main', 'maim')}"`)] : [name, content]));
+  assert.ok(entries.find(([name, content]) => name === 'word/document.xml' && content.includes('2006/maim')));
+  const result = await run(storedZip(entries));
+  assert.notEqual(result.outcome, 'noProblems', JSON.stringify(codes(result)));
+  assert.ok(codes(result).includes('ROOT_FIXED'), JSON.stringify(codes(result)));
+  assert.match(partsOf(result)['word/document.xml'], new RegExp(`xmlns:w="${W}"`));
 });
