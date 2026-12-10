@@ -23,7 +23,7 @@ function showNotice(notices) {
   if (notices.duplicates > 0) lines.push(copy.notice.duplicates(notices.duplicates));
   if (notices.overflow) lines.push(copy.notice.limit);
   if (notices.copiesFull) lines.push(copy.notice.copiesLimit(LIMITS.copies));
-  if (notices.tooLarge) lines.push(copy.notice.tooLarge);
+  if (notices.tooLarge) lines.push(copy.notice.tooLargeAny);
   notice.textContent = lines.join(' ');
   notice.hidden = lines.length === 0;
 }

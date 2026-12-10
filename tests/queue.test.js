@@ -105,6 +105,22 @@ test('queue: duplicates are skipped by name, size and modified time, and the 50 
   }
 });
 
+test('queue: a file over the size limit is not processed and raises the notice', () => {
+  const { queue } = harness();
+  try {
+    const big = file(new Uint8Array(5), 'Huge.docx', 31);
+    Object.defineProperty(big, 'size', { value: LIMITS.bytes + 1 });
+    const notices = queue.add([big]);
+    eq(notices.tooLarge, true);
+    eq(queue.items()[0].status, 'done');
+    eq(queue.items()[0].result.outcome, 'notProcessed');
+    const fine = queue.add([file(new Uint8Array(5), 'Small.docx', 32)]);
+    eq(fine.tooLarge, false);
+  } finally {
+    queue.clear();
+  }
+});
+
 test('queue: clear while work is running leaves an empty list and no late updates', async () => {
   const { queue, log } = harness();
   queue.add([file(deleteDirectory(docx()), 'a.docx', 1), file(deleteDirectory(docx()), 'b.docx', 2), file(deleteDirectory(docx()), 'c.docx', 3)]);

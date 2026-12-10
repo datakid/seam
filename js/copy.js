@@ -49,6 +49,7 @@ export const copy = {
   title: 'Seam',
   headline: 'Repair damaged Word, Excel and PowerPoint files.',
   privacy: 'Files are processed on this device and never uploaded.',
+  limits: 'Up to 50 files at a time, each up to 200 MB.',
   drop: {
     idle: 'Drop .docx, .xlsx or .pptx files here',
     or: 'or',
@@ -119,7 +120,8 @@ export const copy = {
     copiesLimit(n) {
       return `A file can take up to ${n} extra copies.`;
     },
-    tooLarge: 'This file is larger than 200 MB. Seam processes files in memory, and very large files can exceed browser limits.'
+    tooLarge: 'This file is larger than 200 MB. Seam processes files in memory, and very large files can exceed browser limits.',
+    tooLargeAny: 'Files larger than 200 MB are not processed. Seam works in memory, and very large files can exceed browser limits.'
   },
   live: {
     processing(n) {
@@ -379,7 +381,7 @@ export const copy = {
   },
   scope: {
     title: 'What Seam can repair',
-    intro: 'Seam repairs the structure of modern Office files (.docx, .xlsx, .pptx and their macro-enabled versions). These files are ZIP archives of XML parts. Most damage happens to that structure.',
+    intro: 'Seam repairs the structure of Office files: Word, Excel and PowerPoint (.docx, .xlsx, .pptx, with their macro-enabled and template versions), Excel binary and Visio, and OpenDocument. These files are ZIP archives of XML parts, and most damage happens to that structure. Older .doc, .xls and .ppt files are different, see below.',
     sections: [
       {
         heading: 'Usually repairable',
@@ -398,14 +400,16 @@ export const copy = {
         items: [
           'Files with damaged data in the middle. Seam keeps undamaged parts and tells you which parts were affected.',
           'Files where only text can be recovered. Seam puts the text into a new file and says so.',
+          'OpenDocument files (.odt, .ods, .odp, .odg and their templates). Seam repairs the package, or puts the text into a new document when the package cannot be rebuilt.',
+          'Password-protected Word, Excel and PowerPoint files, when you enter the password. Seam opens them on this device and repairs what is inside.',
+          'Older Word (.doc), Excel (.xls) and PowerPoint (.ppt) files. Seam cannot repair these formats. It reads the text, the cell values or the slide text and writes them into a new .docx, .xlsx or .pptx, and lists what was lost. Formatting is not kept.',
           'Excel binary (.xlsb) and Visio (.vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm) files. Seam repairs the ZIP structure, the package links and the XML text. It does not check or repair their sheet or drawing data.'
         ]
       },
       {
         heading: 'Not repairable',
         items: [
-          'Password-protected files.',
-          'Older .doc, .xls and .ppt files (not supported in this version).',
+          'Password-protected files when the password is not known, and password-protected older .doc, .xls and .ppt files.',
           'Files overwritten with zeros or other data.',
           'Files encrypted by ransomware.',
           "Content that is not in the file anymore. Seam can't restore lost data, only what is still there."
@@ -414,6 +418,10 @@ export const copy = {
       {
         heading: 'How to read the result',
         text: '"Passed structural checks" means the repaired file is internally consistent. "Passed structural and content checks" means every part of it also follows the rules for its elements. Neither guarantees that every element looks the way it did. Open the file and check it.'
+      },
+      {
+        heading: 'Limits',
+        text: 'Up to 50 files at a time, each up to 200 MB. Seam works in memory: a file of that size can use about 1 GB, so large files need a computer with free memory. A file that takes more than 120 seconds is stopped and the original is left unchanged.'
       },
       {
         heading: 'Privacy',

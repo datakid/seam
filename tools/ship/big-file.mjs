@@ -43,7 +43,7 @@ if (one > 0) {
   process.exit(0);
 }
 
-const megabytes = Number(arg('mb', 195));
+const megabytes = Number(arg('mb', 190));
 const dir = mkdtempSync(join(tmpdir(), 'seam-big-'));
 const encode = (s) => new TextEncoder().encode(s);
 const types = '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="bin" ContentType="application/octet-stream"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';

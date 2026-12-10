@@ -2,7 +2,7 @@ import { copy } from './copy.js';
 import { domWellFormed } from './core/xml-repair.js';
 import { failedResult, notProcessedResult, formatLocalDate } from './core/report.js';
 
-export const LIMITS = { files: 50, bytes: 200 * 1024 * 1024, concurrency: 2, budgetMs: 120000, copies: 4 };
+export const LIMITS = { files: 50, bytes: 200 * 1000 * 1000, concurrency: 2, budgetMs: 120000, copies: 4 };
 
 const WANTS_COPIES = new Set(['partial', 'salvaged', 'failed']);
 
@@ -161,7 +161,7 @@ export function createQueue(handlers) {
   }
 
   function add(files) {
-    const notices = { duplicates: 0, overflow: false };
+    const notices = { duplicates: 0, overflow: false, tooLarge: false };
     const fresh = [];
     for (const file of files) {
       const key = `${file.name}|${file.size}|${file.lastModified}`;
@@ -182,6 +182,7 @@ export function createQueue(handlers) {
         item.file = null;
         item.status = 'done';
         item.result = notProcessedResult(copy.notice.tooLarge);
+        notices.tooLarge = true;
       }
     }
     handlers.onList(items, notices);
