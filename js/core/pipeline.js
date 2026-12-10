@@ -14,6 +14,8 @@ import { identifyContent } from './orphan-kinds.js';
 import { sweepReferences, auditReferences } from './ref-sweep.js';
 import { completeSchema } from './schema-close.js';
 import { fitRoots } from './root-fit.js';
+import { fitValues } from './schema-values.js';
+import { pruneParts } from './schema-prune.js';
 import { loadSchemaTable, PART_LIMIT } from './schema-check.js';
 import { checkTree } from './schema-fit.js';
 import { openedTable } from './schema-fill.js';
@@ -612,6 +614,8 @@ async function execute(input, env, transfer) {
   await completeSchema(ctx, env.schemaTable !== undefined ? async () => env.schemaTable : undefined);
   ctx.schemaTable = await loadSchemaTable(env);
   trimSchema(ctx, ctx.schemaTable);
+  await fitValues(ctx, env);
+  await pruneParts(ctx, env, ctx.schemaTable);
   flushTrees(ctx);
   if ((ctx.changed || !ctx.strictIntact || ctx.extCorrected) && typeUntypedParts(ctx)) flushTrees(ctx);
   if (ctx.changed) auditReferences(ctx);

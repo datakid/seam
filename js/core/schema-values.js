@@ -1,0 +1,441 @@
+import { decodeEntities, localName, prefixOf, documentElement, setAttr, removeAttr } from './xml-repair.js';
+import { distance } from './ns-repair.js';
+import { getTree, touch, addFinding } from './package.js';
+import { partDamaged } from './opc-fit.js';
+import { PART_LIMIT } from './schema-check.js';
+import { rowOfPath } from './registry.js';
+
+const XML_NS = 'http://www.w3.org/XML/1998/namespace';
+const XMLNS_NS = 'http://www.w3.org/2000/xmlns/';
+const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+const INTEGER = /^[+-]?\d+$/;
+const REAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$|^[+-]?INF$|^NaN$/;
+const INTEGER_PREFIX = /^[+-]?\d+/;
+const REAL_PREFIX = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
+const HEX = /^(?:[0-9A-Fa-f]{2})*$/;
+const BOOLEANS = new Set(['true', 'false', '1', '0', 'on', 'off', 't', 'f', 'True', 'False', 'TRUE', 'FALSE', 'ON', 'OFF', 'On', 'Off', 'T', 'F']);
+const BOOLEAN_CHOICES = ['true', 'false', '1', '0'];
+const HEAD = /^[A-Za-z0-9_.:-]+/;
+
+export function openValues(raw) {
+  const aliases = new Map(Object.entries(raw.namespaceAliases || {}));
+  const namespaces = raw.namespaces;
+  const known = new Set(namespaces);
+  for (const strict of aliases.keys()) known.add(strict);
+  const rows = new Map();
+  for (const [index, group] of Object.entries(raw.elements)) {
+    const ns = namespaces[Number(index)];
+    for (const [local, list] of Object.entries(group)) rows.set(`${ns}|${local}`, list);
+  }
+  const strictOf = new Map([...aliases].map(([strict, transitional]) => [transitional, strict]));
+  for (const [key, list] of [...rows]) {
+    const bar = key.indexOf('|');
+    const strict = strictOf.get(key.slice(0, bar));
+    if (strict) rows.set(`${strict}${key.slice(bar)}`, list);
+  }
+  const parsed = new Map();
+  const compiled = new Map();
+  return {
+    source: raw.source || null,
+    aliases,
+    known,
+    enums: raw.enums,
+    specs: raw.specs,
+    patterns: raw.patterns,
+    normalise(ns) {
+      return aliases.get(ns) || ns;
+    },
+    attributesOf(ns, local) {
+      const key = `${aliases.get(ns) || ns}|${local}`;
+      if (parsed.has(key)) return parsed.get(key);
+      const list = rows.get(key);
+      let made = null;
+      if (list) {
+        made = new Map();
+        for (const row of list) {
+          const required = row.startsWith('!');
+          const text = required ? row.slice(1) : row;
+          const bar = text.indexOf('|');
+          const equals = text.lastIndexOf('=');
+          const index = text.slice(0, bar);
+          const attrNs = index === '' ? '' : namespaces[Number(index)];
+          made.set(`${attrNs}|${text.slice(bar + 1, equals)}`, { ns: attrNs, local: text.slice(bar + 1, equals), spec: raw.specs[Number(text.slice(equals + 1))], required });
+        }
+      }
+      parsed.set(key, made);
+      return made;
+    },
+    pattern(index) {
+      if (!compiled.has(index)) {
+        let made = null;
+        try {
+          made = new RegExp(`^(?:${raw.patterns[index]})$`);
+        } catch {
+          made = null;
+        }
+        compiled.set(index, made);
+      }
+      return compiled.get(index);
+    }
+  };
+}
+
+const TYPE_RANGE = {
+  u8: [0n, 255n],
+  i8: [-128n, 127n],
+  u16: [0n, 65535n],
+  i16: [-32768n, 32767n],
+  u32: [0n, 4294967295n],
+  i32: [-2147483648n, 2147483647n],
+  u64: [0n, 18446744073709551615n],
+  i64: [-9223372036854775808n, 9223372036854775807n]
+};
+
+function integerFits(code, text) {
+  const range = TYPE_RANGE[code];
+  if (!range) return INTEGER.test(text);
+  if (!INTEGER.test(text)) return false;
+  let value;
+  try {
+    value = BigInt(text.replace(/^\+/, ''));
+  } catch {
+    return false;
+  }
+  return value >= range[0] && value <= range[1];
+}
+
+const INTEGER_CODES = new Set(['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'int']);
+const REAL_CODES = new Set(['dbl', 'dec', 'sgl']);
+
+export function valueFits(values, spec, value) {
+  const code = spec[0];
+  if (code === 'o') return true;
+  if (code === 's') {
+    const [, minimum, maximum, pattern] = spec;
+    if (minimum !== undefined && minimum !== null && value.length < minimum) return false;
+    if (maximum !== undefined && maximum !== null && value.length > maximum) return false;
+    if (pattern !== undefined && pattern !== null) {
+      const expression = values.pattern(pattern);
+      if (expression && !expression.test(value)) return false;
+    }
+    return true;
+  }
+  if (INTEGER_CODES.has(code)) {
+    return integerFits(code, value.trim());
+  }
+  if (REAL_CODES.has(code)) return REAL.test(value.trim());
+  if (code === 'b') return BOOLEANS.has(value);
+  if (code === 'bb') return value === '' || BOOLEANS.has(value);
+  if (code === 'hex') return HEX.test(value) && (spec[1] === undefined || value.length === spec[1] * 2);
+  if (code === 'e') return values.enums[spec[1]].includes(value);
+  return true;
+}
+
+function snapTo(value, choices) {
+  if (choices.includes(value)) return value;
+  const lower = value.toLowerCase();
+  const folded = choices.filter((choice) => choice.toLowerCase() === lower);
+  if (folded.length === 1) return folded[0];
+  const attempts = [value];
+  const head = HEAD.exec(value);
+  if (head && head[0] !== value) attempts.push(head[0]);
+  for (const attempt of attempts) {
+    if (choices.includes(attempt)) return attempt;
+    const limit = attempt.length >= 8 ? 2 : attempt.length >= 4 ? 1 : 0;
+    if (limit === 0) continue;
+    let best = null;
+    let bestDistance = limit + 1;
+    let second = Infinity;
+    for (const choice of choices) {
+      const d = distance(attempt, choice, limit + 1);
+      if (d < bestDistance) {
+        second = bestDistance;
+        best = choice;
+        bestDistance = d;
+      } else if (d < second) second = d;
+    }
+    if (best !== null && bestDistance <= limit && second - bestDistance >= 1) return best;
+  }
+  return null;
+}
+
+export function repairValue(values, spec, value) {
+  const code = spec[0];
+  if (code === 'e') return snapTo(value, values.enums[spec[1]]);
+  if (code === 'b' || code === 'bb') return snapTo(value, BOOLEAN_CHOICES);
+  if (INTEGER_CODES.has(code) || REAL_CODES.has(code)) {
+    const text = value.trim();
+    const match = (INTEGER_CODES.has(code) ? INTEGER_PREFIX : REAL_PREFIX).exec(text);
+    if (!match || /\d/.test(text.slice(match[0].length))) return null;
+    return valueFits(values, spec, match[0]) ? match[0].replace(/^\+/, '') : null;
+  }
+  if (code === 'hex') {
+    let text = value.replace(/[^0-9A-Fa-f]/g, '');
+    if (spec[1] !== undefined) {
+      if (text.length < spec[1] * 2) return null;
+      text = text.slice(0, spec[1] * 2);
+    } else if (text.length % 2 === 1) text = text.slice(0, -1);
+    return text !== '' && valueFits(values, spec, text) ? text : null;
+  }
+  if (code === 's') {
+    const [, , maximum, pattern] = spec;
+    if (maximum !== undefined && maximum !== null && value.length > maximum) {
+      const cut = value.slice(0, maximum);
+      return valueFits(values, spec, cut) ? cut : null;
+    }
+    if (pattern !== undefined && pattern !== null) return repairGuid(values, spec, value);
+    return null;
+  }
+  return null;
+}
+
+const GUID_TEMPLATES = ['{00000000-0000-0000-0000-000000000000}', '00000000-0000-0000-0000-000000000000'];
+
+function guidTemplate(values, spec) {
+  const expression = spec[3] === undefined || spec[3] === null ? null : values.pattern(spec[3]);
+  return expression ? GUID_TEMPLATES.find((template) => expression.test(template)) || null : null;
+}
+
+function repairGuid(values, spec, value) {
+  const template = guidTemplate(values, spec);
+  const text = value.trim();
+  if (!template || text.length !== template.length) return null;
+  let changed = 0;
+  let made = '';
+  for (let i = 0; i < template.length; i += 1) {
+    const wanted = template[i];
+    const found = text[i];
+    if (wanted === '0') {
+      if (/[0-9A-Fa-f]/.test(found)) made += found;
+      else {
+        made += '0';
+        changed += 1;
+      }
+    } else {
+      made += wanted;
+      if (found !== wanted) changed += 1;
+    }
+  }
+  if (changed > 2) return null;
+  for (const candidate of [made, made.toUpperCase(), made.toLowerCase()]) if (valueFits(values, spec, candidate)) return candidate;
+  return null;
+}
+
+export function defaultValue(values, spec) {
+  const code = spec[0];
+  if (code === 'e') return values.enums[spec[1]][0];
+  if (code === 'b' || code === 'bb') return 'false';
+  if (INTEGER_CODES.has(code) || REAL_CODES.has(code)) {
+    return '0';
+  }
+  if (code === 'hex') return '00'.repeat(spec[1] === undefined ? 1 : spec[1]);
+  if (code === 's') {
+    const [, minimum, , pattern] = spec;
+    if ((minimum === undefined || minimum === null || minimum === 0) && (pattern === undefined || pattern === null)) return '';
+    const template = guidTemplate(values, spec);
+    if (template) return template;
+  }
+  return null;
+}
+
+function scopeFor(node, parent) {
+  let scope = parent;
+  for (const [name, value] of node.attrs) {
+    if (name === 'xmlns' || name.startsWith('xmlns:')) {
+      if (scope === parent) scope = new Map(parent);
+      scope.set(name === 'xmlns' ? '' : name.slice(6), value);
+    }
+  }
+  return scope;
+}
+
+function resolve(name, scope, isAttribute) {
+  const prefix = prefixOf(name);
+  if (prefix === 'xmlns' || name === 'xmlns') return XMLNS_NS;
+  if (prefix === 'xml') return XML_NS;
+  if (!prefix) return isAttribute ? '' : scope.get('') || '';
+  return scope.has(prefix) ? scope.get(prefix) : null;
+}
+
+function ignorableFor(node, scope, inherited) {
+  let set = inherited;
+  for (const [name, value] of node.attrs) {
+    if (localName(name) !== 'Ignorable' || resolve(name, scope, true) !== MC_NS) continue;
+    if (set === inherited) set = new Set(inherited);
+    for (const prefix of value.trim().split(/\s+/)) if (scope.has(prefix)) set.add(scope.get(prefix));
+  }
+  return set;
+}
+
+function opaque(parent, child) {
+  const local = localName(child.name);
+  return (local === 'ext' && localName(parent.name) === 'extLst') || local === 'Fallback';
+}
+
+function renameTarget(values, declared, ans, found, present) {
+  if (found.length < 2) return null;
+  const limit = found.length >= 8 ? 2 : 1;
+  let best = null;
+  let bestDistance = limit + 1;
+  let second = Infinity;
+  for (const attr of declared.values()) {
+    if (values.normalise(attr.ns) !== values.normalise(ans) || present.has(`${values.normalise(attr.ns)}|${attr.local}`)) continue;
+    const d = distance(found, attr.local, limit + 1);
+    if (d < bestDistance) {
+      second = bestDistance;
+      best = attr;
+      bestDistance = d;
+    } else if (d < second) second = d;
+  }
+  return best !== null && bestDistance <= limit && second - bestDistance >= 1 ? best : null;
+}
+
+export function fixTree(values, root, limit = 1000000) {
+  const result = { renamed: 0, snapped: 0, defaulted: 0, removed: 0 };
+  const top = documentElement(root);
+  if (!top) return result;
+  const startScope = scopeFor(top, new Map());
+  const stack = [{ node: top, scope: startScope, ignorable: ignorableFor(top, startScope, new Set()) }];
+  let visited = 0;
+  while (stack.length > 0 && visited++ < limit) {
+    const { node, scope, ignorable } = stack.pop();
+    const ns = resolve(node.name, scope, false);
+    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name));
+    if (declared) {
+      const present = new Set();
+      for (const [name] of node.attrs) {
+        const owner = resolve(name, scope, true);
+        if (owner !== null) present.add(`${values.normalise(owner)}|${localName(name)}`);
+      }
+      for (const pair of node.attrs.slice()) {
+        const [name, raw] = pair;
+        if (name === 'xmlns' || name.startsWith('xmlns:')) continue;
+        const owner = resolve(name, scope, true);
+        if (owner === null || owner === XML_NS || owner === MC_NS || owner === XMLNS_NS) continue;
+        if (owner !== '' && (!values.known.has(owner) || ignorable.has(owner))) continue;
+        const key = `${values.normalise(owner)}|${localName(name)}`;
+        let attr = declared.get(key);
+        if (!attr) {
+          const target = renameTarget(values, declared, owner, localName(name), present);
+          if (!target) {
+            removeAttr(node, name);
+            present.delete(key);
+            result.removed++;
+            continue;
+          }
+          const prefix = prefixOf(name);
+          const renamed = prefix ? `${prefix}:${target.local}` : target.local;
+          pair[0] = renamed;
+          present.delete(key);
+          present.add(`${values.normalise(target.ns)}|${target.local}`);
+          result.renamed++;
+          attr = target;
+        }
+        const value = decodeEntities(raw);
+        if (valueFits(values, attr.spec, value)) continue;
+        const fixed = repairValue(values, attr.spec, value);
+        if (fixed !== null) {
+          setAttr(node, pair[0], fixed);
+          result.snapped++;
+          continue;
+        }
+        if (attr.required) {
+          const fallback = defaultValue(values, attr.spec);
+          if (fallback !== null) {
+            setAttr(node, pair[0], fallback);
+            result.defaulted++;
+          }
+        } else {
+          removeAttr(node, pair[0]);
+          present.delete(`${values.normalise(attr.ns)}|${attr.local}`);
+          result.removed++;
+        }
+      }
+    }
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      const child = node.children[i];
+      if (child.type === 'el' && !opaque(node, child)) {
+        const childScope = scopeFor(child, scope);
+        stack.push({ node: child, scope: childScope, ignorable: ignorableFor(child, childScope, ignorable) });
+      }
+    }
+  }
+  return result;
+}
+
+export function problemsOf(values, root) {
+  const found = [];
+  const top = documentElement(root);
+  if (!top) return found;
+  const startScope = scopeFor(top, new Map());
+  const stack = [{ node: top, scope: startScope, ignorable: ignorableFor(top, startScope, new Set()) }];
+  while (stack.length > 0) {
+    const { node, scope, ignorable } = stack.pop();
+    const ns = resolve(node.name, scope, false);
+    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name));
+    if (declared) {
+      for (const [name, raw] of node.attrs) {
+        if (name === 'xmlns' || name.startsWith('xmlns:')) continue;
+        const owner = resolve(name, scope, true);
+        if (owner === null || owner === XML_NS || owner === MC_NS || owner === XMLNS_NS) continue;
+        if (owner !== '' && (!values.known.has(owner) || ignorable.has(owner))) continue;
+        const attr = declared.get(`${values.normalise(owner)}|${localName(name)}`);
+        if (!attr) found.push({ kind: 'undeclared', element: node.name, attr: name, value: raw });
+        else if (!valueFits(values, attr.spec, decodeEntities(raw))) found.push({ kind: 'value', element: node.name, attr: name, value: raw });
+      }
+    }
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      const child = node.children[i];
+      if (child.type === 'el' && !opaque(node, child)) {
+        const childScope = scopeFor(child, scope);
+        stack.push({ node: child, scope: childScope, ignorable: ignorableFor(child, childScope, ignorable) });
+      }
+    }
+  }
+  return found;
+}
+
+let loading = null;
+
+export function loadSchemaValues(env) {
+  if (env && env.schemaValues !== undefined) return Promise.resolve(env.schemaValues);
+  if (!loading) loading = import('./data/schema-values.js').then((module) => module.SCHEMA_VALUES, () => null);
+  return loading;
+}
+
+const DAMAGED_PARTS = new Set(['ZIP_ENTRY_CRC', 'ZIP_ENTRY_TRUNCATED', 'XML_TRUNCATED_CLOSED', 'XML_REPAIRED', 'XML_DECLARATION_FIXED', 'XML_INVALID_BYTES', 'XML_HOLE_DROPPED']);
+
+export async function fitValues(ctx, env) {
+  const names = [...new Set(ctx.findings.filter((f) => DAMAGED_PARTS.has(f.code) && f.part).map((f) => f.part))];
+  if (names.length === 0) return { checked: false };
+  const values = await loadSchemaValues(env);
+  if (!values || !values.source) return { checked: false };
+  let renamed = 0;
+  let snapped = 0;
+  let defaulted = 0;
+  let removed = 0;
+  let parts = 0;
+  for (const name of names) {
+    const part = ctx.parts.get(name);
+    if (!part || !part.isXml || !partDamaged(ctx, name)) continue;
+    const row = rowOfPath(name);
+    if (!row || !row.root) continue;
+    if (typeof part.text === 'string' && part.text.length > PART_LIMIT) continue;
+    const tree = getTree(ctx, name);
+    const root = tree ? documentElement(tree) : null;
+    if (!root) continue;
+    const result = fixTree(values, tree);
+    const total = result.renamed + result.snapped + result.defaulted + result.removed;
+    if (total === 0) continue;
+    touch(ctx, name);
+    parts++;
+    renamed += result.renamed;
+    snapped += result.snapped;
+    defaulted += result.defaulted;
+    removed += result.removed;
+  }
+  if (renamed > 0) addFinding(ctx, 'ATTR_NAMES_FIXED', null, { n: renamed, parts });
+  if (snapped > 0) addFinding(ctx, 'ATTR_VALUES_FIXED', null, { n: snapped, parts });
+  if (defaulted + removed > 0) addFinding(ctx, 'ATTR_DROPPED', null, { n: defaulted + removed, parts });
+  return { checked: true, renamed, snapped, defaulted, removed };
+}

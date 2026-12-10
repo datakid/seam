@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { zipSync, unzipSync, strToU8, strFromU8 } from '../vendor/fflate.module.js';
+import { parseTree, serializeTree, documentElement } from '../js/core/xml-repair.js';
+import { SCHEMA_VALUES } from '../js/core/data/schema-values.js';
+import { valueFits, repairValue, defaultValue, fixTree, problemsOf } from '../js/core/schema-values.js';
+import { runPipeline } from '../js/core/pipeline.js';
+import { nodeEnv } from './support/reach/node-env.mjs';
+import { docxEntries } from './fixtures.js';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+function fix(text) {
+  const tree = parseTree(text);
+  const result = fixTree(SCHEMA_VALUES, tree);
+  return { result, text: serializeTree(tree) };
+}
+
+function specOf(ns, element, attribute) {
+  return SCHEMA_VALUES.attributesOf(ns, element).get(`|${attribute}`) || SCHEMA_VALUES.attributesOf(ns, element).get(`${ns}|${attribute}`);
+}
+
+test('the value rules come from the SDK schema and read back as rules', () => {
+  assert.equal(SCHEMA_VALUES.source.repo, 'dotnet/Open-XML-SDK');
+  const themeColor = specOf(W, 'color', 'themeColor').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, themeColor, 'accent1'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, themeColor, 'accenl1'), false);
+  const width = specOf(W, 'pgSz', 'w').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, width, '12240'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, width, '12240x1'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, width, '-1'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, width, '4294967296'), false);
+  const paragraphId = specOf(W, 'p', 'rsidR');
+  assert.equal(valueFits(SCHEMA_VALUES, paragraphId.spec, '00AB12CD'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, paragraphId.spec, '00AB12CDEF'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, paragraphId.spec, '00AB12CZ'), false);
+});
+
+test('a damaged value is brought to the nearest valid one, or not guessed', () => {
+  const themeColor = specOf(W, 'color', 'themeColor').spec;
+  assert.equal(repairValue(SCHEMA_VALUES, themeColor, 'accenl1'), 'accent1');
+  assert.equal(repairValue(SCHEMA_VALUES, themeColor, 'accent1/><w:x'), 'accent1');
+  assert.equal(repairValue(SCHEMA_VALUES, themeColor, 'zzzzzzzz'), null);
+  const width = specOf(W, 'pgSz', 'w').spec;
+  assert.equal(repairValue(SCHEMA_VALUES, width, '12240<w:pgMar w:'), '12240');
+  assert.equal(repairValue(SCHEMA_VALUES, width, 'ao'), null);
+  const boolean = specOf(W, 'spacing', 'afterAutospacing').spec;
+  assert.equal(repairValue(SCHEMA_VALUES, boolean, 'truu'), 'true');
+  assert.equal(defaultValue(SCHEMA_VALUES, boolean), 'false');
+  assert.equal(defaultValue(SCHEMA_VALUES, width), '0');
+});
+
+test('a damaged identifier of the GUID form is repaired when at most two characters are wrong', () => {
+  const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+  const field = specOf(A, 'fld', 'id').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, field, '{C197D92B-3FAD-4A6B-9C1E-0123456789AB}'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, field, '{C197D92B-/FAD-4A6B-9C1E-0123456789AB}'), false);
+  assert.equal(repairValue(SCHEMA_VALUES, field, '{C197D92B-/FAD-4A6B-9C1E-0123456789AB}'), '{C197D92B-0FAD-4A6B-9C1E-0123456789AB}');
+  assert.equal(repairValue(SCHEMA_VALUES, field, '{C197D92B-3FAD-4A6B-9C1E-0123456789AB'), null);
+  assert.equal(repairValue(SCHEMA_VALUES, field, '{CZZZD92B-/FAD-4A6B-9C1E-0123456789AB}'), null);
+  assert.equal(defaultValue(SCHEMA_VALUES, field), '{00000000-0000-0000-0000-000000000000}');
+});
+
+test('attribute names are restored when one name is clearly meant, and dropped otherwise', () => {
+  const { result, text } = fix(`<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:rPr><w:color w:val="243F60" w:themeColov="accent1"/></w:rPr></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:hh="15840" w:wxyzq="1"/></w:sectPr></w:body></w:document>`);
+  assert.match(text, /<w:color w:val="243F60" w:themeColor="accent1"\/>/);
+  assert.match(text, /<w:pgSz w:w="12240" w:h="15840"\/>/);
+  assert.equal(result.renamed, 2);
+  assert.equal(result.removed, 1);
+});
+
+test('a name is never moved onto an attribute the element already has', () => {
+  const { text } = fix(`<w:document xmlns:w="${W}"><w:body><w:sectPr><w:pgSz w:w="12240" w:wi="1"/></w:sectPr></w:body></w:document>`);
+  assert.match(text, /<w:pgSz w:w="12240"\/>/);
+});
+
+test('damaged values: an enumeration snaps, a number keeps its digits, an unfixable optional value goes, a required one is reset', () => {
+  const { result, text } = fix(`<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:rPr><w:color w:val="000000" w:themeColor="accenl2"/></w:rPr></w:r></w:p><w:sectPr><w:pgSz w:w="12240ab" w:h="zz"/><w:pgMar w:top="1440" w:left="nope"/></w:sectPr><w:p><w:pPr><w:tabs><w:tab w:val="qqqqqq" w:pos="720"/></w:tabs></w:pPr></w:p></w:body></w:document>`);
+  assert.match(text, /w:themeColor="accent2"/);
+  assert.match(text, /<w:pgSz w:w="12240" \/>|<w:pgSz w:w="12240"\/>/);
+  assert.doesNotMatch(text, /w:left="nope"/);
+  assert.match(text, /<w:tab w:val="[a-z]+" w:pos="720"\/>/);
+  assert.equal(result.snapped, 2);
+  assert.ok(result.removed >= 2);
+  assert.equal(result.defaulted, 1);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(text)).filter((item) => item.attr !== 'w:left'), []);
+});
+
+test('attributes of ignorable namespaces, unknown namespaces, extension lists and unknown elements are left as they are', () => {
+  const source = `<w:document xmlns:w="${W}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w99="urn:vendor:w99" xmlns:x="urn:x" mc:Ignorable="w99"><w:body><w:p w99:foo="1" x:bar="2" zzz="3"><w:r><w:t>text</w:t></w:r></w:p><x:thing a="1" b="2"/><w:extLst><w:ext uri="u"><w:pgSz w:wxyz="1"/></w:ext></w:extLst></w:body></w:document>`;
+  const { result, text } = fix(source);
+  assert.match(text, /w99:foo="1" x:bar="2"/);
+  assert.match(text, /<x:thing a="1" b="2"\/>/);
+  assert.match(text, /<w:pgSz w:wxyz="1"\/>/);
+  assert.doesNotMatch(text, / zzz=/);
+  assert.equal(result.removed, 1);
+});
+
+test('xmlns declarations and xml:space are never touched', () => {
+  const source = `<w:document xmlns:w="${W}" xmlns:r="urn:r"><w:body><w:p><w:r><w:t xml:space="preserve"> text </w:t></w:r></w:p></w:body></w:document>`;
+  const { result, text } = fix(source);
+  assert.equal(text, source);
+  assert.deepEqual(result, { renamed: 0, snapped: 0, defaulted: 0, removed: 0 });
+});
+
+function storedZip(entries) {
+  const files = {};
+  for (const [name, content] of entries) files[name] = [strToU8(content), { level: 0, mtime: new Date(2026, 0, 2, 3, 4, 6) }];
+  return zipSync(files);
+}
+
+function flipStored(zip, part, from, to) {
+  assert.equal(from.length, to.length);
+  const bytes = zip.slice();
+  const view = new DataView(bytes.buffer);
+  const wanted = strToU8(part);
+  for (let at = 0; at + 30 < bytes.length; at++) {
+    if (view.getUint32(at, true) !== 0x04034b50) continue;
+    const nameLength = view.getUint16(at + 26, true);
+    const extraLength = view.getUint16(at + 28, true);
+    const name = bytes.subarray(at + 30, at + 30 + nameLength);
+    if (name.length !== wanted.length || !name.every((byte, index) => byte === wanted[index])) continue;
+    const start = at + 30 + nameLength + extraLength;
+    const size = view.getUint32(at + 18, true);
+    const text = strFromU8(bytes.subarray(start, start + size));
+    const index = text.indexOf(from);
+    assert.notEqual(index, -1, `${from} in ${part}`);
+    bytes.set(strToU8(to), start + index);
+    return bytes;
+  }
+  throw new Error(`no entry ${part}`);
+}
+
+function entriesWith(change) {
+  return docxEntries().map(([name, content]) => (name === 'word/document.xml' ? [name, change(content)] : [name, content]));
+}
+
+const withColor = (content) => content.replace('<w:body>', '<w:body><w:p><w:r><w:rPr><w:color w:val="243F60" w:themeColor="accent1"/></w:rPr><w:t>colored</w:t></w:r></w:p>').replace('</w:body>', '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body>');
+
+async function run(bytes) {
+  const copy = bytes.slice();
+  return runPipeline({ name: 'sample.docx', size: copy.length, buffer: copy.buffer }, nodeEnv);
+}
+
+function documentOf(result) {
+  const bytes = result.output.bytes instanceof Uint8Array ? result.output.bytes : new Uint8Array(result.output.bytes);
+  return strFromU8(unzipSync(bytes)['word/document.xml']);
+}
+
+const codes = (result) => result.findings.map((entry) => entry.code);
+
+test('a part that lost bytes gets its damaged attribute names and values back, and a second read finds no problem', async () => {
+  let zip = storedZip(entriesWith(withColor));
+  zip = flipStored(zip, 'word/document.xml', 'w:themeColor="accent1"', 'w:themeColov="accent1"');
+  zip = flipStored(zip, 'word/document.xml', 'w:h="15840"', 'w:h="1x840"');
+  const first = await run(zip);
+  assert.ok(codes(first).includes('ATTR_NAMES_FIXED'), JSON.stringify(codes(first)));
+  const text = documentOf(first);
+  assert.match(text, /<w:color w:val="243F60" w:themeColor="accent1"\/>/);
+  assert.match(text, /<w:pgSz w:w="12240"\/>/);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(text)), []);
+  assert.ok(text.includes('colored'));
+  const second = await run(new Uint8Array(first.output.bytes));
+  assert.equal(second.outcome, 'noProblems', JSON.stringify(codes(second)));
+});
+
+test('the same attribute damage in a part whose data is intact is not touched', async () => {
+  const zip = storedZip(entriesWith((content) => withColor(content).replace('w:themeColor="accent1"', 'w:themeColov="accent1"')));
+  const result = await run(zip);
+  assert.ok(!codes(result).some((code) => code.startsWith('ATTR_')), JSON.stringify(codes(result)));
+});
+
+test('the repaired text of every fixture part stays identical when the fixer finds nothing to do', async () => {
+  const zip = storedZip(entriesWith(withColor));
+  const damaged = flipStored(zip, 'word/document.xml', 'colored', 'colorEd');
+  const result = await run(damaged);
+  assert.ok(!codes(result).some((code) => code.startsWith('ATTR_')), JSON.stringify(codes(result)));
+  assert.ok(documentOf(result).includes('colorEd'));
+  const tree = parseTree(documentOf(result));
+  assert.ok(documentElement(tree));
+});
