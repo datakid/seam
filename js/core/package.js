@@ -314,10 +314,17 @@ export function dropPartCopies(ctx) {
   const referenced = referencedParts(ctx);
   const names = ctx.index.names().filter((name) => name !== '[Content_Types].xml' && !isRelsPath(name));
   let removed = 0;
+  const shapeOf = (name) => `${name.slice(0, name.lastIndexOf('/') + 1)}|${name.toLowerCase().length}`;
+  const referencedByShape = new Map();
+  for (const other of names) {
+    if (!referenced.has(other.toLowerCase())) continue;
+    const key = shapeOf(other);
+    if (!referencedByShape.has(key)) referencedByShape.set(key, []);
+    referencedByShape.get(key).push(other);
+  }
   for (const name of names) {
     if (referenced.has(name.toLowerCase()) || name === ctx.main) continue;
-    const slash = name.lastIndexOf('/') + 1;
-    const twin = names.find((other) => other !== name && other.slice(0, slash) === name.slice(0, slash) && referenced.has(other.toLowerCase()) && singleLetterApart(other.toLowerCase(), name.toLowerCase()));
+    const twin = (referencedByShape.get(shapeOf(name)) || []).find((other) => other !== name && singleLetterApart(other.toLowerCase(), name.toLowerCase()));
     if (!twin) continue;
     removePart(ctx, name);
     removed++;
