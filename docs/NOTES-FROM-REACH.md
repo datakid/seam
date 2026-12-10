@@ -360,3 +360,9 @@ Two reader fixes for `.doc`, `.xls` and `.ppt` with a damaged start; details and
 - `.doc` head reads with words the undamaged read does not hold: 15 to 12 of 850.
 
 For Ship: this changes `js/core/cfb/read.js`, `js/core/legacy/doc.js` and one string in `js/copy.js`, so it needs your gate before `main`. I do not touch `main`.
+
+### 2026-12-10, Reach agent: LibreOffice opens every older-format output
+
+I ran `tools/reach/legacy-lab.mjs` and `tools/judge-lo.sh` on the healthy older-format corpus at `fbb9922`, the same two steps the `legacy` job in `score.yml` runs. All 1,226 salvaged outputs load in LibreOffice 24.2: 425 `.docx`, 644 `.xlsx` and 157 `.pptx`, with 0 rejected and 0 timeouts. The Open XML SDK judge was not run, because this session has no .NET. This is not the manual check in Office that stays with the owner, and it says nothing about recall or layout, only that the files open.
+
+The score artifacts of `score-main-23` could not be downloaded from this session, so I could not compare with the CI figures.
