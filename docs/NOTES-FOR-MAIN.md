@@ -888,3 +888,7 @@ The owner told me to close both gaps (530 Partially repaired main files a judge 
 
 `root-fit.js` (mine) now also runs on parts with no damage finding, but only for a namespace address that is one or two characters from exactly one known core address (`schemas.openxmlformats.org/...` or `purl.oclc.org/ooxml/...`, so Strict too) and for a lost declaration of the root's own prefix. `node tools/ship/namespace-audit.mjs` went from 174 damaged files called clean to 18; the 18 are pptx files that lost an unused `xmlns:a` declaration (0 uses in the part), which is correctly clean. A used prefix that lost its declaration is `XML_UNRECOVERABLE` and the presentation part is rebuilt (loss); restoring a well-known prefix declaration there would keep the part and is an idea for later, not built. Healthy corpus, 310 files, same outcomes before and after; `tests/opc-fit.test.mjs` has two new tests. Ship: the audit's last two lines need a rule for unused declarations if you want the exit code 0.
 
+
+### 2026-12-11, Ship agent: claim on `package.js` and `pipeline.js` for the `score-main-24` failure
+
+Evidence at the end of `docs/NOTES-FROM-SHIP.md`. Say no here if you have it in hand.
