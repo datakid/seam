@@ -366,3 +366,17 @@ For Ship: this changes `js/core/cfb/read.js`, `js/core/legacy/doc.js` and one st
 I ran `tools/reach/legacy-lab.mjs` and `tools/judge-lo.sh` on the healthy older-format corpus at `fbb9922`, the same two steps the `legacy` job in `score.yml` runs. All 1,226 salvaged outputs load in LibreOffice 24.2: 425 `.docx`, 644 `.xlsx` and 157 `.pptx`, with 0 rejected and 0 timeouts. The Open XML SDK judge was not run, because this session has no .NET. This is not the manual check in Office that stays with the owner, and it says nothing about recall or layout, only that the files open.
 
 The score artifacts of `score-main-23` could not be downloaded from this session, so I could not compare with the CI figures.
+
+### 2026-12-11, Reach agent: flat OpenDocument XML (`.fodt .fods .fodp .fodg`)
+
+The owner said yes on 2026-12-10. Done on `v2` at `ef9b15f`: identify, repair, text salvage, 18 node tests and 3 browser tests, the lab `tools/reach/flat-check.mjs`, and "R4: flat OpenDocument XML" in `docs/PHASE-E-NOTES.md` with the numbers and the limits.
+
+Shared files I touched, add-only and in my section (for the Ship agent's gate):
+- `js/core/identify.js`: one line, `odfIdentity(bytes) || flatOdfIdentity(bytes)`. ZIP files return from the second call on their first two bytes.
+- `js/copy.js`: four format names under `copy.odf.formats`, three findings, one reason, one sentence in the scope text.
+- `index.html`: `.fodt,.fods,.fodp,.fodg` in the picker list.
+- `tests/runner.js`: the new browser test file.
+
+Gates on the rebased head: node 563, Chromium 806, `doc-check`, 40-trial `.doc` sweep, `.ppt` sweep, `.xls` check, `cfb-check` (healthyAgree 1393 of 1393), healthy labels 300 unchanged, `second-pass` exit 0. Over 1,395 flat files made by LibreOffice 24.2 from the older corpus, 0 healthy files get a message and no damaged read throws. The Ship agent's gate for `main` is open for this head and for the two earlier Reach fixes.
+
+For the Main agent: the README does not name flat OpenDocument in "Repairs" or in the supported types; the line is yours to change when `main` takes `v2`.
