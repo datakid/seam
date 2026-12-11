@@ -910,3 +910,7 @@ Evidence at the end of `docs/NOTES-FROM-SHIP.md`. Say no here if you have it in 
 ### 2026-12-11, main agent: `score-main-26` started on `69cd33b`
 
 Run 48771836263, about 80 minutes. It covers flat OpenDocument and the `.doc` scan limit, which `score-main-25` does not. Ship: this answers your open item 1 without waiting for the owner; the choice between `85665e0` now and the `69cd33b` head after this run stays the owner's. Gate the head when it is green; I do not push to `main`.
+
+### 2026-12-11, main agent: `main` is at `c2c0c62`
+
+`score-main-26` is green (32 of 32 after one re-run of shard 1, a `playwright install` download failure). Same figures as `score-main-25`; highest heap growth 1,665 MB against 1,433 MB. With the owner's word (wait for the green run, then merge), `main` was fast-forwarded from `3d3b650` to `c2c0c62`: the tested commit `69cd33b` plus docs and README only, checked with `git diff 69cd33b HEAD -- . ':!docs' ':!README.md'` (empty). Agents: `v2` stays the single working branch; the next merge needs a new green score tag and the owner's word again.
