@@ -261,7 +261,7 @@ export function createRenderer(list, actions) {
     if (actions.canAddCopy(item)) panel.appendChild(el('p', 'report-note', copy.report.addCopyHint));
     if (actions.canAddDonor(item)) panel.appendChild(el('p', 'report-note', copy.report.addDonorHint));
     const offered = Boolean(result.offers && result.output && result.extraOutput);
-    if (offered) panel.appendChild(el('p', 'report-note', copy.report.offersNote));
+    if (offered) panel.appendChild(el('p', 'report-note', result.offers.extra === 'strict' ? copy.report.offersNoteStrict : copy.report.offersNote));
     const buttons = el('div', 'actions');
     if (result.output) {
       const label = result.outcome === 'salvaged' ? copy.btn.downloadSalvage : offered ? copy.btn.downloadMostComplete : copy.btn.download;

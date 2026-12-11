@@ -253,7 +253,8 @@ export const copy = {
     previewTitle: 'Recovered text',
     addDonorHint: 'Styles, themes and layouts can come from a healthy file made by the same source, such as another document from the same template. Text, cells, slides and pictures are never taken from it.',
     addCopyHint: 'Have another copy of this file, such as a backup or an earlier download? A part that is damaged here may be intact there.',
-    offersNote: 'The most complete file keeps as much as Seam could save. The other file holds only the text, in a new plain file.'
+    offersNote: 'The most complete file keeps as much as Seam could save. The other file holds only the text, in a new plain file.',
+    offersNoteStrict: 'The most complete file keeps as much as Seam could save. The other file keeps your content and drops the damaged parts that only hold design and settings, so it is the one most likely to open.'
   },
   findings: {
     ZIP_PREFIX_DATA: (d) => `Removed ${d.bytes} bytes of extra data in front of the file.`,

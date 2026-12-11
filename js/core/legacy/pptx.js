@@ -51,7 +51,7 @@ function slideXml(slide) {
   return `${DECL}<p:sld ${DECLARATIONS}><p:cSld><p:spTree>${GROUP}${shapes.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
 }
 
-function masterXml() {
+export function masterXml() {
   const title = masterShape(2, 'Title Placeholder 1', 'type="title"', 457200, 274638, 8229600, 1143000, 'Click to edit Master title style');
   const body = masterShape(3, 'Text Placeholder 2', 'type="body" idx="1"', 457200, 1600200, 8229600, 4525963, 'Click to edit Master text styles');
   const level = (size, extra) => `<a:lvl1pPr ${extra}><a:defRPr sz="${size}" kern="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mj-lt"/><a:ea typeface="+mj-ea"/><a:cs typeface="+mj-cs"/></a:defRPr></a:lvl1pPr>`;
@@ -59,13 +59,13 @@ function masterXml() {
   return `${DECL}<p:sldMaster ${DECLARATIONS}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>${GROUP}${title}${body}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle>${level(4400, 'algn="ctr"')}</p:titleStyle><p:bodyStyle>${bodyLevel}</p:bodyStyle><p:otherStyle>${level(1800, 'algn="l"')}</p:otherStyle></p:txStyles></p:sldMaster>`;
 }
 
-function layoutXml() {
+export function layoutXml() {
   const title = '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Click to edit Master title style</a:t></a:r></a:p></p:txBody></p:sp>';
   const body = '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Content Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Click to edit Master text styles</a:t></a:r></a:p></p:txBody></p:sp>';
   return `${DECL}<p:sldLayout ${DECLARATIONS} type="obj" preserve="1"><p:cSld name="Title and Content"><p:spTree>${GROUP}${title}${body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`;
 }
 
-function themeXml() {
+export function themeXml() {
   const colors = [['dk2', '1F497D'], ['lt2', 'EEECE1'], ['accent1', '4F81BD'], ['accent2', 'C0504D'], ['accent3', '9BBB59'], ['accent4', '8064A2'], ['accent5', '4BACC6'], ['accent6', 'F79646'], ['hlink', '0000FF'], ['folHlink', '800080']];
   const scheme = colors.map(([name, value]) => `<a:${name}><a:srgbClr val="${value}"/></a:${name}>`).join('');
   const font = '<a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/>';

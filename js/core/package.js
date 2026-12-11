@@ -217,6 +217,14 @@ export function addPart(ctx, name, text, mtime = null) {
   ctx.changed = true;
 }
 
+export function outputParts(ctx) {
+  const parts = [];
+  for (const part of ctx.parts.values()) {
+    parts.push({ name: part.name, data: part.isXml && part.changed ? encodeUtf8(part.text) : part.bytes, mtime: part.mtime });
+  }
+  return parts;
+}
+
 export function removePart(ctx, name) {
   ctx.parts.delete(name);
   ctx.index.remove(name);

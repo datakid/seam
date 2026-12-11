@@ -6,7 +6,7 @@ import { recoverEntries, mergeEntries, mergeCopies } from './zip-recover.js';
 import { writeZip } from './zip-write.js';
 import { crc32 } from './crc32.js';
 import { createBudget, spend, spent } from './budget.js';
-import { decodeXml, cleanChars, encodeUtf8 } from './xml-clean.js';
+import { decodeXml, cleanChars } from './xml-clean.js';
 import { repairXml, parseTree } from './xml-repair.js';
 import { spliceHoles, resolveHoles } from './xml-holes.js';
 import { familyOfNames, wantedFromDonor } from './donor.js';
@@ -27,7 +27,7 @@ import { offerSecond } from './ladder.js';
 import { trimSchema } from './schema-trim.js';
 import {
   PartIndex, isXmlPath, resolveTarget, readRelationships, readContentTypes, contentTypeOf,
-  repairRootRels, repairRels, repairContentTypes, reconcilePartNames, dropInvalidPartNames, dropPartCopies, typeUntypedParts, flushTrees, addFinding, getTree, referencedParts, sourceOfRels
+  repairRootRels, repairRels, repairContentTypes, reconcilePartNames, dropInvalidPartNames, dropPartCopies, typeUntypedParts, flushTrees, addFinding, getTree, referencedParts, sourceOfRels, outputParts
 } from './package.js';
 import { applyDocx } from './formats/docx.js';
 import { applyXlsx, normalizeXlsx } from './formats/xlsx.js';
@@ -491,14 +491,6 @@ function detectedFor(ctx) {
   return { kind: 'ZIP', chip: 'ZIP', label: copy.formats.ZIP };
 }
 
-function outputParts(ctx) {
-  const parts = [];
-  for (const part of ctx.parts.values()) {
-    parts.push({ name: part.name, data: part.isXml && part.changed ? encodeUtf8(part.text) : part.bytes, mtime: part.mtime });
-  }
-  return parts;
-}
-
 function sourcesOf(ctx) {
   const sources = new Map();
   for (const part of ctx.parts.values()) if (part.isXml && typeof part.text === 'string') sources.set(part.name, part.raw === null ? part.text : part.raw);
@@ -668,7 +660,7 @@ async function execute(input, env, transfer) {
     preview = extra.preview;
   }
   let offers = null;
-  if (outcome === 'partial') ({ extraOutput, offers } = await offerSecond({ family: ctx.family, baseName: baseName(ctx.name) }, sourcesOf(ctx), env, extraOutput));
+  if (outcome === 'partial') ({ extraOutput, offers } = await offerSecond({ family: ctx.family, baseName: baseName(ctx.name), source: ctx }, sourcesOf(ctx), env, extraOutput));
   progress('write', 1);
   return {
     outcome,
