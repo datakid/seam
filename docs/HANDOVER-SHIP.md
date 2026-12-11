@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-11: `main` is at `3d3b650` (`score-main-23`, deployed). `score-main-25` (`85665e0`) is green, 32 of 32 with the second pass 24 of 24: go for `main` given, waiting for the owner's word. The head of `v2` (flat OpenDocument and the README figures, `56b4524`) is gated locally but has no score run. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-11: `main` is at `3d3b650` (`score-main-23`, deployed). The owner picked one merge after `score-main-26` (run 48771836263 on `69cd33b`, started 11:18 UTC, about 80 minutes). `69cd33b` is gated. On 32 of 32 with the second pass 24 of 24, `main` goes to `69cd33b` on the owner's word; the main agent does not push `main`. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -23,7 +23,7 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Ask the owner: `85665e0` to `main` now, or `score-main-26` on the `v2` head first.
+1. Read `score-main-26`; on green ask the owner for the push to `main`.
 2. Gate the ladder rung when Bytes pushes it.
 3. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
 4. Owner only: screen reader test, Safari run, live site check.

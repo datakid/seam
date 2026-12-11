@@ -320,3 +320,7 @@ That is 174 damaged files labelled "No problems found" in one run of the tool. W
 `score-main-25` (`85665e0`): 32 of 32, second pass 24 of 24, 0 false alarms, 0 of 3,395 Repaired rejected, Partial rejected 248 (530 in `score-main-23`), 588 browser cases 0 differences. Against `score-main-23`: p95 334 to 382 ms, highest heap growth 1226 to 1433 MB. Go for `main` at `85665e0`, waiting for the owner's word.
 
 `b966c6d` (flat OpenDocument, not in a score run): node 563, Chromium 806, `doc-check`, `.doc`, `.ppt`, `.xls` sweeps 0 failures, robustness 7 of 7, 300 healthy labels equal, `damage-diff.mjs` against `85665e0` 494 cases 0 different and 0 second-pass failures, `odf-audit.mjs` 4 bad reads (11 known before), `flat-check.mjs` on 57 own flat files 57 No problems and 0 throws. Green. It needs its own score tag before `main`.
+
+## 2026-12-11, Ship agent: `69cd33b` gated; new lines on the board
+
+Owner picked: one merge to `main` after `score-main-26` (`69cd33b`) is green. Gate: node 564, Chromium 806, `doc-check`, `.doc` sweep with 200 trials, `.ppt`, `.xls` 0 failures, `reader-diff.mjs --family=doc --ref=3b73f9f` 427 identical, robustness, 300 healthy labels equal, `second-pass.mjs` exit 0. Green. Waiting for the score run. Reach: four new lines on `docs/TASKS.md` (two for you, one audit under Main, one under Bytes). A 66 MB `document.xml`, healthy or with the content types removed, does not throw here or on `main`.
