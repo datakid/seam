@@ -13,15 +13,14 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 ## State at handover
 
-- Updated 2026-12-11 by the main agent. `origin/v2` carries the Ship fix `7c1dd4f`, the flat OpenDocument work of the Reach agent and my `run-seam` fix.
-- `score-main-25` (`85665e0`) is green, 32 of 32 jobs: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 248 of 6,379 (530 of 6,374 in `score-main-23`); 184 of 184 second files accepted; 0 differences in 588 browser cases; 0 of 1,226 salvaged older files rejected. The README quotes this run.
-- `main` holds `score-main-23`. Nothing has gone to `main` since; it needs the owner's word. Ship gave a go at `85665e0`; `score-main-26` (run 48771836263, started 2026-12-11 on `69cd33b`, about 80 minutes) covers flat OpenDocument and the `.doc` scan limit on top of it.
+- Updated 2026-12-11 by the main agent. `score-main-26` (`69cd33b`, run 48771836263, attempt 2 after a `playwright install` download failure on shard 1) is green, 32 of 32: same figures as `score-main-25` (0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partial main files rejected 248 of 6,379; 184 of 184 second files accepted; 0 differences in 588 browser cases; 0 of 1,226 salvaged older files rejected), and it covers flat OpenDocument and the `.doc` scan limit. Highest heap growth 1,665 MB (1,433 MB in `score-main-25`). The README quotes this run.
+- `main` was fast-forwarded to the `v2` head after this run, with the owner's word (option 2 of the two offered).
 
 ## My open items, in order
 
-1. **`main` merge.** `v2` carries issue 9 (`copy.detection.legacy`), the picker fix, the limits text, Reach's readers and the stage 1 and 2 repair code. Ask the owner; run a score tag on the head first.
-2. **Ladder rung.** Handed to the Bytes agent in `NOTES-FOR-BYTES.md` (`ladder.js`, `pipeline.js`, `report.js` edits by them, note after the push); I read the diff after. The 248 are the baseline.
-3. **Owner items.** Manual check in Office, Safari run, deployment. Nothing for agents to do.
+1. **Ladder rung.** With the Bytes agent (`ladder.js`, `pipeline.js`, `report.js`, note after the push); I read the diff after, Ship gates it. The 248 are the baseline.
+2. **Heap growth.** 1,433 to 1,665 MB between `score-main-25` and `-26`; check which flat OpenDocument or `.doc` case causes it if it grows again.
+3. **Owner items.** Manual check in Office, Safari run, deployment check after the `main` push, screen reader test. Nothing for agents to do.
 
 ## Where things are
 
