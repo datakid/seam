@@ -47,6 +47,37 @@ test('flat odf: an unclosed element and a stray ampersand are repaired and the r
   assert.ok(strFromU8(result.output.bytes).includes('Second &amp; more words in it.'));
 });
 
+const dozen = () => flatXml('text', { paragraphs: Array.from({ length: 12 }, (_, i) => `Paragraph number ${i} holds a few ordinary words.`) });
+
+test('flat odf: a block dropped from the middle is repaired but not called fully repaired, as there is no checksum', async () => {
+  const text = dozen();
+  const start = text.lastIndexOf('<text:p', text.indexOf('Paragraph number 3')) + 9;
+  const damaged = text.slice(0, start) + text.slice(text.indexOf('Paragraph number 6') + 7);
+  const result = await run(strToU8(damaged));
+  assert.equal(result.outcome, 'partial');
+  assert.ok(codes(result).includes('XML_REPAIRED'));
+  assert.ok(result.findings.some((f) => f.code === 'ODF_FLAT_NO_CHECKSUM' && f.severity === 'loss'));
+  assert.ok(await nodeEnv.isWellFormed(strFromU8(result.output.bytes)));
+  const again = await run(result.output.bytes, 'test (repaired).fodt');
+  assert.equal(again.outcome, 'noProblems');
+});
+
+test('flat odf: zero bytes where text was are removed and the file is called partly repaired', async () => {
+  const text = dozen();
+  const at = text.indexOf('Paragraph number 3');
+  const result = await run(strToU8(text.slice(0, at) + '\u0000'.repeat(30) + text.slice(at + 30)));
+  assert.equal(result.outcome, 'partial');
+  assert.ok(result.findings.some((f) => f.code === 'XML_CHARS_REMOVED' && f.data.removed === 30));
+  assert.ok(codes(result).includes('ODF_FLAT_NO_CHECKSUM'));
+});
+
+test('flat odf: a stray ampersand alone is escaped and stays fully repaired', async () => {
+  const result = await run(strToU8(dozen().replace('Paragraph number 2', 'Paragraph & number 2')));
+  assert.equal(result.outcome, 'repaired');
+  assert.ok(!codes(result).includes('ODF_FLAT_NO_CHECKSUM'));
+  assert.ok(strFromU8(result.output.bytes).includes('Paragraph &amp; number 2'));
+});
+
 test('flat odf: a missing document type is written back from the content', async () => {
   const result = await run(buildFlat('spreadsheet', { mimeAttr: '' }), 'a.fods');
   assert.equal(result.outcome, 'repaired');

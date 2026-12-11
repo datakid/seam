@@ -147,6 +147,10 @@ function lightShape(text) {
   return { family: BODY_FAMILY[body[1]], declared: sub ? ODF_TYPES[sub].family : null };
 }
 
+function structureDamaged(ctx) {
+  return ctx.findings.some((f) => f.code === 'XML_REPAIRED' || (f.code === 'XML_CHARS_REMOVED' && f.data.removed > 0));
+}
+
 export async function repairFlatOdf(identity, bytes, input, env) {
   const ctx = { name: input.name, findings: [], parts: new Map(), lost: new Map(), changed: false };
   if (identity.unsupported) return result('notSupported', { kind: 'odf', chip: 'ODF', label: copy.odf.formats.unknown }, [], { sentence: copy.odf.detection.unsupported });
@@ -200,6 +204,7 @@ export async function repairFlatOdf(identity, bytes, input, env) {
   if (!ctx.changed) return result('noProblems', detected, ctx.findings);
   if (!(await wellFormed(env, out))) return salvage(ctx, env, detected, family, copy.reasons.verify, { check: 2 });
   const ext = FLAT_EXT[found.family];
+  if (structureDamaged(ctx)) add(ctx, 'ODF_FLAT_NO_CHECKSUM', null, {});
   const outcome = ctx.findings.some((f) => f.severity === 'loss') ? 'partial' : 'repaired';
   return result(outcome, detected, ctx.findings, { output: { bytes: encodeUtf8(out), name: `${baseName(ctx.name)} (repaired).${ext}`, mime: flatMime(FAMILY_SUB[found.family]) } });
 }

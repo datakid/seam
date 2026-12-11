@@ -205,7 +205,7 @@ export async function processXml(ctx, part, env) {
   if (declared.count > 0) found.push(['XML_DECLARATION_FIXED', {}]);
   if (decoded.invalid > 0) found.push(['XML_INVALID_BYTES', { n: decoded.invalid }]);
   if (holed.holes > 0) found.push(['XML_HOLE_DROPPED', { n: holed.holes, bytes: part.holeBytes }]);
-  if (cleaned.changed) found.push(['XML_CHARS_REMOVED', { n: cleaned.removed + cleaned.escaped }]);
+  if (cleaned.changed) found.push(['XML_CHARS_REMOVED', { n: cleaned.removed + cleaned.escaped, removed: cleaned.removed }]);
   if (!(await wellFormed(env, text))) {
     let repaired = repairXml(text);
     const renamed = repairNamespaces(repaired.text);

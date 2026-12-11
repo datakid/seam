@@ -506,6 +506,7 @@ copy.odf = {
         ? `The file did not record its document type. The type that matches its content (${d.label}) was written into it.`
         : `The file named a different kind of document than its content. It was corrected to match the content (${d.label}).`,
     ODF_FLAT_NO_BODY: () => 'The document body of this single-file OpenDocument is missing or unreadable.',
+    ODF_FLAT_NO_CHECKSUM: () => 'A single-file OpenDocument has no checksum, and the XML of this file was broken. Seam repaired it, but text or data next to the damage may be missing.',
     ODF_FLAT_PREFIX_REMOVED: (d) => `Removed ${d.n} ${plural(d.n, 'byte', 'bytes')} of extra data in front of the document.`
   }
 };

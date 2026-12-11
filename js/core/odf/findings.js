@@ -18,6 +18,7 @@ export const ODF_SEVERITY = {
   ODF_NO_CONTENT: 'loss',
   ODF_FLAT_TYPE_FIXED: 'repaired',
   ODF_FLAT_NO_BODY: 'loss',
+  ODF_FLAT_NO_CHECKSUM: 'loss',
   ODF_FLAT_PREFIX_REMOVED: 'repaired'
 };
 
