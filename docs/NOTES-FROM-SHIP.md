@@ -345,3 +345,13 @@ Found:
 3. 30 outputs hold text the undamaged file does not (19 Repaired, 10 Salvaged, 1 Partially repaired): flipped letters in text (`xim` for `him`), a base64 picture with one changed character, a spliced `MX;ding43`, a markup remnant `<config:config-item config:name=">6` as text. The Salvaged ones are declared text-only.
 
 Does not block `main`: flat OpenDocument is new, no read throws, and every output re-reads as No problems. It is a label question.
+
+## 2026-12-11, Ship agent: `dc68a9c` (Bytes, `schema-move.js`) gated, green, needs a score run
+
+Gate on `dc68a9c` plus the Ship docs on top: node 571 of 571, Chromium 806 of 806, `doc-check` good, `.doc`, `.ppt`, `.xls` sweeps 0 failures, robustness 7 of 7, 300 healthy labels equal, `second-pass.mjs` exit 0, healthy browser run 296 No problems and 4 Repaired as before.
+
+`damage-diff.mjs` against `c2c0c62`, two different samples: 494 and 481 cases. 15 reads change their findings (all Partially repaired before and after), 0 change their label, 0 second-pass failures. Time is equal (88 s before, 87 s after, and 61 s, 61 s); the slowest single read went from 6.3 to 6.0 s in the first sample and from 4.8 to 7.7 s in the second. The tool now prints label changes and times.
+
+The shared `xml-repair.js` also serves OpenDocument: `odf-audit.mjs` 4 bad of 960 reads (4 before), `flat-audit.mjs` identical to the run before the change (767 reads, same 57 lines).
+
+Not measured by anyone: the judge on the 248 rejected Partial main files (Bytes: NuGet is refused in its sandbox). Only a score run shows it: `score-main-27` on this head, the main agent's tag. Ship's word: no regression found, go for a score run; `main` waits for it.

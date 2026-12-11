@@ -31,15 +31,28 @@ console.error = () => {};
 let cases = 0;
 let different = 0;
 let secondPass = 0;
+let labels = 0;
+let msBefore = 0;
+let msAfter = 0;
+let slowBefore = 0;
+let slowAfter = 0;
 for (const entry of picked) {
   const bytes = new Uint8Array(readFileSync(cachePath(entry)));
   const other = new Uint8Array(readFileSync(cachePath(entries[(entries.indexOf(entry) + 1) % entries.length])));
   for (const kind of KINDS) {
     const name = `${entry.id}.${entry.ext}`;
     const hit = damage(bytes, kind, caseSeed(entry.id, kind, 0), kind === 'concat' ? { other } : null).bytes;
+    const t0 = performance.now();
     const before = await run(old, name, hit);
+    const t1 = performance.now();
     const after = await run(runPipeline, name, hit);
+    const t2 = performance.now();
+    msBefore += t1 - t0;
+    msAfter += t2 - t1;
+    slowBefore = Math.max(slowBefore, t1 - t0);
+    slowAfter = Math.max(slowAfter, t2 - t1);
     cases++;
+    if (before.outcome !== after.outcome) labels++;
     if (shape(before) !== shape(after)) {
       different++;
       console.log(`DIFF ${entry.id} ${kind}: ${before.outcome} -> ${after.outcome}`);
@@ -52,5 +65,5 @@ for (const entry of picked) {
   }
 }
 execFileSync('git', ['worktree', 'remove', '--force', tree], { cwd: root });
-console.log(JSON.stringify({ cases, different, secondPass }));
+console.log(JSON.stringify({ cases, different, labels, secondPass, msBefore: Math.round(msBefore), msAfter: Math.round(msAfter), slowBefore: Math.round(slowBefore), slowAfter: Math.round(slowAfter) }));
 process.exit(secondPass ? 1 : 0);
