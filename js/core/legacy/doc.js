@@ -11,6 +11,7 @@ const PAIR_END_TXT = 47;
 const MAX_NOTES = 100000;
 const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
 const MAX_PIECES = 1 << 20;
+const MAX_SCAN_CHARS = 16 * 1024 * 1024;
 const MIN_RUN = 24;
 const ZERO_RUN = 16;
 const FIB_END = 0x200;
@@ -635,27 +636,35 @@ function blankPictures(bytes) {
   }
 }
 
-function scanRuns(word, holes, narrowDecoder = NARROW) {
+function scanRuns(word, holes, narrowDecoder = NARROW, limit = MAX_SCAN_CHARS) {
   const masked = new Uint8Array(word);
   for (const [a, b] of holes) masked.fill(0, a, Math.min(b, masked.length));
   blankPictures(masked);
   const runs = [];
   let from = -1;
-  for (let i = 0; i <= masked.length; i++) {
-    const ok = i < masked.length && printableNarrow(masked[i]);
+  let taken = 0;
+  for (let i = 0; i <= masked.length && taken < limit; i++) {
+    const ok = i < masked.length && printableNarrow(masked[i]) && (from < 0 || taken + (i - from) < limit);
     if (ok && from < 0) from = i;
     if (!ok && from >= 0) {
-      if (i - from >= MIN_RUN) runs.push(narrowDecoder.decode(masked.subarray(from, i)));
+      if (i - from >= MIN_RUN) {
+        runs.push(narrowDecoder.decode(masked.subarray(from, i)));
+        taken += i - from;
+      }
       from = -1;
     }
   }
   from = -1;
+  taken = 0;
   const wide = [];
-  for (let i = 0; i + 1 <= masked.length; i += 2) {
-    const ok = i + 1 < masked.length && masked[i + 1] === 0 && printableNarrow(masked[i]);
+  for (let i = 0; i + 1 <= masked.length && taken < limit; i += 2) {
+    const ok = i + 1 < masked.length && masked[i + 1] === 0 && printableNarrow(masked[i]) && (from < 0 || taken + (i - from) / 2 < limit);
     if (ok && from < 0) from = i;
     if (!ok && from >= 0) {
-      if ((i - from) / 2 >= MIN_RUN) wide.push(WIDE.decode(masked.subarray(from, i)));
+      if ((i - from) / 2 >= MIN_RUN) {
+        wide.push(WIDE.decode(masked.subarray(from, i)));
+        taken += (i - from) / 2;
+      }
       from = -1;
     }
   }
@@ -787,7 +796,7 @@ export function readDoc(streams, options = {}) {
     }
     if (!scanned || scanned.every((x) => typeof x === 'object' || x.trim() === '')) {
       const narrowFor = !fib.word97 && fib.charset && !DOUBLE_BYTE.has(fib.charset) ? decoderFor(fib.charset) : NARROW;
-      const runs = scanRuns(word, holes, narrowFor);
+      const runs = scanRuns(word, holes, narrowFor, options.scanLimit);
       scanned = runs.length ? runs.map((r) => r + '\r') : [];
       mode = 'scan';
       if (fib.charsetGuessed && runs.some((r) => /[\u0080-\uffff]/.test(r))) scanGuessed = true;
@@ -808,7 +817,7 @@ export function readDoc(streams, options = {}) {
   }
   if (mode === 'table') {
     const kept = rendered.paragraphs.filter((p) => plausible(p) && !foreign(p));
-    const runs = kept.some((p) => p.trim() !== '') ? [] : scanRuns(word, holes);
+    const runs = kept.some((p) => p.trim() !== '') ? [] : scanRuns(word, holes, NARROW, options.scanLimit);
     if (runs.length) {
       mode = 'scan';
       for (const f of findings) if (f.code === 'DOC_TEXT_SCANNED') f.data = { mode };

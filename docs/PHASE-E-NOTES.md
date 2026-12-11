@@ -462,3 +462,31 @@ A sample of 90 files (30 per set, 901 outputs: 239 `.fodp`, 270 `.fods`, 265 `.f
 - A flipped byte inside an unchecked namespace (`text:`, `table:`, `style:`) or inside a picture's base64 is not found, as for packages.
 - Embedded objects (`office:document-content` inside `draw:object`) are not read apart from the paragraphs found in them.
 - The ppt-derived presentations have little text (median 5 words) and their body starts at 98%, so their failures are mostly files with nothing to save; the text and spreadsheet sets are the ones to read.
+
+## R5: memory and time at the size limits
+
+Measured 2026-12-11 with node, peak resident memory from `process.resourceUsage().maxRSS`, on 60 MB inputs (the shared limit for an XML part is `XML_PART_LIMIT`, 64 MB, in `js/core/constants.js`; it is Bytes' layer and I did not change it).
+
+### Flat OpenDocument (`js/core/odf/flat.js`)
+
+| 60 MB file | healthy | cut at 70% | noise (salvage) | tail lost | junk in front |
+|---|---|---|---|---|---|
+| `.fods` | 3.8 s, 561 MB | 13.8 s, 1,420 MB | 33 s, 2,020 MB | 21 s, 1,875 MB | 8.5 s, 1,171 MB |
+| `.fodt` | 1.5 s, 481 MB | 4.9 s, 1,057 MB | 7.3 s, 1,359 MB | 7.1 s, 1,307 MB | 3.5 s, 752 MB |
+
+The same sheet as an `.ods` package (60 MB `content.xml`, 235 KB zipped): healthy 7.4 s, 1,199 MB; cut at 70% 18 s, 1,552 MB; noise (salvage) 18.5 s, 1,846 MB. The flat route adds no new kind of risk: the ceiling is the shared one, and a file over `XML_PART_LIMIT` is returned without the full check, as for packages (`XML_TOO_LARGE_UNCHECKED`).
+
+### Compound files (`js/core/cfb/read.js`)
+
+`readCfb` on 50 MB and 200 MB files: healthy 18 ms and 49 ms (164 MB and 518 MB); first 512 bytes lost, rebuild 420 ms (244 MB) and 1.4 s (785 MB); first 4,096 bytes lost 686 ms (311 MB) and 1.5 s (833 MB); cut at 70% 35 ms and 53 ms. Cheap; nothing to change.
+
+### `.doc` text scan (`js/core/legacy/doc.js`)
+
+A stream of random binary bytes of 100 MB is salvaged in 3.3 s with 495 MB. A stream of dense text was the problem. `printableNarrow` accepts CR, LF and tab, so a text stream with CR breaks is one single run, and every run was decoded to a string and then joined and converted. 40 MB of text ended in `INTERNAL_ERROR` and 100 MB ran node out of memory after 33 s at about 2 GB.
+
+`scanRuns` now takes at most `MAX_SCAN_CHARS` (16 million characters) of runs, and cuts a run that reaches the remaining budget. After the change a 40 MB text `.doc` is salvaged in 11.5 s with 890 MB and a 100 MB one in 12.6 s with 1,028 MB. The result holds the first 16 million characters; `DOC_TEXT_SCANNED` already says that text may be missing. The limit is an option (`scanLimit`) so that the test can use a small one; `tests/legacy-doc.test.mjs` has a case that fails without the cap.
+
+### Left
+
+- `verifyPackage` in `js/core/verify.js` throws a `TypeError` when the main part of a package is over `XML_PART_LIMIT` (it skips decoding the part and later parses it). Shared file, Bytes' layer: issue 11, not changed here.
+- Peak memory for a 60 MB spreadsheet salvage is about 2 GB in node. A browser tab may have less. Whether the limit should come down for salvage is a decision for Bytes and the owner.

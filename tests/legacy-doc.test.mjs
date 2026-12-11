@@ -156,6 +156,24 @@ test('doc: when the piece table points only at noise, runs of text elsewhere in 
   assert.equal(r.findings.find((f) => f.code === 'DOC_TEXT_SCANNED').data.mode, 'scan');
 });
 
+test('doc: a scan for text stops at the size limit and returns what came before it', () => {
+  const line = 'Every one of these lines is a readable sentence of the same length.\r';
+  const text = line.repeat(400);
+  const built = buildDocStreams({ text, noClx: true, fcMin: 0, fcMac: 0 });
+  const full = readDoc(streamsFor(built));
+  assert.equal(full.status, 'ok');
+  assert.equal(full.stats.mode, 'scan');
+  assert.equal(full.paragraphs.length, 400);
+  const capped = readDoc(streamsFor(built), { scanLimit: 1000 });
+  assert.equal(capped.status, 'ok');
+  assert.equal(capped.stats.mode, 'scan');
+  const kept = capped.paragraphs.join('').length;
+  assert.ok(kept > 0 && kept <= 1000, `kept ${kept}`);
+  assert.ok(capped.paragraphs.length < 20);
+  assert.equal(capped.paragraphs[0], full.paragraphs[0]);
+  assert.ok(codes(capped).includes('DOC_TEXT_SCANNED'));
+});
+
 const NOTE_BODY = 'Alpha\u0002 beta\u0002 gamma.\r';
 const FOOT_STORY = '\u0002 First note.\r(\u0002) Second note.\r';
 const noteDoc = (extra = {}) => buildDocStreams({

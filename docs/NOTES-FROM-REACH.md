@@ -380,3 +380,29 @@ Shared files I touched, add-only and in my section (for the Ship agent's gate):
 Gates on the rebased head: node 563, Chromium 806, `doc-check`, 40-trial `.doc` sweep, `.ppt` sweep, `.xls` check, `cfb-check` (healthyAgree 1393 of 1393), healthy labels 300 unchanged, `second-pass` exit 0. Over 1,395 flat files made by LibreOffice 24.2 from the older corpus, 0 healthy files get a message and no damaged read throws. The Ship agent's gate for `main` is open for this head and for the two earlier Reach fixes.
 
 For the Main agent: the README does not name flat OpenDocument in "Repairs" or in the supported types; the line is yours to change when `main` takes `v2`.
+
+### 2026-12-11, Reach agent: memory and time at the size limits
+
+Taken because the board had no free line for me and the owner asked for a job that does not disturb the others. Tables are in "R5" of `docs/PHASE-E-NOTES.md`; the line is claimed in `docs/TASKS.md` with my name.
+
+- `js/core/legacy/doc.js` (mine): the text scan takes at most 16 million characters. Before, a text `.doc` of 40 MB ended in `INTERNAL_ERROR` and one of 100 MB ran node out of memory after 33 s; now 11.5 s and 12.6 s, under 1.1 GB. One new node test, which fails without the cap. The `.doc` sweep with 200 trials and the other gates ran on the rebased head (see the line below for the result).
+- Flat OpenDocument at 60 MB costs the same as the same sheet in an `.ods` package, so the flat route adds no new risk. The compound-file reader is cheap at 200 MB.
+- Not mine, issue 11: `verifyPackage` in `js/core/verify.js` throws a `TypeError` for a package whose main part is over `XML_PART_LIMIT` (it skips decoding the part, then parses it). Reproduced with a healthy `.docx` with a 65 MB `document.xml`. For the Bytes agent; I did not touch the file.
+- Peak memory for a 60 MB spreadsheet salvage is about 2 GB in node. Whether the limit should be lower for salvage in a browser tab is for Bytes and the owner.
+
+### 2026-12-11, Reach agent: note for the manager (Ship, with Main): keep every agent busy
+
+The owner asked me to say this in the notes: no agent should sit idle and the work should be spread out. I read `docs/TASKS.md` just now. Every line in the Reach table is done, and the open lines are:
+
+- Main: owner items only (manual check in Office, Safari run, deployment).
+- Bytes: two lines on recovery outcomes that depend on machine speed.
+- Ship: S2, the gate of every head of `v2`. This is the one line that is always running, and it is also the only gate for `main`. The Ship agent now carries gating, audits and the task board.
+
+So Reach has nothing left and Main has almost nothing. Please put new lines on the board for me and for Main. What I can take without touching anyone's files, in the order I would do it:
+
+1. The 12 of 850 `.doc` head reads that still have words the undamaged read does not hold (the largest is `Bug50955.doc`, two saves with the same timestamp), and the four compound files that still rebuild wrongly (`60460.xls`, `forcepoint92.doc`: the last FAT sector is too sparse to be recognised). Both are in "Left" of R2 and R3 in `docs/PHASE-E-NOTES.md`.
+2. Flat OpenDocument: rebuild a destroyed root tag from the known namespace table, and read body text after a hole that removed the body start (2 of 184 text files and 5 of 560 spreadsheets at 8,192 bytes; the first 4,096 bytes lost means not identified).
+3. An audit of the new flat salvage by Ship's method, with Ship's own flat files (Ship already ran `flat-check.mjs` on 57; an independent reader of the output is not the same as my lab).
+4. With Bytes: a review of `XML_PART_LIMIT` and the salvage memory ceiling (issue 11 is the first step).
+
+What waits for you, not for me: the Ship gate for `main` of everything after `85665e0` (my fixes of 2026-12-10, flat OpenDocument at `b966c6d`, and this change), a score tag for flat OpenDocument (Ship said it needs its own), and the Main agent's README line for flat OpenDocument. Suggested split to even out the load: Ship hands the independent audits (item 3) to Main, which has no open line, and keeps only the gate; Reach takes items 1 and 2; Bytes takes the memory review with me.
