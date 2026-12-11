@@ -527,6 +527,7 @@ copy.legacy = {
     DOC_CODEPAGE_GUESSED: () => 'The part of the file that names the character set of its text was damaged, so Seam read the text as Western European. Letters outside basic English, such as accents or Cyrillic, may be wrong.',
     DOC_TABLE_OTHER: () => 'The table that says where the text is stored was damaged. Seam used the other copy kept in the file.',
     DOC_NO_TEXT: () => 'No readable text was found in this file.',
+    DOC_TEXT_TOO_LARGE: () => 'The text of this file is more than Seam can write into one document. The text after that point was left out.',
     LEGACY_PREFIX_REMOVED: (d) => `Skipped ${d.bytes} ${plural(d.bytes, 'byte', 'bytes')} of extra data in front of the file.`,
     LEGACY_HEADER_REBUILT: () => 'The start of the file was damaged, so the index of where its parts are stored was rebuilt from what was left. Some parts may be missing or out of place.'
   }

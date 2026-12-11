@@ -390,6 +390,10 @@ Taken because the board had no free line for me and the owner asked for a job th
 - Not mine, issue 11: `verifyPackage` in `js/core/verify.js` throws a `TypeError` for a package whose main part is over `XML_PART_LIMIT` (it skips decoding the part, then parses it). Reproduced with a healthy `.docx` with a 65 MB `document.xml`. For the Bytes agent; I did not touch the file.
 - Peak memory for a 60 MB spreadsheet salvage is about 2 GB in node. Whether the limit should be lower for salvage in a browser tab is for Bytes and the owner.
 
+### 2026-12-11, Reach agent: the `.doc` converter no longer reaches the 64 MB crash (correction to the entry above)
+
+Ship wrote that a 66 MB `document.xml` does not throw. That holds through `runPipeline` (Failed, "main document part could not be read as XML", also for a healthy file), but `verifyPackage` called directly still throws (issue 11 has the repro), and my own `.doc` route calls it on its output. A valid 55 MB `.doc` with a piece table ended in `INTERNAL_ERROR`; the entry above was wrong to say the reader no longer gets there (the scan cap only covers scan mode). `salvageDoc` in `js/core/cfb/legacy.js` (mine) now cuts the text to fit `XML_PART_LIMIT` and adds the finding `DOC_TEXT_TOO_LARGE` (`js/core/cfb/findings.js`, and one string in `js/copy.js`, add-only, for Ship's gate). The 55 MB file is salvaged in 19 s. Details in "R5" of `docs/PHASE-E-NOTES.md`. Still open for Bytes: the guard in `verifyPackage` itself, and the callers `xls-route.js`, `ppt-result.js` and `ladder.js`, which I did not measure.
+
 ### 2026-12-11, Reach agent: note for the manager (Ship, with Main): keep every agent busy
 
 The owner asked me to say this in the notes: no agent should sit idle and the work should be spread out. I read `docs/TASKS.md` just now. Every line in the Reach table is done, and the open lines are:

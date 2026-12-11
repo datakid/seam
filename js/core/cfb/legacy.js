@@ -1,7 +1,7 @@
 import { readDoc } from '../legacy/doc.js';
 import { buildDocx } from '../salvage.js';
 import { verifyPackage } from '../verify.js';
-import { OUTPUT_MIME } from '../constants.js';
+import { OUTPUT_MIME, XML_PART_LIMIT } from '../constants.js';
 import { TIER_STRUCTURAL } from '../tiers.js';
 import { copy } from '../../copy.js';
 import { CHIPS } from '../identify.js';
@@ -9,6 +9,50 @@ import { baseName, detectedLabel, sentenceFor, finding } from '../report.js';
 import { legacyFinding } from './findings.js';
 
 const PREVIEW_LENGTH = 600;
+const PARAGRAPH_BYTES = 54;
+const HEADROOM = 4096;
+
+function charBytes(c) {
+  if (c === 9) return 62;
+  if (c === 10) return 61;
+  if (c === 38) return 5;
+  if (c === 60 || c === 62) return 4;
+  return c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+}
+
+function paragraphBytes(text) {
+  let bytes = PARAGRAPH_BYTES;
+  for (let i = 0; i < text.length; i++) bytes += charBytes(text.charCodeAt(i));
+  return bytes;
+}
+
+function clipParagraph(text, room) {
+  let bytes = PARAGRAPH_BYTES;
+  let at = 0;
+  for (; at < text.length; at++) {
+    const cost = charBytes(text.charCodeAt(at));
+    if (bytes + cost > room) break;
+    bytes += cost;
+  }
+  if (at > 0 && at < text.length && text.charCodeAt(at - 1) >= 0xd800 && text.charCodeAt(at - 1) <= 0xdbff) at--;
+  return text.slice(0, at);
+}
+
+export function fitParagraphs(paragraphs, limit) {
+  const room = limit - HEADROOM;
+  let used = 0;
+  for (let i = 0; i < paragraphs.length; i++) {
+    const size = paragraphBytes(paragraphs[i]);
+    if (used + size > room) {
+      const kept = paragraphs.slice(0, i);
+      const part = clipParagraph(paragraphs[i], room - used);
+      if (part.trim() !== '') kept.push(part);
+      return { kept, cut: true };
+    }
+    used += size;
+  }
+  return { kept: paragraphs, cut: false };
+}
 
 function streamOf(cfb, name) {
   const wanted = name.toUpperCase();
@@ -61,7 +105,9 @@ export async function salvageDoc(identity, cfb, input, env) {
     findings.push(legacyFinding('DOC_NO_TEXT'));
     return failed(identity, findings, copy.legacy.reasons.noText);
   }
-  const bytes = buildDocx(read.paragraphs);
+  const fit = fitParagraphs(read.paragraphs, env.xmlPartLimit || XML_PART_LIMIT);
+  if (fit.cut) findings.push(legacyFinding('DOC_TEXT_TOO_LARGE'));
+  const bytes = buildDocx(fit.kept);
   const verdict = await verifyPackage(bytes, env, { key: 'docx', ext: 'docx' });
   if (!verdict.ok) {
     findings.push(legacyFinding('DOC_NO_TEXT'));
@@ -71,6 +117,6 @@ export async function salvageDoc(identity, cfb, input, env) {
   return outcome('salvaged', identity, findings, {
     sentence: copy.legacy.salvaged,
     output: { bytes, name: `${baseName(input.name)} (salvaged text).docx`, mime: OUTPUT_MIME.docx },
-    preview: read.paragraphs.join('\n').slice(0, PREVIEW_LENGTH)
+    preview: fit.kept.join('\n').slice(0, PREVIEW_LENGTH)
   });
 }

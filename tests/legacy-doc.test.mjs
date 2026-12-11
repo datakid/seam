@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readDoc, DOC_CODES } from '../js/core/legacy/doc.js';
 import { reachResult } from '../js/core/cfb/route.js';
+import { fitParagraphs } from '../js/core/cfb/legacy.js';
 import { identify } from '../js/core/identify.js';
 import { buildCfb, patternBytes } from './support/reach/cfb-build.mjs';
 import { buildDocStreams, buildWord6, streamsFor } from './support/reach/doc-build.mjs';
@@ -522,6 +523,38 @@ test('doc route: a .doc becomes a salvaged .docx that passes the package checks 
   assert.ok(xml.includes('Quarterly report'));
   assert.ok(xml.includes('Revenue grew &amp; costs fell &lt;slightly&gt;.'));
   assert.match(result.preview, /^Quarterly report\nRevenue/);
+});
+
+test('doc route: text that does not fit in one XML part is cut at the limit, with a finding, and the output still verifies', async () => {
+  const text = Array.from({ length: 600 }, (_, i) => `Line number ${i} of a text that is longer than the limit allows.\r`).join('');
+  const bytes = docFile({ text });
+  const env = { ...nodeEnv, xmlPartLimit: 20000 };
+  const result = await reachResult(identify(bytes), bytes, { name: 'long.doc', buffer: bytes.buffer }, env);
+  assert.equal(result.outcome, 'salvaged');
+  assert.equal(result.verified, true);
+  assert.ok(result.findings.some((f) => f.code === 'DOC_TEXT_TOO_LARGE' && f.severity === 'loss'));
+  const zip = strictRead(result.output.bytes, 0);
+  const xml = new TextDecoder().decode(zip.entries.find((e) => e.name === 'word/document.xml').data);
+  assert.ok(xml.length <= 20000, `document.xml ${xml.length}`);
+  assert.ok(xml.includes('Line number 0 of'));
+  assert.ok(!xml.includes('Line number 599 of'));
+  const whole = await reachResult(identify(bytes), bytes, { name: 'long.doc', buffer: bytes.buffer }, nodeEnv);
+  assert.ok(!whole.findings.some((f) => f.code === 'DOC_TEXT_TOO_LARGE'));
+});
+
+test('doc route: fitParagraphs keeps what fits, clips one long paragraph, and never splits a surrogate pair', () => {
+  const small = ['one', 'two'];
+  assert.deepEqual(fitParagraphs(small, 100000), { kept: small, cut: false });
+  const one = fitParagraphs(['x'.repeat(10000)], 4096 + 500);
+  assert.equal(one.cut, true);
+  assert.equal(one.kept.length, 1);
+  assert.ok(one.kept[0].length > 300 && one.kept[0].length <= 500);
+  const pairs = fitParagraphs(['\u{1F600}'.repeat(500)], 4096 + 54 + 7);
+  assert.equal(pairs.cut, true);
+  assert.ok(pairs.kept.every((p) => !/[\ud800-\udbff]$/.test(p)));
+  const lead = fitParagraphs(['first', 'y'.repeat(5000)], 4096 + 200);
+  assert.deepEqual(lead.kept[0], 'first');
+  assert.equal(lead.cut, true);
 });
 
 test('doc route: a password-protected .doc is not supported and says so', async () => {

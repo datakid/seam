@@ -486,7 +486,11 @@ A stream of random binary bytes of 100 MB is salvaged in 3.3 s with 495 MB. A st
 
 `scanRuns` now takes at most `MAX_SCAN_CHARS` (16 million characters) of runs, and cuts a run that reaches the remaining budget. After the change a 40 MB text `.doc` is salvaged in 11.5 s with 890 MB and a 100 MB one in 12.6 s with 1,028 MB. The result holds the first 16 million characters; `DOC_TEXT_SCANNED` already says that text may be missing. The limit is an option (`scanLimit`) so that the test can use a small one; `tests/legacy-doc.test.mjs` has a case that fails without the cap.
 
+### `.doc` converter output (`js/core/cfb/legacy.js`)
+
+The scan cap above bounds the characters read, not the size of the new `document.xml`. A valid 55 MB `.doc` with a piece table (about 80 MB of XML) still ended in `INTERNAL_ERROR`: `verifyPackage` skips decoding a part over `XML_PART_LIMIT` and then throws on it (issue 11). `salvageDoc` now fits the paragraphs to the limit before it builds the package (`fitParagraphs`: an upper-bound count of the bytes `buildDocx` writes, including escapes and tab and line-break runs; one over-long paragraph is clipped without splitting a surrogate pair) and adds `DOC_TEXT_TOO_LARGE` ("The text of this file is more than Seam can write into one document. The text after that point was left out."). The limit is `env.xmlPartLimit || XML_PART_LIMIT`, as in `verifyPackage`, so a test can use a small one. The same 55 MB file is now salvaged in 19 s with the finding. Two new node tests; the route test fails on the old code with a thrown error.
+
 ### Left
 
-- `verifyPackage` in `js/core/verify.js` throws a `TypeError` when the main part of a package is over `XML_PART_LIMIT` (it skips decoding the part and later parses it). Shared file, Bytes' layer: issue 11, not changed here.
+- `verifyPackage` in `js/core/verify.js` throws a `TypeError` when the main part of a package is over `XML_PART_LIMIT` (it skips decoding the part and later parses it). Shared file, Bytes' layer: issue 11, not changed here. Through `runPipeline` a package with such a part comes back as Failed ("The main document part could not be read as XML"), even a healthy one; the throw is reached by the callers that verify their own output: the `.doc` route (guarded now), and, not measured, `js/core/legacy/xls-route.js`, `js/core/legacy/ppt-result.js` and `js/core/ladder.js`.
 - Peak memory for a 60 MB spreadsheet salvage is about 2 GB in node. A browser tab may have less. Whether the limit should come down for salvage is a decision for Bytes and the owner.
