@@ -167,3 +167,27 @@ export function odfIdentity(bytes) {
   const mime = mimeAt === -1 ? null : readMime(bytes, mimeAt);
   return identityFor(mime, local, local !== 0 ? { damagedStart: true } : {});
 }
+
+export const FLAT_EXT = { text: 'fodt', spreadsheet: 'fods', presentation: 'fodp', graphics: 'fodg' };
+
+const FLAT_WINDOW = 16384;
+const FLAT_MIME = /office:mimetype\s*=\s*["'](application\/vnd\.oasis\.opendocument\.[a-z-]+)["']/;
+const FLAT_ROOT = /<(?:[\w.-]+:)?document\s[^>]*xmlns(?::[\w.-]+)?\s*=\s*["']urn:oasis:names:tc:opendocument:xmlns:office:1\.0["']/;
+
+export function flatOdfIdentity(bytes) {
+  if (!bytes || bytes.length < 40 || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return null;
+  const end = Math.min(bytes.length, FLAT_WINDOW);
+  let head = '';
+  for (let i = 0; i < end; i++) head += String.fromCharCode(bytes[i]);
+  const named = FLAT_MIME.exec(head);
+  if (!named && !FLAT_ROOT.test(head)) return null;
+  const mime = named ? named[1] : null;
+  const sub = subtypeOf(mime);
+  const rootAt = head.search(FLAT_ROOT);
+  const declAt = rootAt === -1 ? -1 : head.lastIndexOf('<?xml', rootAt);
+  const start = rootAt === -1 ? 0 : declAt !== -1 && rootAt - declAt < 400 ? declAt : rootAt;
+  let blank = true;
+  for (let i = 0; i < start && blank; i++) blank = bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d || bytes[i] === 0xef || bytes[i] === 0xbb || bytes[i] === 0xbf;
+  const unsupported = !sub && mime && OTHER_TYPES.has(mime.slice(MIME_PREFIX.length)) ? true : undefined;
+  return { kind: 'ODF', flat: true, prefix: blank ? 0 : start, mime: sub || unsupported ? mime : null, subtype: sub, ext: sub ? FLAT_EXT[ODF_TYPES[sub].family] : null, ...(unsupported ? { unsupported } : {}) };
+}

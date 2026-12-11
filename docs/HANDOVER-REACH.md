@@ -23,8 +23,7 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 
 ## Open work (your lines of `docs/TASKS.md`, all with your name on them)
 
-1. Flat OpenDocument XML (`.fodt .fods .fodp`) only if the owner asks.
-2. Known, not started: the Ship agent's 11 Partially repaired ODF outputs with scrambled text (place: `processXml` in `js/core/odf/repair.js`, after `repairXml`, only for a part whose entry state is `crcMismatch`; not done on purpose, see `NOTES-FROM-REACH.md` 2026-12-06).
+1. Known, not started: the Ship agent's 11 Partially repaired ODF outputs with scrambled text (place: `processXml` in `js/core/odf/repair.js`, after `repairXml`, only for a part whose entry state is `crcMismatch`; not done on purpose, see `NOTES-FROM-REACH.md` 2026-12-06).
 
 ## How you work
 
@@ -48,7 +47,7 @@ Where things stand:
 Open work, in order:
 
 1. `.doc` head damage still gives invented content in 12 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md` ("Left"), the largest is `poi-document_Bug50955.doc` (two saves with the same time; the cause is in the notes).
-2. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; ODF `.fodt/.fods/.fodp` only if the owner asks.
+2. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced.
 
 Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code. Access: attach `datakid/seam` to the session with push access; `git` and `gh` then work with no token in any file. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
 
@@ -73,7 +72,7 @@ Known limits, not fixed (each is written up in `docs/PHASE-E-NOTES.md`):
 - Some fuzzer-made `.doc` files are scrambled even when undamaged.
 - Custom footnote marks and Word's own numbering are not reproduced.
 - An uppercase Cyrillic letter whose high byte is zeroed can read as punctuation.
-- Flat OpenDocument XML (`.fodt .fods .fodp`) is not supported; only if the owner asks.
+- Flat OpenDocument XML (`.fodt .fods .fodp .fodg`) is supported since 2026-12-11; its limits are in "R4: flat OpenDocument XML" in `docs/PHASE-E-NOTES.md`.
 
 How the sweeps are used:
 - The fast gates are in `docs/HANDOVER.md`. Run both `doc-check` modes (pinned and `--all`), not just one.

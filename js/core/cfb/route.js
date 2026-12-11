@@ -1,6 +1,7 @@
 import { readCfb } from './read.js';
 import { notSupportedResult } from '../report.js';
 import { repairOdf } from '../odf/repair.js';
+import { repairFlatOdf } from '../odf/flat.js';
 import { xlsResult } from '../legacy/xls-route.js';
 import { salvageDoc } from './legacy.js';
 
@@ -22,6 +23,7 @@ export function legacyIdentity(identity, cfb) {
 }
 
 export async function reachResult(identity, bytes, input = null, env = null, transfer = null) {
+  if (identity.kind === 'ODF' && identity.flat && input && env) return repairFlatOdf(identity, bytes, input, env);
   if (identity.kind === 'ODF' && input && env) return repairOdf(identity, bytes, input, env, transfer);
   if (!MINE.has(identity.kind)) return null;
   const cfb = readCfb(bytes);

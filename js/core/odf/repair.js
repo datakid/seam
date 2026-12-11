@@ -39,7 +39,7 @@ function withoutDoctype(text) {
   return m ? m[1] + text.slice(m[0].length) : text;
 }
 
-function wellFormed(env, text) {
+export function wellFormed(env, text) {
   return checkWellFormed(env, withoutDoctype(text));
 }
 
@@ -47,7 +47,7 @@ function isXmlName(name) {
   return XML_NAME.test(name);
 }
 
-function add(ctx, code, part = null, data = {}) {
+export function add(ctx, code, part = null, data = {}) {
   ctx.findings.push(odfFinding(code, part, data));
 }
 
@@ -187,7 +187,7 @@ async function cutBack(env, text, fallback) {
   return cutFrom(env, text, text.length, CUT_STEPS, fallback, budget);
 }
 
-async function processXml(ctx, part, env) {
+export async function processXml(ctx, part, env) {
   if (part.data.length === 0) return;
   if (part.data.length > (env.xmlPartLimit || XML_PART_LIMIT)) {
     add(ctx, 'XML_TOO_LARGE_UNCHECKED', part.name, { mb: Math.max(1, Math.round(part.data.length / 1048576)) });
@@ -222,7 +222,7 @@ async function processXml(ctx, part, env) {
     if (counted > 0) found.push(['XML_REPAIRED', { ...s, dropped: repaired.truncated ? 0 : s.dropped }]);
     if (repaired.truncated) found.push(['XML_TRUNCATED_CLOSED', { at: repaired.truncatedAt }]);
   }
-  if (ODF_XML_PART.test(part.name) && (part.state !== 'ok' || changed)) {
+  if ((part.odf || ODF_XML_PART.test(part.name)) && (part.state !== 'ok' || changed)) {
     const snapped = snapNamespaces(text);
     if (snapped.n > 0) {
       text = snapped.text;
@@ -245,7 +245,7 @@ function lose(ctx, part, text, found) {
   for (const [code, data] of found) add(ctx, code, part.name, data);
 }
 
-function textOfPart(part) {
+export function textOfPart(part) {
   return part.text !== null ? part.text : decodeXml(part.data).text;
 }
 
@@ -429,7 +429,7 @@ function detectedFor(sub) {
   return { kind: ext || 'odf', chip: ext ? ext.toUpperCase() : 'ODF', label: ext ? `${copy.odf.formats[ext]} (.${ext})` : copy.odf.formats.unknown };
 }
 
-function result(outcome, detected, findings, extra = {}) {
+export function result(outcome, detected, findings, extra = {}) {
   const out = {
     outcome,
     detected,

@@ -406,7 +406,7 @@ export const copy = {
         items: [
           'Files with damaged data in the middle. Seam keeps undamaged parts and tells you which parts were affected.',
           'Files where only text can be recovered. Seam puts the text into a new file and says so.',
-          'OpenDocument files (.odt, .ods, .odp, .odg and their templates). Seam repairs the package, or puts the text into a new document when the package cannot be rebuilt.',
+          'OpenDocument files (.odt, .ods, .odp, .odg and their templates). Seam repairs the package, or puts the text into a new document when the package cannot be rebuilt. Single-file OpenDocument XML (.fodt, .fods, .fodp, .fodg) is repaired as one XML file, or its text is put into a new document.',
           'Password-protected Word, Excel and PowerPoint files, when you enter the password. Seam opens them on this device and repairs what is inside.',
           'Older Word (.doc), Excel (.xls) and PowerPoint (.ppt) files. Seam cannot repair these formats. It reads the text, the cell values or the slide text and writes them into a new .docx, .xlsx or .pptx, and lists what was lost. Formatting is not kept.',
           'Excel binary (.xlsb) and Visio (.vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm) files. Seam repairs the ZIP structure, the package links and the XML text. It does not check or repair their sheet or drawing data.'
@@ -448,6 +448,10 @@ copy.odf = {
     otp: 'OpenDocument presentation template',
     odg: 'OpenDocument drawing',
     otg: 'OpenDocument drawing template',
+    fodt: 'Flat OpenDocument text',
+    fods: 'Flat OpenDocument spreadsheet',
+    fodp: 'Flat OpenDocument presentation',
+    fodg: 'Flat OpenDocument drawing',
     unknown: 'OpenDocument file'
   },
   detection: {
@@ -455,7 +459,8 @@ copy.odf = {
     unsupported: 'This is an OpenDocument chart, formula, image or database file. This version of Seam repairs OpenDocument text, spreadsheet, presentation and drawing files.'
   },
   reasons: {
-    noContent: 'The content part (content.xml) is missing or unreadable, so there is no content to rebuild.'
+    noContent: 'The content part (content.xml) is missing or unreadable, so there is no content to rebuild.',
+    flatUnreadable: 'The document body of this single-file OpenDocument is missing or unreadable, so there is no content to rebuild.'
   },
   zipIssues: {
     duplicate: 'two entries share the same name',
@@ -492,7 +497,13 @@ copy.odf = {
         .join('; ')}. The package was rewritten cleanly.`,
     ODF_TYPE_FROM_CONTENT: (d) => `The document type was not recorded in the file. Its content shows it is an ${d.label}.`,
     ODF_SIGNATURE_REMOVED: () => 'Removed the digital signature. It no longer matches the repaired content.',
-    ODF_NO_CONTENT: () => 'The content part (content.xml) is missing or unreadable.'
+    ODF_NO_CONTENT: () => 'The content part (content.xml) is missing or unreadable.',
+    ODF_FLAT_TYPE_FIXED: (d) =>
+      d.why === 'missing'
+        ? `The file did not record its document type. The type that matches its content (${d.label}) was written into it.`
+        : `The file named a different kind of document than its content. It was corrected to match the content (${d.label}).`,
+    ODF_FLAT_NO_BODY: () => 'The document body of this single-file OpenDocument is missing or unreadable.',
+    ODF_FLAT_PREFIX_REMOVED: (d) => `Removed ${d.n} ${plural(d.n, 'byte', 'bytes')} of extra data in front of the document.`
   }
 };
 

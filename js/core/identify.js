@@ -1,5 +1,5 @@
 import { SIG } from './constants.js';
-import { odfIdentity } from './odf/identify.js';
+import { odfIdentity, flatOdfIdentity } from './odf/identify.js';
 
 const FULL_SCAN_LIMIT = 64 * 1024 * 1024;
 
@@ -135,7 +135,7 @@ export function identify(bytes) {
 
   if (startsWith(bytes, SIG.CFB)) return cfbIdentity(bytes);
 
-  const odf = odfIdentity(bytes);
+  const odf = odfIdentity(bytes) || flatOdfIdentity(bytes);
   if (odf) return odf;
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     const a = bytes[2];

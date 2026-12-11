@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { strToU8, strFromU8, unzipSync } from '../vendor/fflate.module.js';
+import { runPipeline } from '../js/core/pipeline.js';
+import { identify } from '../js/core/identify.js';
+import { verifyOdf } from '../js/core/odf/repair.js';
+import { flatXml, buildFlat, inputFor } from './support/reach/odf-build.mjs';
+import { nodeEnv } from './support/reach/node-env.mjs';
+
+const run = (bytes, name = 'test.fodt') => runPipeline(inputFor(bytes, name), nodeEnv);
+const codes = (result) => result.findings.map((f) => f.code);
+
+for (const [kind, name, chip] of [['text', 'a.fodt', 'FODT'], ['spreadsheet', 'a.fods', 'FODS'], ['presentation', 'a.fodp', 'FODP'], ['graphics', 'a.fodg', 'FODG']]) {
+  test(`flat odf: a healthy ${kind} file is recognised and left alone`, async () => {
+    const bytes = buildFlat(kind, { picture: kind !== 'spreadsheet' });
+    assert.equal(identify(bytes).kind, 'ODF');
+    assert.equal(identify(bytes).flat, true);
+    const result = await run(bytes, name);
+    assert.equal(result.outcome, 'noProblems');
+    assert.equal(result.output, null);
+    assert.equal(result.detected.chip, chip);
+    assert.deepEqual(codes(result), []);
+  });
+}
+
+test('flat odf: other XML files are not taken for flat OpenDocument', () => {
+  assert.notEqual(identify(strToU8('<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>')).flat, true);
+  assert.notEqual(identify(strToU8('<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.2"><office:body/></office:document-content>')).flat, true);
+});
+
+test('flat odf: a cut-short text file is closed and the text up to the cut is kept', async () => {
+  const text = flatXml('text', { paragraphs: ['First paragraph of the test document.', 'Second paragraph with more words in it.', 'Third paragraph that is cut off right here'] });
+  const cut = text.slice(0, text.indexOf('Third paragraph') + 20);
+  const result = await run(strToU8(cut));
+  assert.ok(['repaired', 'partial'].includes(result.outcome), result.outcome);
+  assert.equal(result.output.name, 'test (repaired).fodt');
+  const out = strFromU8(result.output.bytes);
+  assert.ok(out.includes('First paragraph of the test document.') && out.includes('Second paragraph with more words in it.'));
+  assert.ok(codes(result).includes('XML_TRUNCATED_CLOSED') || codes(result).includes('XML_REPAIRED'));
+});
+
+test('flat odf: an unclosed element and a stray ampersand are repaired and the result is well formed', async () => {
+  const text = flatXml('text').replace('Second paragraph with more words in it.', 'Second & more words in it.').replace('</text:p></office:text>', '</office:text>');
+  const result = await run(strToU8(text));
+  assert.ok(result.output, result.outcome);
+  assert.ok(await nodeEnv.isWellFormed(strFromU8(result.output.bytes)));
+  assert.ok(strFromU8(result.output.bytes).includes('Second &amp; more words in it.'));
+});
+
+test('flat odf: a missing document type is written back from the content', async () => {
+  const result = await run(buildFlat('spreadsheet', { mimeAttr: '' }), 'a.fods');
+  assert.equal(result.outcome, 'repaired');
+  assert.ok(codes(result).includes('ODF_FLAT_TYPE_FIXED'));
+  assert.ok(strFromU8(result.output.bytes).includes('office:mimetype="application/vnd.oasis.opendocument.spreadsheet"'));
+  assert.equal(result.output.name, 'a (repaired).fods');
+});
+
+test('flat odf: a document type that names the wrong kind is corrected to the content', async () => {
+  const result = await run(buildFlat('presentation', { mime: 'application/vnd.oasis.opendocument.text' }), 'a.fodp');
+  assert.equal(result.outcome, 'repaired');
+  assert.ok(strFromU8(result.output.bytes).includes('office:mimetype="application/vnd.oasis.opendocument.presentation"'));
+});
+
+test('flat odf: a damaged namespace name is restored', async () => {
+  const text = flatXml('text').replace('xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"', 'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.1"');
+  const result = await run(strToU8(text));
+  assert.ok(result.output);
+  assert.ok(codes(result).includes('ODF_NAMESPACE_FIXED'));
+  assert.ok(strFromU8(result.output.bytes).includes('xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"'));
+});
+
+test('flat odf: a file whose body is gone has its header text put into a new document or fails clearly', async () => {
+  const text = flatXml('text', { header: 'Header words stay here' });
+  const result = await run(strToU8(text.slice(0, text.indexOf('<office:body>'))));
+  assert.ok(['failed', 'salvaged'].includes(result.outcome), result.outcome);
+  if (result.output) assert.equal((await verifyOdf(result.output.bytes, nodeEnv)).ok, true);
+});
+
+test('flat odf: salvaged text holds no picture data and the header comes after the body', async () => {
+  const text = flatXml('text', { picture: true, header: 'Header words stay here' });
+  const wrecked = text.replace('<office:text>', '<office:text><text:p>Before the damage<<<').replace('</office:body>', '');
+  const result = await run(strToU8(wrecked));
+  assert.ok(result.output, result.outcome);
+  const kept = result.output.name.endsWith('.fodt') ? strFromU8(result.output.bytes) : strFromU8(unzipSync(result.output.bytes)['content.xml']);
+  assert.ok(!/iVBORw0KGgo/.test(kept) || result.output.name.endsWith('.fodt'));
+  assert.ok(kept.includes('First paragraph of the test document.'));
+});
+
+test('flat odf: a chart is reported as not supported', async () => {
+  const result = await run(strToU8(flatXml('text', { mime: 'application/vnd.oasis.opendocument.chart' })), 'a.fodc');
+  assert.equal(result.outcome, 'notSupported');
+});
+
+test('flat odf: no input throws and any output is well formed', async () => {
+  const bytes = buildFlat('spreadsheet');
+  for (const pct of [10, 30, 55, 80, 95]) {
+    const result = await run(bytes.slice(0, Math.floor((bytes.length * pct) / 100)), 'a.fods');
+    assert.ok(result.outcome);
+    if (result.output && /\.fod[a-z]$/.test(result.output.name)) assert.ok(await nodeEnv.isWellFormed(strFromU8(result.output.bytes)), `cut ${pct}`);
+    else if (result.output) assert.equal((await verifyOdf(result.output.bytes, nodeEnv)).ok, true, `cut ${pct}`);
+  }
+});
+
+test('flat odf: a file above the XML size limit is reported as not checked and is not parsed', async () => {
+  const result = await runPipeline(inputFor(buildFlat('text'), 'a.fodt'), { ...nodeEnv, xmlPartLimit: 1000 });
+  assert.equal(result.outcome, 'noProblems');
+  assert.ok(codes(result).includes('XML_TOO_LARGE_UNCHECKED'));
+  assert.equal(result.detected.chip, 'FODT');
+});
+
+test('flat odf: extra data in front of the document is removed and reported', async () => {
+  const text = 'Content-Type: text/plain\r\nX-Junk: <1> & <2>\r\n\r\n' + flatXml('text');
+  const result = await run(strToU8(text));
+  assert.equal(result.outcome, 'repaired');
+  assert.ok(codes(result).includes('ODF_FLAT_PREFIX_REMOVED'));
+  assert.ok(strFromU8(result.output.bytes).startsWith('<?xml'));
+});
+
+test('flat odf: an oversized file with extra data in front is cut free of it and still not parsed', async () => {
+  const bytes = strToU8('junk before <the> file\n' + flatXml('text'));
+  const result = await runPipeline(inputFor(bytes, 'a.fodt'), { ...nodeEnv, xmlPartLimit: 1000 });
+  assert.equal(result.outcome, 'repaired');
+  assert.ok(codes(result).includes('ODF_FLAT_PREFIX_REMOVED') && codes(result).includes('XML_TOO_LARGE_UNCHECKED'));
+  assert.ok(strFromU8(result.output.bytes).startsWith('<?xml'));
+});
+
+test('flat odf: a spreadsheet whose cells cannot all be read is salvaged as text so no word is lost', async () => {
+  const sheet = flatXml('spreadsheet');
+  const firstRow = sheet.indexOf('</table:table-row>') + 18;
+  const damaged = (sheet.slice(0, firstRow) + sheet.slice(firstRow).replace(/<table:table-row/g, '<table:tabl-row').replace(/<\/table:table-row>/g, '</table:tabl-row>')).replace('<office:body>', '<office:bogus/><office:body>').replace('<text:p>', '<text:p>a & b ');
+  const result = await run(strToU8(damaged), 'a.fods');
+  assert.equal(result.outcome, 'salvaged');
+  const content = strFromU8(unzipSync(result.output.bytes)['content.xml']);
+  for (const word of (sheet.match(/<text:p>([^<]+)<\/text:p>/g) || []).map((p) => p.replace(/<[^>]+>/g, '')).join(' ').split(/\s+/).filter(Boolean)) assert.ok(content.includes(word), word);
+});

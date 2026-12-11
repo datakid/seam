@@ -50,6 +50,7 @@ const files = [
   './ui.test.js',
   './cfb-read.test.js',
   './odf-repair.test.js',
+  './odf-flat.test.js',
   './legacy-xls.test.js',
   './legacy-xls-route.test.js',
   './legacy-doc.test.js',

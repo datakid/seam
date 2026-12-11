@@ -15,7 +15,10 @@ export const ODF_SEVERITY = {
   ODF_TYPE_FROM_CONTENT: 'noted',
   ODF_SIGNATURE_REMOVED: 'noted',
   ODF_LISTED_MISSING: 'loss',
-  ODF_NO_CONTENT: 'loss'
+  ODF_NO_CONTENT: 'loss',
+  ODF_FLAT_TYPE_FIXED: 'repaired',
+  ODF_FLAT_NO_BODY: 'loss',
+  ODF_FLAT_PREFIX_REMOVED: 'repaired'
 };
 
 export function odfFinding(code, part = null, data = {}) {

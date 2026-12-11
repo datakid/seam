@@ -93,3 +93,17 @@ export function inputFor(bytes, name = 'test.odt', extra = {}) {
   const copy = bytes.slice();
   return { name, size: copy.length, buffer: copy.buffer, ...extra };
 }
+
+export function flatXml(kind = 'text', opts = {}) {
+  const mime = opts.mime || MIME[kind];
+  const bodyOnly = contentXml(kind, opts).match(/<office:body>[\s\S]*<\/office:body>/)[0];
+  const body = opts.picture ? bodyOnly.replace(/<draw:image [^>]*\/>/, `<draw:image><office:binary-data>${Buffer.from(PNG).toString('base64').repeat(40)}</office:binary-data></draw:image>`) : bodyOnly;
+  const header = opts.header ? `<style:header><text:p>${opts.header}</text:p></style:header>` : '';
+  const master = `<office:master-styles><style:master-page style:name="Default" style:page-layout-name="pm1">${header}</style:master-page></office:master-styles>`;
+  const mimeAttr = opts.mimeAttr === undefined ? ` office:mimetype="${mime}"` : opts.mimeAttr;
+  return `${DECL}<office:document${XMLNS} xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.2"${mimeAttr}><office:meta><meta:generator>seam-test</meta:generator></office:meta><office:styles><style:style style:name="Standard" style:family="paragraph"/></office:styles><office:automatic-styles><style:page-layout style:name="pm1"/></office:automatic-styles>${master}${body}</office:document>`;
+}
+
+export function buildFlat(kind = 'text', opts = {}) {
+  return strToU8(flatXml(kind, opts));
+}

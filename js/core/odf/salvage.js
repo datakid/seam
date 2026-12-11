@@ -50,7 +50,7 @@ function inlineText(node, into, fields) {
       else if (local === 'tab') into.push('\t');
       else if (local === 'line-break') into.push('\n');
       else if (fields && FIELDS.has(local)) fields.seen = true;
-      else if (local !== 'note' && local !== 'annotation') stack.push([child.children, 0]);
+      else if (local !== 'note' && local !== 'annotation' && local !== 'binary-data') stack.push([child.children, 0]);
     }
   }
 }

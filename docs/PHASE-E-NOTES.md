@@ -161,7 +161,7 @@ Size and time. `js/core/odf` is 60,567 bytes (16,701 gzipped when each file is c
 ### Not done in R2
 
 - Encrypted ODF is Not supported. Signatures are kept for container-only changes and removed when content changes.
-- Flat OpenDocument XML (`.fodt` and the like) and charts, formulas, databases and images (`.odc .odf .odb .odi`) are not handled.
+- Flat OpenDocument XML (`.fodt .fods .fodp .fodg`) is handled since 2026-12-11 ("R4: flat OpenDocument XML" below). Charts, formulas, databases and images (`.odc .odf .odb .odi`) are not handled.
 - Salvage writes a text document or a spreadsheet. Presentations and drawings become a text document with one paragraph per text paragraph. No styles, pictures, formulas or tracked changes.
 - A reference to a missing file is only dropped for `draw:image`. Other dangling references are reported.
 - The vocabulary check covers the `office:` namespace only; a damaged name in `text:`, `table:` or `style:` is not checked, and the lab found none that LibreOffice refused.
@@ -421,3 +421,44 @@ The four compound files still rebuilt wrong (header replaced by noise), causes f
 Not a bug, checked: `legacy-damage.mjs` head reads where a `.ppt` is first identified as `LEGACY_XLS` are corrected by the pipeline (`LEGACY_PPT`, "older Office file (.ppt)"); the six `.ppt` named fuzzer files read as password-protected really are encrypted OOXML packages.
 
 Where the 184 `.xls`, 85 `.ppt` and 29 `.doc` reads of head damage that say "Unknown file" come from (`head` 4,096 bytes, 2 seeds): the header and the directory are both inside the destroyed bytes, so no stream has a name. Tried 2026-12-10 and dropped: naming the streams by their content (a BIFF `BOF` record, the Word `FIB` identifier, the PowerPoint document container at the head of a chain the rebuilt FAT shows, the Word table stream found by the CLX at `fcClx`) recovered only 13 of the 2,452 head reads of `legacy-damage.mjs --seeds=2` (7 `.ppt`, 3 `.xls`, 2 `.doc`, 1 `.xls` Failed), because the first sector of the main stream is usually inside the 4,096 destroyed bytes. Two of them read an embedded `Workbook` (`poi-spreadsheet_WithEmbeddedObjects.xls`, `poi-spreadsheet_excel_with_embeded.xls`: recall 0, 1 and 10 invented words) as if it were the file, and the `.xls` route shows no container finding, so the reader could not warn. One `.doc` (`Bug50955`, seed 1) came back with 51 invented words. Not worth the risk; the code was not kept.
+
+## R4: flat OpenDocument XML
+
+The owner asked for it on 2026-12-10 ("yes do that flat opendocument"). A flat file is one XML document, `office:document`, with `office:meta`, the styles, `office:master-styles` and `office:body` in it; pictures are base64 in `office:binary-data`. LibreOffice writes `.fodt .fods .fodp .fodg`.
+
+### What it does
+
+| Piece | Where |
+|---|---|
+| Detection: the root `document` in the office namespace, or `office:mimetype="application/vnd.oasis.opendocument.*"`, in the first 16 KB. ZIP files are skipped first. The result carries `flat: true` and `prefix`, the offset of the real start when something that is not blank sits in front of it. | `flatOdfIdentity` in `js/core/odf/identify.js`, one add-only call in `js/core/identify.js` |
+| Route: `identity.flat` goes to `repairFlatOdf` before the package repair. | `js/core/cfb/route.js` |
+| Repair: data in front is cut off; the XML goes through `processXml` (the part of the package repair that reads, cleans and repairs one XML part and checks the `office:` names); a damaged namespace name is snapped; the document type (`office:mimetype`) is written from the content when it is missing, unreadable or names another kind. Output keeps the flat format: `name (repaired).fodt`. | `js/core/odf/flat.js` |
+| Salvage when the XML cannot be made valid: the text of `office:body` goes into a new `.odt` or `.ods`, headers and footers (from `office:master-styles`) after the body. If the repaired tree lost the body, the body is read from the raw text. A spreadsheet whose sheets hold less than 80% of the words that all paragraphs hold is written as a text document, so no word is lost to a cell structure the damage broke. | `salvage` in `flat.js` |
+| Picture data is not text: `office:binary-data` is skipped when paragraphs are read. | `inlineText` in `js/core/odf/salvage.js` |
+| A healthy file is checked without building the XML tree (a root-tag and body-start match). A 41 MB flat spreadsheet: 5.9 s and 848 MB before, 2.9 s and 472 MB after. Above `XML_PART_LIMIT` (64 MB) the file is not parsed and says so (`XML_TOO_LARGE_UNCHECKED`). | `lightShape` in `flat.js` |
+
+New findings: `ODF_FLAT_TYPE_FIXED`, `ODF_FLAT_NO_BODY`, `ODF_FLAT_PREFIX_REMOVED`. Copy is under `copy.odf`. Shared files touched with add-only lines: `index.html` (the picker lists `.fodt .fods .fodp .fodg`), `js/copy.js` (formats, findings, one sentence in the scope text), `js/core/identify.js`, `js/core/cfb/route.js`.
+
+### Measurement
+
+`tools/reach/flat-check.mjs --dir DIR --seeds 1` reads every flat file in DIR undamaged (it must say No problems) and then damaged 14 ways (cut at 25, 50, 75, 95%; a hole of 64, 1,024, 8,192 bytes; 16 bytes of noise; the last 30 to 300 bytes gone; a namespace name one digit off; the document type missing, wrong or damaged; 300 bytes of text in front). Recall is the share of the original's words in the output; "foreign" counts words the original does not have. The files are the 1,395 older corpus files that LibreOffice 24.2 converted to flat format (`lo-reference.sh` to `fodt`, `fods`, `fodp`): 469 text, 733 spreadsheets, 193 presentations.
+
+| Set | Undamaged | Hole 64 / 1,024 | Noise | Last bytes gone | Namespace, type, junk in front |
+|---|---|---|---|---|---|
+| 469 text | 469 No problems | 0 failed among the 237 files with 20 words or more | 0 failed among the 237 | 469 partially repaired, all text up to the cut kept | all repaired |
+| 733 spreadsheets | 733 No problems | 0 and 1 failed among the 570 with 20 words or more | 1 failed among the 570 | 733 partially repaired | all repaired; 2 files with junk in front were not recognised as OpenDocument |
+| 193 presentations | 193 No problems | 63 and 58 of 193 are No problems (the hole is in a picture or a style) | 125 salvaged, 38 failed (files of 1 to 14 words) | 192 partially repaired | all repaired |
+
+No read threw. Every output that stays flat is well-formed XML (saxes), 0 not. A cut before the body gives Failed, correctly: LibreOffice writes the body last (98% into a presentation, 91% into a typical spreadsheet), so a cut at 25 to 75% usually leaves no text at all. Of the 237 text files with 20 words or more, the 65 that fail at a 95% cut are 63 whose body starts after the cut.
+
+Spreadsheet noise, first 150 files: reads below 0.5 recall went from 14 of 134 to 4 of 134 with the text fallback; the median went from 0.879 to 0.894.
+
+A sample of 90 files (30 per set, 901 outputs: 239 `.fodp`, 270 `.fods`, 265 `.fodt`, 32 `.ods`, 95 `.odt`) was opened in LibreOffice 24.2 with `tools/judge-lo.sh`: 900 of 901 load, 0 timeouts. The one that does not is `range-4.fods` with a hole of 64 bytes (a repaired flat spreadsheet): the hole took the start of a macro module, the XML repair closed it as `<ooo:mode VBA_ModuleType=...>`, and LibreOffice refuses a macro library with that element. The undamaged original opens.
+
+### Left
+
+- A hole that removes the start of the body (`<office:body><office:text>`) and part of the text leaves no way to find the rest: 2 of 184 text files and 5 of 560 spreadsheets with 20 words or more at 8,192 bytes. Reading text with no body start would need a scan for `text:p` and `table:table` in raw text.
+- The first bytes of a flat file hold the root tag with its namespace declarations. With the first 512 bytes replaced by noise (120 files each) 106 text files and 104 spreadsheets are still found by `office:mimetype`, which sits further in, and come back as salvaged text; the root tag is not rebuilt from the known namespace table, which could give a repaired flat file instead. With the first 4,096 bytes destroyed none of them is identified and each reads as an unknown file. (In the check, 2 spreadsheets with 300 bytes of random text in front were not recognised because the text began with `PK` and was taken for a damaged ZIP.)
+- A flipped byte inside an unchecked namespace (`text:`, `table:`, `style:`) or inside a picture's base64 is not found, as for packages.
+- Embedded objects (`office:document-content` inside `draw:object`) are not read apart from the paragraphs found in them.
+- The ppt-derived presentations have little text (median 5 words) and their body starts at 98%, so their failures are mostly files with nothing to save; the text and spreadsheet sets are the ones to read.
