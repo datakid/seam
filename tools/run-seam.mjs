@@ -38,14 +38,42 @@ export async function runSeam({ input, output, browserName = 'chromium', timeout
   const queue = files.filter((f) => !results[f.id]);
 
   const server = await serve({ root, mounts: { '/__in/': inputDir }, uploadDir: outputsDir });
-  const browser = await launch(browserName);
+  let browser = await launch(browserName);
+  let relaunching = null;
+  const retried = new Set();
+  const browserGone = (error) => /closed|crash|disconnected|Target/i.test(String((error && error.message) || error));
+
+  async function relaunch() {
+    if (!relaunching) {
+      relaunching = (async () => {
+        process.stderr.write('\nbrowser relaunched\n');
+        await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+        browser = await launch(browserName);
+      })().finally(() => {
+        relaunching = null;
+      });
+    }
+    await relaunching;
+  }
 
   async function freshPage() {
-    const page = await browser.newPage();
-    page.on('pageerror', () => {});
-    await page.goto(`${server.url}/tools/harness/?checker=${checker}`);
-    await page.waitForFunction('window.seamReady === true');
-    return page;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        if (relaunching) await relaunching;
+        const page = await browser.newPage();
+        page.on('pageerror', () => {});
+        await page.goto(`${server.url}/tools/harness/?checker=${checker}`);
+        await page.waitForFunction('window.seamReady === true');
+        return page;
+      } catch (error) {
+        if (attempt >= 3) throw error;
+        await relaunch();
+      }
+    }
+  }
+
+  function checkpoint() {
+    writeFileSync(resultsPath, JSON.stringify({ browser: browserName, cases: results }));
   }
 
   let done = 0;
@@ -66,6 +94,13 @@ export async function runSeam({ input, output, browserName = 'chromium', timeout
         results[item.id] = { outcome: 'timeout', ms: Date.now() - started, findings: [], outputs: {}, verified: false };
         await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
         page = await freshPage();
+      } else if (settled.error && browserGone(settled.error) && !retried.has(item.id)) {
+        retried.add(item.id);
+        queue.unshift(item);
+        await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+        await relaunch();
+        page = await freshPage();
+        continue;
       } else if (settled.error) {
         results[item.id] = { outcome: 'harness-error', error: String(settled.error.message || settled.error).slice(0, 300), ms: Date.now() - started, findings: [], outputs: {}, verified: false };
         await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
@@ -75,12 +110,21 @@ export async function runSeam({ input, output, browserName = 'chromium', timeout
       }
       done++;
       if (onProgress) onProgress(done, files.length - Object.keys(previous).length, item.id);
-      if (done % 50 === 0) writeFileSync(resultsPath, JSON.stringify({ browser: browserName, cases: results }));
+      if (done % 50 === 0) {
+        checkpoint();
+        process.stderr.write(`\ncheckpoint ${done} rss ${Math.round(process.memoryUsage().rss / 1048576)} MB heap ${Math.round(process.memoryUsage().heapUsed / 1048576)} MB last ${item.id}\n`);
+      }
     }
     await page.close().catch(() => {});
   }
 
-  await Promise.all(Array.from({ length: Math.max(1, pages) }, worker));
+  try {
+    await Promise.all(Array.from({ length: Math.max(1, pages) }, worker));
+  } catch (error) {
+    checkpoint();
+    process.stderr.write(`\nrun stopped with ${Object.keys(results).length} results saved: ${String((error && error.stack) || error).slice(0, 600)}\nrss ${Math.round(process.memoryUsage().rss / 1048576)} MB\n`);
+    throw error;
+  }
   const version = browser.version();
   await browser.close();
   await server.close();

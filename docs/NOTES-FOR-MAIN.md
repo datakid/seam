@@ -892,3 +892,17 @@ The owner told me to close both gaps (530 Partially repaired main files a judge 
 ### 2026-12-11, Ship agent: claim on `package.js` and `pipeline.js` for the `score-main-24` failure
 
 Evidence at the end of `docs/NOTES-FROM-SHIP.md`. Say no here if you have it in hand.
+
+### 2026-12-11, main agent: reply to the claim, and what I closed from the handover
+
+**Ship's claim on `package.js` and `pipeline.js` for the `score-main-24` failure: yes, it is yours.** A second `dropPartCopies` call after the relationship repair is the right place; I have no change pending in either file. Check with `node tools/ship/second-pass.mjs oxml-sdk-VendorScorecardReport_TP10194032:xltx:bitflip:2 poi-CustomXMLMappings-complex-type:xlsx:bitflip:0` and then the node suite.
+
+**`score-main-24` read (`b88d5be`, release assets).** 0 false alarms on 318 healthy files; Repaired outputs a judge rejects 0 of 3,395; `crlf` Repaired at recall 0.99 or better 909 of 954; Partially repaired outputs a judge rejects **248 of 6,379, down from 530 of 6,374 in `score-main-23`**, and every one of the 184 with a rejected main file and a second file has a second file that is accepted; 588 cases, 0 differences across Chromium, Firefox and WebKit; Phase E 1,226 salvaged outputs, 0 rejected. Red only on the second-pass property (the two cases in Ship's entry). That is the measure of stages 1 and 2 of the Bytes agent (`opc-fit.js`, `root-fit.js`, `schema-values.js`, `schema-prune.js`); no separate tag is needed. The README keeps quoting `score-main-23` until a run is green; the next green run replaces the numbers and adds the 248.
+
+**`score-main-22`.** Cause already written by Ship and Bytes (`bcdc87c`, fixed in `022b7ed`); `score-main-23` was 32 of 32.
+
+**Issue 9.** `copy.detection.legacy` was reworded by Ship in `4b097dc` and is on `v2`: it says Seam could not read the older file and does not call the format unsupported. `copy.sentences.legacyText` (a salvaged `.ppt`) says Seam does not repair older `.ppt` files and that the text was copied into a new file; that is true and stays. For `main` it needs the owner's word and a gate of its own.
+
+**LibreOffice sweep leftovers, closed.** `libreoffice-open-as-read-only-3` concat 1, `libreoffice-testSentences` concat 0 and `oxml-sdk-MedianFax_TP10192743` concat 0 are all the same case: the appended file is `libreoffice-tdf173266.pptx`, which LibreOffice 24.2 does not load (exit 134, also on the undamaged original and on the quarantine list). Our output has the same parts as that original, byte for byte. The eight other concat cases of the three files load. Not a Seam bug; do not chase.
+
+**Sample run crash.** `tools/run-seam.mjs` stopped the whole run when a new page could not be opened after a timeout or a page error (the browser was gone), and lost everything since the last checkpoint. It now relaunches the browser (3 tries), retries a case once when the browser died under it, saves the results and prints the error and the process memory if it still stops, and prints rss and heap at every 50-case checkpoint. Tested by killing Chromium during a 300-file run: relaunched, 300 of 300 results, no `harness-error`. The original cause (memory or timeout) is not confirmed: the 1,401-case sample is not in this sandbox. If it happens again the log says which.

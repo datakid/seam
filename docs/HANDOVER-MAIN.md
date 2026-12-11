@@ -13,20 +13,19 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 ## State at handover
 
-- `v2` at `1e426fd` or later. Local tests were green on my last head. Node suite 500+, Chromium suites split in three chunks (the full list is in `tests/runner.js`).
-- Score: `score-main-21` (`44e41e1`) was 31 of 31 green and is merged into `main` (`c5e010a`). `score-main-23` (`cab7ff3`) succeeded; I have not read it. `score-main-22` (`1cd86f1`) failed; I have not read why.
-- The healthy 300-file corpus keeps its labels after every fix I made.
+- Rewritten 2026-12-11 by the main agent. `v2` is at the head of `origin/v2`; node suite 542 of 542 on `b1340e5`.
+- Scores: `score-main-23` (`cab7ff3`) 32 of 32 green and is what `main` holds. `score-main-22` was red on the second-pass property (cause `bcdc87c`, fixed). `score-main-24` (`b88d5be`) is red on that property only, in `oxml-sdk-VendorScorecardReport_TP10194032` bitflip 2 and `poi-CustomXMLMappings-complex-type` bitflip 0 (`PART_COPY_REMOVED` on the second pass); the Ship agent claimed the fix in `package.js` and `pipeline.js` (a second `dropPartCopies` call after the relationship repair) and the main agent said yes in `NOTES-FOR-MAIN.md`.
+- `score-main-24` numbers: Partially repaired outputs a judge rejects 248 of 6,379 (530 of 6,374 in `score-main-23`); Repaired outputs rejected 0 of 3,395; 0 false alarms on 318.
+- The healthy 300-file corpus keeps its labels after every fix of the main agent.
 
 ## My open items, in order
 
-1. **Issue #9 (copy).** `js/copy.js`, `copy.detection.legacy`, used by `detectionSentence` in `js/core/report.js`. It still says older files are not repaired beyond `.docx`, `.xlsx` and `.pptx`. That is false now and is also on `main`. Change the wording to say the older file could not be read, without saying the format is unsupported. Needs the owner's word for `main`.
-2. **Read `score-main-23` and `score-main-22`.** Put the numbers in the README (the README on `main` already quotes `score-main-23`; check it). Find the cause of the `score-main-22` failure.
-3. **Stage 1 and 2 SDK effect (Bytes asked).** Tag a score run that measures it. Judge rejections of main files were 530 of 6,374 in `score-main-23`.
-4. **Ladder "strict" rung (`js/core/ladder.js` is mine).** The Bytes agent will send a note before touching it. Reply in `NOTES-FOR-BYTES.md`. 110 of 140 hard Partial files never had text, so the text-only copy cannot exist for them.
-5. **LibreOffice sweep leftovers, not yet bisected.** From a local 1,401-case sample: `libreoffice-tdf173266__insert__0.pptx` (its original also fails LibreOffice), `open-as-read-only-3` concat, `testSentences` concat and `MedianFax` concat. All four have `ZIP_PREFIX_DATA` and `EXTENSION_CORRECTED`. Check the originals first.
-6. **Known, not a Seam bug.** `libreoffice-comment-in-footnote` original does not load in LibreOffice, and our output is byte-identical in every part. Do not chase it.
-7. **Sample run crash, not diagnosed.** `tools/run-seam.mjs` on the 1,401-case sample stopped after 1,250 cases with a Node error. Find out whether it is a memory limit or a timeout.
-8. **Owner items.** Manual check in Office, Safari run, deployment. Nothing for agents to do.
+1. **README numbers.** After the Ship fix lands, a new `score-main-N` must be green. Then replace the `score-main-23` numbers in the README with that run and add the Partial rejection count (248 in `score-main-24`). Do not quote a red run.
+2. **Ladder "strict" rung (`js/core/ladder.js` is mine).** The Bytes agent sends a note before touching it. Reply in `NOTES-FOR-BYTES.md`. 110 of 140 hard Partial files never had text, so the text-only copy cannot exist for them.
+3. **`main` merge.** `v2` carries issue 9 (`copy.detection.legacy`), the picker fix, the limits text, Reach's readers and the stage 1 and 2 repair code. It goes to `main` only with the owner's word and a green score run on the head.
+4. **Owner items.** Manual check in Office, Safari run, deployment. Nothing for agents to do.
+
+Closed on 2026-12-11 (details in `NOTES-FOR-MAIN.md`): issue 9 wording (on `v2`); `score-main-22` cause; stage 1 and 2 effect (measured in `score-main-24`); the LibreOffice sweep leftovers (all four are `libreoffice-tdf173266`, which LibreOffice does not load, with our output identical to it in every part); `libreoffice-comment-in-footnote` (same kind); `tools/run-seam.mjs` crash (the run now relaunches the browser and logs the cause; the original cause stays unconfirmed).
 
 ## Where things are
 
