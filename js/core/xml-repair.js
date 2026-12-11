@@ -415,21 +415,35 @@ export function documentElement(root) {
   return root.children.find((child) => child.type === 'el') || null;
 }
 
-export function serializeNode(node, out) {
-  if (node.type === 'el') {
-    out.push('<', node.name);
-    for (const [name, value] of node.attrs) out.push(' ', name, '="', value, '"');
-    if (node.children.length === 0) {
-      out.push('/>');
-      return;
-    }
-    out.push('>');
-    for (const child of node.children) serializeNode(child, out);
-    out.push('</', node.name, '>');
-  } else if (node.type === 'text' || node.type === 'pi') out.push(node.raw);
+function serializeLeaf(node, out) {
+  if (node.type === 'text' || node.type === 'pi') out.push(node.raw);
   else if (node.type === 'decl') out.push(node.raw, '\n');
   else if (node.type === 'comment') out.push('<!--', node.raw, '-->');
   else if (node.type === 'cdata') out.push('<![CDATA[', node.raw, ']]>');
+}
+
+export function serializeNode(node, out) {
+  const stack = [node];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (typeof current === 'string') {
+      out.push('</', current, '>');
+      continue;
+    }
+    if (current.type !== 'el') {
+      serializeLeaf(current, out);
+      continue;
+    }
+    out.push('<', current.name);
+    for (const [name, value] of current.attrs) out.push(' ', name, '="', value, '"');
+    if (current.children.length === 0) {
+      out.push('/>');
+      continue;
+    }
+    out.push('>');
+    stack.push(current.name);
+    for (let i = current.children.length - 1; i >= 0; i--) stack.push(current.children[i]);
+  }
 }
 
 export function serializeTree(root) {

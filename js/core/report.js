@@ -102,6 +102,8 @@ export const SEVERITY = {
   ATTR_DROPPED: 'loss',
   SCHEMA_PRUNED: 'loss',
   SCHEMA_FILLED: 'repaired',
+  SCHEMA_MOVED: 'repaired',
+  SCHEMA_PREFIX_FIXED: 'repaired',
   PART_REGENERATED: 'loss',
   SCHEMA_COMPLETED: 'repaired',
   SCHEMA_UNRESOLVED: 'loss',

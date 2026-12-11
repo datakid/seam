@@ -4,6 +4,7 @@ import { partDamaged } from './opc-fit.js';
 import { rowOfPath } from './registry.js';
 import { checkTree } from './schema-fit.js';
 import { fillMissing, openedTable } from './schema-fill.js';
+import { mapTree, misfit, moveState, relocate, renameLoose } from './schema-move.js';
 import { problemsOf, loadSchemaValues, defaultValue } from './schema-values.js';
 
 const ROUNDS = 8;
@@ -41,7 +42,7 @@ function namespaceOf(node) {
 }
 
 function problemCount(table, values, tree) {
-  return checkTree(table, tree, 400).findings.length + (values ? problemsOf(values, tree).length : 0);
+  return checkTree(table, tree, 400).findings.length + (values ? problemsOf(values, tree).length : 0) + mapTree(table, tree).loose.length;
 }
 
 function prefixFor(node, table, ns) {
@@ -83,14 +84,34 @@ function fillAttributes(table, values, finding) {
 }
 
 export function pruneTree(table, values, tree) {
-  const result = { removed: 0, filled: 0 };
+  const result = { removed: 0, filled: 0, moved: 0, renamed: 0 };
+  const state = moveState();
   for (let round = 0; round < ROUNDS; round++) {
+    const mapped = mapTree(table, tree);
+    state.map = mapped.map;
+    state.moved = new Set();
+    const loose = renameLoose(table, state, mapped.loose);
+    result.renamed += loose.renamed;
+    result.removed += loose.removed;
+    let progressed = loose.renamed + loose.removed > 0;
     const findings = checkTree(table, tree, 400).findings;
-    let progressed = false;
     const seen = new Set();
     for (const finding of findings) {
       if ((finding.kind === 'unexpected' || finding.kind === 'repeat') && finding.child && !seen.has(finding.child)) {
         seen.add(finding.child);
+        if (state.moved.has(finding.child)) continue;
+        const holder = finding.child.parent;
+        let moved = relocate(table, values, state, finding.child, fillAttributes);
+        if (moved > 0) {
+          result.moved += moved;
+          progressed = true;
+          for (let next = misfit(table, state, holder), guard = 0; next && guard < 64; next = misfit(table, state, holder), guard++) {
+            moved = relocate(table, values, state, next, fillAttributes);
+            if (moved === 0) break;
+            result.moved += moved;
+          }
+          continue;
+        }
         if (holdsText(finding.child)) continue;
         removeNode(finding.child);
         result.removed++;
@@ -123,6 +144,8 @@ export async function pruneParts(ctx, env, source) {
   let removed = 0;
   let filled = 0;
   let regenerated = 0;
+  let moved = 0;
+  let renamed = 0;
   let parts = 0;
   for (const name of names) {
     const part = ctx.parts.get(name);
@@ -135,7 +158,7 @@ export async function pruneParts(ctx, env, source) {
     if (!root || localName(root.name) !== row.root.name) continue;
     if (problemCount(table, values, tree) === 0) continue;
     const result = pruneTree(table, values, tree);
-    let changed = result.removed + result.filled;
+    let changed = result.removed + result.filled + result.moved + result.renamed;
     if (problemCount(table, values, tree) > 0 && REGENERABLE.some((pattern) => pattern.test(name))) {
       const saved = serializeTree(tree);
       reset(root);
@@ -154,9 +177,13 @@ export async function pruneParts(ctx, env, source) {
     parts++;
     removed += result.removed;
     filled += result.filled;
+    moved += result.moved;
+    renamed += result.renamed;
   }
   if (removed > 0) addFinding(ctx, 'SCHEMA_PRUNED', null, { n: removed, parts });
   if (filled > 0) addFinding(ctx, 'SCHEMA_FILLED', null, { n: filled, parts });
+  if (moved > 0) addFinding(ctx, 'SCHEMA_MOVED', null, { n: moved, parts });
+  if (renamed > 0) addFinding(ctx, 'SCHEMA_PREFIX_FIXED', null, { n: renamed, parts });
   if (regenerated > 0) addFinding(ctx, 'PART_REGENERATED', null, { n: regenerated });
-  return { checked: true, removed, filled, regenerated };
+  return { checked: true, removed, filled, moved, renamed, regenerated };
 }

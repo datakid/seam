@@ -299,6 +299,8 @@ export const copy = {
     ATTR_DROPPED: (d) => `Removed or reset ${d.n} ${plural(d.n, 'attribute', 'attributes')} whose damaged ${d.n === 1 ? 'value' : 'values'} could not be recovered.`,
     SCHEMA_PRUNED: (d) => `Removed ${d.n} ${plural(d.n, 'element', 'elements')} that the format does not allow at their place, and that held no text.`,
     SCHEMA_FILLED: (d) => `Added ${d.n} ${plural(d.n, 'element or attribute', 'elements or attributes')} the format requires and the damage had removed.`,
+    SCHEMA_MOVED: (d) => `Put ${d.n} ${plural(d.n, 'element', 'elements')} back where the format allows ${d.n === 1 ? 'it' : 'them'}, after a damaged tag had placed ${d.n === 1 ? 'it' : 'them'} inside the wrong element.`,
+    SCHEMA_PREFIX_FIXED: (d) => `Restored the namespace prefix of ${d.n} ${plural(d.n, 'element', 'elements')} whose name the damage had cut.`,
     PART_REGENERATED: (d) => `Rebuilt ${d.n} damaged ${plural(d.n, 'part', 'parts')} from scratch with the format's required content only, because ${d.n === 1 ? 'it' : 'they'} could not be repaired in place.`,
     SCHEMA_COMPLETED: (d) => `Added ${d.n} required ${plural(d.n, 'element', 'elements')} that ${plural(d.parts, 'a damaged part was', 'damaged parts were')} missing.`,
     SCHEMA_UNRESOLVED: (d) => `${d.n} required ${plural(d.n, 'element', 'elements')} in damaged parts could not be rebuilt.`,

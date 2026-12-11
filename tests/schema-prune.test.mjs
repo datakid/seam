@@ -11,6 +11,9 @@ import { nodeEnv } from './support/reach/node-env.mjs';
 import { docxEntries } from './fixtures.js';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
 const table = openedTable(await loadSchemaTable({}));
 
 function prune(text) {
@@ -41,7 +44,52 @@ test('a tree with nothing wrong is not changed', () => {
   const source = `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>text</w:t></w:r></w:p></w:body></w:document>`;
   const { result, text } = prune(source);
   assert.equal(text, source);
-  assert.deepEqual(result, { removed: 0, filled: 0 });
+  assert.deepEqual(result, { removed: 0, filled: 0, moved: 0, renamed: 0 });
+});
+
+test('a cell that holds two values is split in two, as when the tag between two cells was lost', () => {
+  const { result, text } = prune(`<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1"><v>1</v><v>2</v></c></row></sheetData></worksheet>`);
+  assert.equal(text, `<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1"><v>1</v></c><c><v>2</v></c></row></sheetData></worksheet>`);
+  assert.equal(result.moved, 1);
+  assert.equal(result.removed, 0);
+});
+
+test('a cell that holds four values is split into four cells in the same order', () => {
+  const { text } = prune(`<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1"><v>1</v><v>2</v><v/><v>4</v></c></row></sheetData></worksheet>`);
+  assert.equal(text, `<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1"><v>1</v></c><c><v>2</v></c><c><v/></c><c><v>4</v></c></row></sheetData></worksheet>`);
+});
+
+test('a cell inside a cell is moved out after it, as when a close tag was lost', () => {
+  const { result, text } = prune(`<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1"><v>1</v><c r="B1"><v>2</v></c></c></row></sheetData></worksheet>`);
+  assert.equal(text, `<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData></worksheet>`);
+  assert.equal(result.moved, 1);
+});
+
+test('a run directly in a text body and text directly in a paragraph are wrapped, as when an open tag was lost', () => {
+  const body = (inner) => `<p:sld xmlns:a="${A}" xmlns:p="${P}"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody>${inner}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>`;
+  const { result, text } = prune(body('<a:bodyPr/><a:r><a:rPr lang="en-US"/><a:t>Business</a:t></a:r><a:p><a:pPr algn="ctr"/><a:t>Services</a:t></a:p>'));
+  assert.equal(text, body('<a:bodyPr/><a:p><a:r><a:rPr lang="en-US"/><a:t>Business</a:t></a:r></a:p><a:p><a:pPr algn="ctr"/><a:r><a:t>Services</a:t></a:r></a:p>'));
+  assert.equal(result.moved, 2);
+});
+
+test('an element whose prefix the damage cut is given its prefix back, and moved where it belongs', () => {
+  const { result, text } = prune(`<p:sld xmlns:a="${A}" xmlns:p="${P}"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:endParaRPr lang="en-US"><a:solidFill><a:schemeClr val="dk1"/><alatin typeface="Calibri"/></a:solidFill></a:endParaRPr></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`);
+  assert.ok(text.includes('<a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="Calibri"/></a:endParaRPr>'), text);
+  assert.equal(result.renamed, 1);
+  assert.equal(result.moved, 1);
+});
+
+test('an element in no namespace that cannot be named is removed when it holds no text, and kept when it does', () => {
+  const { result, text } = prune(`<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>a</w:t></w:r><zzqq/><qqzz>words</qqzz></w:p></w:body></w:document>`);
+  assert.ok(!text.includes('zzqq'));
+  assert.ok(text.includes('<qqzz>words</qqzz>'));
+  assert.equal(result.removed, 1);
+});
+
+test('a misplaced element that holds text is not moved when no place keeps the text in order', () => {
+  const source = `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>a</w:t><w:p><w:r><w:t>b</w:t></w:r></w:p><w:t>c</w:t></w:r></w:p></w:body></w:document>`;
+  const { text } = prune(source);
+  assert.ok(text.indexOf('>a<') < text.indexOf('>b<') && text.indexOf('>b<') < text.indexOf('>c<'), text);
 });
 
 function storedZip(entries) {

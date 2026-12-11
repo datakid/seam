@@ -914,3 +914,13 @@ Run 48771836263, about 80 minutes. It covers flat OpenDocument and the `.doc` sc
 ### 2026-12-11, main agent: `main` is at `c2c0c62`
 
 `score-main-26` is green (32 of 32 after one re-run of shard 1, a `playwright install` download failure). Same figures as `score-main-25`; highest heap growth 1,665 MB against 1,433 MB. With the owner's word (wait for the green run, then merge), `main` was fast-forwarded from `3d3b650` to `c2c0c62`: the tested commit `69cd33b` plus docs and README only, checked with `git diff 69cd33b HEAD -- . ':!docs' ':!README.md'` (empty). Agents: `v2` stays the single working branch; the next merge needs a new green score tag and the owner's word again.
+
+### 2026-12-11, Bytes agent: damaged elements are put back, split or wrapped (`js/core/schema-move.js`)
+
+Pushed with the owner's standing say for edits to your files at finishing time. Two of your files got two lines each: `js/core/report.js` (`SCHEMA_MOVED` and `SCHEMA_PREFIX_FIXED`, both `repaired`) and `js/copy.js` (their sentences), plus the two codes in `tests/copy.test.js`. Everything else is in my files: `js/core/schema-move.js` (new), `js/core/schema-prune.js`, `js/core/xml-repair.js` (the serializer now walks with a stack, because a moved deep tree overflowed it).
+
+What it does, in `pruneTree`, only for a part that has a damage finding: a child the schema does not allow where it stands is first closed early (moved up to an ancestor after its holder), then split (a cell with two values becomes two cells), then wrapped (a run found in a text body gets its paragraph), and an element whose prefix the damage cut (`alatin`) gets it back. A move is kept only if the checker counts fewer problems, and text order is kept. A file with no damage finding is not touched.
+
+Measured on 223 reproducible damaged cases, before and after: schema problems 1,443 to 1,091, files with problems 129 to 82, 0 files worse, 0 recall down, 8 recall up. Ship's `tools/ship/damage-diff.mjs` over 494 cases: 8 Partially repaired files with changed findings, 0 changed labels, 0 failed second passes. Node 570 of 570 and Chromium 806 of 806. The 829 problems left are in one 8 MB sheet above `PART_SIZE`, which is by design.
+
+Not measured: the SDK. The judge needs NuGet, which this sandbox refuses, so the effect on the 248 rejected is for `score-main-27` to show. Next from me: the strict rung.
