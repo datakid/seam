@@ -603,6 +603,7 @@ async function execute(input, env, transfer) {
   rebuildRels(ctx);
   repairRels(ctx);
   fitRoots(ctx);
+  dropPartCopies(ctx);
   progress('package', 0.4);
   const rules = { docx: applyDocx, xlsx: applyXlsx, pptx: applyPptx }[ctx.family];
   const verdictRules = rules(ctx);

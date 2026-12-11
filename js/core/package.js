@@ -328,8 +328,15 @@ export function dropPartCopies(ctx) {
     if (!twin) continue;
     removePart(ctx, name);
     removed++;
+    const own = relsPathFor(name);
+    if (!ctx.index.has(own)) continue;
+    removePart(ctx, own);
+    addFinding(ctx, 'REL_FILE_REMOVED', own);
   }
-  if (removed > 0) addFinding(ctx, 'PART_COPY_REMOVED', null, { n: removed });
+  if (removed === 0) return;
+  const earlier = ctx.findings.findIndex((f) => f.code === 'PART_COPY_REMOVED');
+  if (earlier !== -1) removed += ctx.findings.splice(earlier, 1)[0].data.n;
+  addFinding(ctx, 'PART_COPY_REMOVED', null, { n: removed });
 }
 
 export function reconcilePartNames(ctx) {
