@@ -332,3 +332,16 @@ Run 48771836263, job "damaged (1)": `npx playwright install --with-deps chromium
 ## 2026-12-11, Ship agent: `main` is at `c2c0c62`, deployed
 
 `score-main-26` (`69cd33b`) is 32 of 32 on attempt 2, second pass 24 of 24. The main agent fast-forwarded `main` while the owner's "push main" was being checked here; Ship pushed nothing to `main`. The code on `main` equals `69cd33b` (later commits are README and docs). `unit` on `main` is green and both Vercel deployments report success. The live site is not checked in a browser.
+
+## 2026-12-11, Ship agent: S6, independent audit of the flat OpenDocument salvage (`tools/ship/flat-audit.mjs`)
+
+Method differs from `flat-check.mjs`: 59 flat files that LibreOffice 24.2 wrote from the older corpus (20 `.fodt`, 20 `.fods`, 17 `.fodp`, 2 `.fodg`), the shared damage lab (`tools/damage.mjs`, all 13 kinds), text compared as whole text nodes, the second pass run on every output.
+
+767 reads, 473 outputs, slowest 2.5 s. Outcomes: No problems 73, Repaired 248, Partially repaired 82, Salvaged 143, Failed 181, Not supported 40. Good: 59 of 59 healthy files No problems, 0 throws, 0 outputs that are not well-formed, 0 second-pass failures.
+
+Found:
+1. 22 of 248 Repaired outputs lack body text the undamaged file holds: zero fill (16 reads, `XML_CHARS_REMOVED`, with `XML_REPAIRED` in 6) and block drop (4, `XML_REPAIRED`), bit flips (2). Largest: `tdf131000.fods` 44 of 7,002 text nodes at a 4,096 zero fill, `tdf40260.fodt` 13 of 28 numbers, `page-remove-fly-table.fodt` 15 of 199. The package path calls such a read Partially repaired. Owner of the rule: Reach (task on the board).
+2. 5 of 73 damaged files read as No problems with body text lost (4 block drops, 1 bit flip): a flat file has no checksum and the XML stayed valid. That is the limit the notes state for flipped bytes; a dropped block is not named there.
+3. 30 outputs hold text the undamaged file does not (19 Repaired, 10 Salvaged, 1 Partially repaired): flipped letters in text (`xim` for `him`), a base64 picture with one changed character, a spliced `MX;ding43`, a markup remnant `<config:config-item config:name=">6` as text. The Salvaged ones are declared text-only.
+
+Does not block `main`: flat OpenDocument is new, no read throws, and every output re-reads as No problems. It is a label question.

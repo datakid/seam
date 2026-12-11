@@ -23,10 +23,11 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Gate the ladder rung when Bytes pushes it; the baseline is 248 Partial main files rejected.
-2. Watch the highest heap growth: 1,226 MB (`score-main-23`), 1,433 MB (`-25`), 1,665 MB (`-26`).
-3. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
-4. Owner only: screen reader test, Safari run, live site check.
+1. Reach: the flat OpenDocument Repaired-with-lost-text line (S6); re-run `node tools/ship/flat-audit.mjs` after their change.
+2. Gate the ladder rung when Bytes pushes it; the baseline is 248 Partial main files rejected.
+3. Watch the highest heap growth: 1,226 MB (`score-main-23`), 1,433 MB (`-25`), 1,665 MB (`-26`).
+4. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
+5. Owner only: screen reader test, Safari run, live site check.
 
 ## Sandbox facts that cost time
 

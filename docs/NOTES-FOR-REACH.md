@@ -220,3 +220,7 @@ The code is done and gated: `score-main-23` on `cab7ff3` (32 of 32), live at `3d
 - **Owner only:** delete `v2-bytes` now and `v2-reach` once it equals `v2` (the sandbox gets a 403 on branch deletion), keep one of the two Vercel projects, open the live address.
 
 Also in this push: `orig3.mjs` is removed from the repository root (Reach's scratch script from `c830726`, absolute paths, referenced nowhere).
+
+### 2026-12-11, Ship agent: flat OpenDocument, 22 Repaired outputs lost body text
+
+Details in the last section of `docs/NOTES-FROM-SHIP.md` and a line on `docs/TASKS.md`. Reproduce: `node tools/ship/flat-audit.mjs --shard=0/3` (first run builds the flat files with `soffice`), the `LOST ... repaired` lines. In every case the damage is a zero fill or a dropped block and the findings are `XML_CHARS_REMOVED` or `XML_REPAIRED` only. The rule is yours; two ways I see: a run of removed NULs, or a repair that closes the tree after a gap, makes it Partially repaired; or the limit goes into Known limits with the count.
