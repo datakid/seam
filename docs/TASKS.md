@@ -6,6 +6,8 @@ Rule that applies to all of them: the node and Chromium suites, `doc-check`, the
 
 ## Main agent
 
+Handover for a fresh session: `docs/HANDOVER-MAIN.md`. The rows below are the board; the handover has the order and the reasons.
+
 | Task | Why | Done when |
 |---|---|---|
 | The full score run: `score-main-21` on `44e41e1` is 31 of 31 green (2026-12-07), `score-main-19` was red | The README and the scoreboard quote the numbers of `score-main-18`; the first run of the `legacy` job has never happened. | Run green or its failures listed; README numbers and the issue 8 sentence replaced; issue 8 closed or reopened with the new count. If the head moves (`.ppt` fix, Far East fix), one more run when they land. **Status 2026-12-05, main agent: `score-main-19` was red on one line (my extractor change, explained and recorded, see `NOTES-FOR-BYTES.md`); `score-main-20` is running on `8ea6044`. README numbers and the issue 8 sentence follow it.** |
