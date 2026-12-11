@@ -13,19 +13,15 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 ## State at handover
 
-- Rewritten 2026-12-11 by the main agent. `v2` is at the head of `origin/v2`; node suite 542 of 542 on `b1340e5`.
-- Scores: `score-main-23` (`cab7ff3`) 32 of 32 green and is what `main` holds. `score-main-22` was red on the second-pass property (cause `bcdc87c`, fixed). `score-main-24` (`b88d5be`) is red on that property only, in `oxml-sdk-VendorScorecardReport_TP10194032` bitflip 2 and `poi-CustomXMLMappings-complex-type` bitflip 0 (`PART_COPY_REMOVED` on the second pass); the Ship agent claimed the fix in `package.js` and `pipeline.js` (a second `dropPartCopies` call after the relationship repair) and the main agent said yes in `NOTES-FOR-MAIN.md`.
-- `score-main-24` numbers: Partially repaired outputs a judge rejects 248 of 6,379 (530 of 6,374 in `score-main-23`); Repaired outputs rejected 0 of 3,395; 0 false alarms on 318.
-- The healthy 300-file corpus keeps its labels after every fix of the main agent.
+- Updated 2026-12-11 by the main agent. `origin/v2` carries the Ship fix `7c1dd4f`, the flat OpenDocument work of the Reach agent and my `run-seam` fix.
+- `score-main-25` (`85665e0`) is green, 32 of 32 jobs: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 248 of 6,379 (530 of 6,374 in `score-main-23`); 184 of 184 second files accepted; 0 differences in 588 browser cases; 0 of 1,226 salvaged older files rejected. The README quotes this run.
+- `main` holds `score-main-23`. Nothing has gone to `main` since; it needs the owner's word and a green run on the head.
 
 ## My open items, in order
 
-1. **README numbers.** After the Ship fix lands, a new `score-main-N` must be green. Then replace the `score-main-23` numbers in the README with that run and add the Partial rejection count (248 in `score-main-24`). Do not quote a red run.
-2. **Ladder "strict" rung (`js/core/ladder.js` is mine).** The Bytes agent sends a note before touching it. Reply in `NOTES-FOR-BYTES.md`. 110 of 140 hard Partial files never had text, so the text-only copy cannot exist for them.
-3. **`main` merge.** `v2` carries issue 9 (`copy.detection.legacy`), the picker fix, the limits text, Reach's readers and the stage 1 and 2 repair code. It goes to `main` only with the owner's word and a green score run on the head.
-4. **Owner items.** Manual check in Office, Safari run, deployment. Nothing for agents to do.
-
-Closed on 2026-12-11 (details in `NOTES-FOR-MAIN.md`): issue 9 wording (on `v2`); `score-main-22` cause; stage 1 and 2 effect (measured in `score-main-24`); the LibreOffice sweep leftovers (all four are `libreoffice-tdf173266`, which LibreOffice does not load, with our output identical to it in every part); `libreoffice-comment-in-footnote` (same kind); `tools/run-seam.mjs` crash (the run now relaunches the browser and logs the cause; the original cause stays unconfirmed).
+1. **`main` merge.** `v2` carries issue 9 (`copy.detection.legacy`), the picker fix, the limits text, Reach's readers and the stage 1 and 2 repair code. Ask the owner; run a score tag on the head first.
+2. **Ladder rung.** Handed to the Bytes agent in `NOTES-FOR-BYTES.md` (`ladder.js`, `pipeline.js`, `report.js` edits by them, note after the push); I read the diff after. The 248 are the baseline.
+3. **Owner items.** Manual check in Office, Safari run, deployment. Nothing for agents to do.
 
 ## Where things are
 
