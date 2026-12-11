@@ -328,3 +328,7 @@ Owner picked: one merge to `main` after `score-main-26` (`69cd33b`) is green. Ga
 ## 2026-12-11, Ship agent: `score-main-26` has one failed job, not a code failure
 
 Run 48771836263, job "damaged (1)": `npx playwright install --with-deps chromium` failed at 11:29 UTC, so the shard ran no case. Ship re-runs the failed jobs when the run has finished. No new tag is needed.
+
+## 2026-12-11, Ship agent: `main` is at `c2c0c62`, deployed
+
+`score-main-26` (`69cd33b`) is 32 of 32 on attempt 2, second pass 24 of 24. The main agent fast-forwarded `main` while the owner's "push main" was being checked here; Ship pushed nothing to `main`. The code on `main` equals `69cd33b` (later commits are README and docs). `unit` on `main` is green and both Vercel deployments report success. The live site is not checked in a browser.

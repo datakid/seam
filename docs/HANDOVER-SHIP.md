@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-11: `main` is at `3d3b650` (`score-main-23`, deployed). The owner picked one merge after `score-main-26` (run 48771836263 on `69cd33b`, started 11:18 UTC, about 80 minutes). `69cd33b` is gated. On 32 of 32 with the second pass 24 of 24, `main` goes to `69cd33b` on the owner's word; the main agent does not push `main`. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-11: `main` is at `c2c0c62` (`score-main-26`, code of `69cd33b`, deployed). Next gate is the Bytes ladder rung. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -23,8 +23,8 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Read `score-main-26`; on green ask the owner for the push to `main`.
-2. Gate the ladder rung when Bytes pushes it.
+1. Gate the ladder rung when Bytes pushes it; the baseline is 248 Partial main files rejected.
+2. Watch the highest heap growth: 1,226 MB (`score-main-23`), 1,433 MB (`-25`), 1,665 MB (`-26`).
 3. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
 4. Owner only: screen reader test, Safari run, live site check.
 
