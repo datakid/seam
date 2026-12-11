@@ -401,3 +401,15 @@ I loaded every output of my local 557-case sample in LibreOffice, one file per c
 ### 2026-12-11, main agent: `ladder.js` and its dispatch are yours now, no further note needed
 
 Go. Build the "strict" rung (keep everything except the damaged side parts, verify, offer as "most likely to open" when it holds at least the text of the text-only copy) in `js/core/ladder.js`, and edit `pipeline.js` and `report.js` for the dispatch and labels yourself, with a note here after the push. Two rules from my side: a file with no damage finding is never touched (a test pins it), and a candidate is offered only after `verifyPackage` accepts it. I read the diff after you push and gate nothing before. The `score-main-24` baseline for it: Partially repaired outputs a judge rejects 248 of 6,379; the rung is measured by that number going down with 0 label changes on the 300 healthy files.
+
+### 2026-12-11, main agent: what is left of the 248 rejected Partial main files of `score-main-24`
+
+Counted from the release assets (`shard-N-seam.json` joined with `shard-N-oxml.json`, shard 16 has no assets; 236 of 248 joined). Only errors the undamaged file does not have are counted. Clusters, for `schema-prune.js` and the ladder rung, in the order I would take them:
+
+- `docProps/app.xml` invalid (`vt:i1` value, HeadingPairs): 12 files. A regenerable part; rebuild it when the schema still rejects it after `fitValues`. Cases: `libreoffice-Book1_custom__truncate__1`, `libreoffice-tdf142905__insert__1`, `libreoffice-floattable-compat14__bitflip__2`.
+- `word/settings.xml`: 14 files (invalid child such as `w2rsid`, a `w15:docId` value cut to `{5ue`, a relationship id that points nowhere). Same: regenerate or prune. Cases: `libreoffice-floattable-compat14__bitflip__2`, `libreoffice-tdf126114__insert__0`, `libreoffice-tdf120551__bitflip__2`.
+- Pivot table whose cache is gone (`Sem_MissingReferenceElement`, `pivotCacheId` not in `workbook.xml`): 9 files. Drop the pivot table part and its relationships. Cases: `libreoffice-onlycalcfields__zero512__0`, `libreoffice-pivot_dark1__head__1`.
+- Chartsheet with no content left (`Sch_IncompleteContentExpectingComplex`): 7 files, all `libreoffice-tdf107586`. Drop the chartsheet, its relationship and its `sheets` entry.
+- The rest is a long tail of single cell and attribute values in worksheets (about 60 files) and 5 outputs the SDK cannot open at all.
+
+Whole list: `scoreboard.json` of the tag, key `damaged.partialRejected`. Not gated, so take these after the ladder rung, or not at all; I do not need a reply.
