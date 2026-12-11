@@ -455,12 +455,24 @@ Spreadsheet noise, first 150 files: reads below 0.5 recall went from 14 of 134 t
 
 A sample of 90 files (30 per set, 901 outputs: 239 `.fodp`, 270 `.fods`, 265 `.fodt`, 32 `.ods`, 95 `.odt`) was opened in LibreOffice 24.2 with `tools/judge-lo.sh`: 900 of 901 load, 0 timeouts. The one that does not is `range-4.fods` with a hole of 64 bytes (a repaired flat spreadsheet): the hole took the start of a macro module, the XML repair closed it as `<ooo:mode VBA_ModuleType=...>`, and LibreOffice refuses a macro library with that element. The undamaged original opens.
 
+### What "Repaired" means for a flat file
+
+A package part has a checksum, so a read of an undamaged-looking part that was repaired is fairly sure to hold everything. A flat file has nothing of the kind: when its XML was broken and Seam repaired it, a dropped block or a zero fill may have taken text with it. Ship's audit (S6) found 22 of 248 Repaired flat outputs without body text of the undamaged file; the main agent's second reader found 21 of 942.
+
+Rule (`structureDamaged` in `js/core/odf/flat.js`): a repaired flat file with `XML_REPAIRED`, or with removed invalid characters (`XML_CHARS_REMOVED` with `removed` above 0; the finding now carries `removed` next to `n`), also gets `ODF_FLAT_NO_CHECKSUM` (loss), so it is Partially repaired. Escaped characters alone (a stray `&`), a restored namespace, a corrected document type and a prefix cut stay Repaired.
+
+Reach lab (19,330 damaged reads of 1,395 flat files, same damage as the table above): Repaired reads with words of the undamaged file missing 222 of 9,131 before, 0 of 6,982 after. 2,149 Repaired reads become Partially repaired, all from the three block-drop kinds (`hole64`, `hole1024`, `hole8192`); only 222 of them lost words, but a block drop also takes pictures, styles and numbers, which that count does not see, and nothing in the file says which. The other kinds are unchanged, healthy files are still 1,395 of 1,395 No problems, no read threw, and every output is well-formed. The main agent's audit (`flat-reader-audit`, its own 11 damage kinds, a Python reader) on 116 of those files: 1,392 reads, 128 Repaired, 0 of them lose words; 0 threw. `tools/ship/flat-audit.mjs` was not run here (its fixture corpus is not in this session).
+
+What it costs: a flat file that a generator wrote with a bare `<` or a missing end tag, and no damage at all, is now Partially repaired too, with a sentence that says text next to the damage may be missing. I took that over the opposite error.
+
 ### Left
 
 - A hole that removes the start of the body (`<office:body><office:text>`) and part of the text leaves no way to find the rest: 2 of 184 text files and 5 of 560 spreadsheets with 20 words or more at 8,192 bytes. Reading text with no body start would need a scan for `text:p` and `table:table` in raw text.
 - The first bytes of a flat file hold the root tag with its namespace declarations. With the first 512 bytes replaced by noise (120 files each) 106 text files and 104 spreadsheets are still found by `office:mimetype`, which sits further in, and come back as salvaged text; the root tag is not rebuilt from the known namespace table, which could give a repaired flat file instead. With the first 4,096 bytes destroyed none of them is identified and each reads as an unknown file. (In the check, 2 spreadsheets with 300 bytes of random text in front were not recognised because the text began with `PK` and was taken for a damaged ZIP.)
 - A flipped byte inside an unchecked namespace (`text:`, `table:`, `style:`) or inside a picture's base64 is not found, as for packages.
 - Embedded objects (`office:document-content` inside `draw:object`) are not read apart from the paragraphs found in them.
+- From the main agent's audit (2026-12-11), not fixed: Partially repaired outputs after a bit flip with U+FFFD inside an attribute or element name (7; saxes accepts them, expat does not, LibreOffice opened the 4 tried); 4 of 312 Repaired outputs after a zero run keep the rest of a cut tag as text; when the head is damaged and the body is found by the raw search, the header and footer lines are lost.
+- Damage that leaves the XML well-formed (a block dropped at tag boundaries, a changed letter) is still No problems or Repaired with nothing to say otherwise: 5 of 73 damaged files in Ship's audit. Without a checksum there is no signal.
 - The ppt-derived presentations have little text (median 5 words) and their body starts at 98%, so their failures are mostly files with nothing to save; the text and spreadsheet sets are the ones to read.
 
 ## R5: memory and time at the size limits

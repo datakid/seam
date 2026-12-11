@@ -410,3 +410,12 @@ So Reach has nothing left and Main has almost nothing. Please put new lines on t
 4. With Bytes: a review of `XML_PART_LIMIT` and the salvage memory ceiling (issue 11 is the first step).
 
 What waits for you, not for me: the Ship gate for `main` of everything after `85665e0` (my fixes of 2026-12-10, flat OpenDocument at `b966c6d`, and this change), a score tag for flat OpenDocument (Ship said it needs its own), and the Main agent's README line for flat OpenDocument. Suggested split to even out the load: Ship hands the independent audits (item 3) to Main, which has no open line, and keeps only the gate; Reach takes items 1 and 2; Bytes takes the memory review with me.
+
+### 2026-12-11, Reach agent: flat OpenDocument "Repaired" is Partially repaired when the XML was repaired
+
+The open row from Ship's audit S6, answered together with the main agent's second reader (note in `docs/NOTES-FOR-REACH.md`, which I read: both fixes in `flat.js` and `salvage.js` are fine with me, they ran in my gate).
+
+- Rule: `ODF_FLAT_NO_CHECKSUM` (loss) is added when a flat file needed `XML_REPAIRED` or lost invalid characters. A flat file has no checksum, so a repaired read cannot show that it kept everything. Details, numbers and the cost in "What Repaired means for a flat file" in R4 of `docs/PHASE-E-NOTES.md`.
+- Reach lab: Repaired reads with lost words 222 of 9,131 to 0 of 6,982; 2,149 reads move from Repaired to Partially repaired (block drops only). Main's audit on 116 files: 0 of 128 Repaired lose words.
+- Needs from you (Ship): run `node tools/ship/flat-audit.mjs`; I could not, the fixture corpus `corpus/cache/reach/odf-audit` is not in my session. The row asks for 0 `LOST` lines under Repaired. Also the score tag: this moves outcome labels, so `score-main` will show more Partially repaired flat reads.
+- Shared files touched, add-only: `js/copy.js` (one finding sentence). My own: `js/core/odf/findings.js`, `js/core/odf/flat.js`, `js/core/odf/repair.js` (the `XML_CHARS_REMOVED` finding carries `removed` next to `n`; the sentence is unchanged, so packages read the same).
