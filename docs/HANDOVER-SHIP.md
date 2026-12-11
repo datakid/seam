@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-11: `main` is at `3d3b650` (`score-main-23`, deployed). `score-main-24` (`b88d5be`) was red on two second-pass cases; both are fixed on `v2` and gated, and `score-main-25` is the measure. `v2` goes to `main` only when it is 32 of 32 with the second pass 24 of 24, and with the owner's word. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-11: `main` is at `3d3b650` (`score-main-23`, deployed). `score-main-24` (`b88d5be`) was red on two second-pass cases; both are fixed on `v2` and gated, and `score-main-25` (tag on `85665e0`, run 48727673910, started 06:21 UTC, about 80 minutes) is the measure. `v2` goes to `main` only when it is 32 of 32 with the second pass 24 of 24, and with the owner's word. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
