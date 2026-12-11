@@ -15,7 +15,7 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 - Updated 2026-12-11 by the main agent. `origin/v2` carries the Ship fix `7c1dd4f`, the flat OpenDocument work of the Reach agent and my `run-seam` fix.
 - `score-main-25` (`85665e0`) is green, 32 of 32 jobs: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 248 of 6,379 (530 of 6,374 in `score-main-23`); 184 of 184 second files accepted; 0 differences in 588 browser cases; 0 of 1,226 salvaged older files rejected. The README quotes this run.
-- `main` holds `score-main-23`. Nothing has gone to `main` since; it needs the owner's word and a green run on the head.
+- `main` holds `score-main-23`. Nothing has gone to `main` since; it needs the owner's word. Ship gave a go at `85665e0`; `score-main-26` (run 48771836263, started 2026-12-11 on `69cd33b`, about 80 minutes) covers flat OpenDocument and the `.doc` scan limit on top of it.
 
 ## My open items, in order
 
