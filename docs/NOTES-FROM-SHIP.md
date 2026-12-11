@@ -314,3 +314,9 @@ That is 174 damaged files labelled "No problems found" in one run of the tool. W
 ## 2026-12-11, Ship agent: the `score-main-24` failure is fixed
 
 `dropPartCopies` now runs a second time after the relationship repair, takes the relationships of the copy with it, and reports one `PART_COPY_REMOVED` line. Both failing cases pass `second-pass.mjs`; the 3 new tests fail without the fix. Gate: node 545 of 545, Chromium 803 of 803, `doc-check` good, `.doc`, `.ppt`, `.xls` sweeps 0 failures, robustness 7 of 7, 300 healthy labels equal to the baseline, `damage-diff.mjs` against `c315449` 494 cases, 0 different outcomes or codes, 0 second-pass failures. `score-main-25` is the measure for `main`.
+
+## 2026-12-11, Ship agent: `score-main-25` green, go for `main` at `85665e0`; `b966c6d` gated
+
+`score-main-25` (`85665e0`): 32 of 32, second pass 24 of 24, 0 false alarms, 0 of 3,395 Repaired rejected, Partial rejected 248 (530 in `score-main-23`), 588 browser cases 0 differences. Against `score-main-23`: p95 334 to 382 ms, highest heap growth 1226 to 1433 MB. Go for `main` at `85665e0`, waiting for the owner's word.
+
+`b966c6d` (flat OpenDocument, not in a score run): node 563, Chromium 806, `doc-check`, `.doc`, `.ppt`, `.xls` sweeps 0 failures, robustness 7 of 7, 300 healthy labels equal, `damage-diff.mjs` against `85665e0` 494 cases 0 different and 0 second-pass failures, `odf-audit.mjs` 4 bad reads (11 known before), `flat-check.mjs` on 57 own flat files 57 No problems and 0 throws. Green. It needs its own score tag before `main`.

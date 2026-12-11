@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-11: `main` is at `3d3b650` (`score-main-23`, deployed). `score-main-24` (`b88d5be`) was red on two second-pass cases; both are fixed on `v2` and gated, and `score-main-25` (tag on `85665e0`, run 48727673910, started 06:21 UTC, about 80 minutes) is the measure. `v2` goes to `main` only when it is 32 of 32 with the second pass 24 of 24, and with the owner's word. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-11: `main` is at `3d3b650` (`score-main-23`, deployed). `score-main-25` (`85665e0`) is green, 32 of 32 with the second pass 24 of 24: go for `main` given, waiting for the owner's word. The head of `v2` (flat OpenDocument and the README figures, `56b4524`) is gated locally but has no score run. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -23,8 +23,8 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Read `score-main-25`; on red, take the failing cases from the release assets (`property.txt`, `shard-N-property.txt`).
-2. On green, give the go for `main` and ask the owner.
+1. Ask the owner: `85665e0` to `main` now, or `score-main-26` on the `v2` head first.
+2. Gate the ladder rung when Bytes pushes it.
 3. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
 4. Owner only: screen reader test, Safari run, live site check.
 
