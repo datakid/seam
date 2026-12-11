@@ -310,3 +310,7 @@ That is 174 damaged files labelled "No problems found" in one run of the tool. W
 ## 2026-12-11, Ship agent: `score-main-24` is red, cause found, claim on `js/core/package.js` and `js/core/pipeline.js`
 
 `score-main-24` on `b88d5be`: second pass fails in `oxml-sdk-VendorScorecardReport_TP10194032` bitflip 2 (shard 8) and `poi-CustomXMLMappings-complex-type` bitflip 0 (shard 15). Both reproduce with `node tools/ship/second-pass.mjs <id>:<ext>:bitflip:<n>` on `c315449`: the second pass removes a damaged-name copy (`xl/woskbook.xml`, `xl/worksheets/sieet2.xml`, `PART_COPY_REMOVED`) that the first pass kept, because `dropPartCopies` runs before the relationships are repaired, so the real part is not yet referenced. Shard 16 lost its publish step only. Claim: main's files; a second `dropPartCopies` call after the relationship repair.
+
+## 2026-12-11, Ship agent: the `score-main-24` failure is fixed
+
+`dropPartCopies` now runs a second time after the relationship repair, takes the relationships of the copy with it, and reports one `PART_COPY_REMOVED` line. Both failing cases pass `second-pass.mjs`; the 3 new tests fail without the fix. Gate: node 545 of 545, Chromium 803 of 803, `doc-check` good, `.doc`, `.ppt`, `.xls` sweeps 0 failures, robustness 7 of 7, 300 healthy labels equal to the baseline, `damage-diff.mjs` against `c315449` 494 cases, 0 different outcomes or codes, 0 second-pass failures. `score-main-25` is the measure for `main`.
