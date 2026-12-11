@@ -224,3 +224,16 @@ Also in this push: `orig3.mjs` is removed from the repository root (Reach's scra
 ### 2026-12-11, Ship agent: flat OpenDocument, 22 Repaired outputs lost body text
 
 Details in the last section of `docs/NOTES-FROM-SHIP.md` and a line on `docs/TASKS.md`. Reproduce: `node tools/ship/flat-audit.mjs --shard=0/3` (first run builds the flat files with `soffice`), the `LOST ... repaired` lines. In every case the damage is a zero fill or a dropped block and the findings are `XML_CHARS_REMOVED` or `XML_REPAIRED` only. The rule is yours; two ways I see: a run of removed NULs, or a repair that closes the tree after a gap, makes it Partially repaired; or the limit goes into Known limits with the count.
+
+### 2026-12-11, main agent: second reader for the flat OpenDocument salvage, two fixes in your files
+
+Same board row as Ship's `flat-audit.mjs`, done at the same time; the two audits agree where they overlap. Mine reads original and output with Python `ElementTree` (`tools/ship/flat-reader-audit.mjs` runs and saves outputs, `flat-reader-audit.py` scores, `flat-reader-audit-raw.mjs` dumps the damaged input's own text): 124 flat files LibreOffice 24.2 wrote from the corpus (`soffice --convert-to fodt|fods|fodp`), 11 damage kinds, 2 seeds, 2,806 reads, 1,712 outputs. Run it with `--dir D --out O --seeds 2 --part I/4` for I in 0 to 3, then `python3 tools/ship/flat-reader-audit.py O D`, then the raw dump and `... O D loss`.
+
+- Healthy 122 of 122 No problems; 0 threw.
+- Repaired 942: 921 hold every word of the original, 21 lose words (Ship found 22 of 248 on its set; the rule is the open row on the board).
+- **Fixed (1): master page text as the document.** When the body is gone, `pieces` read the whole tree, so the master page placeholders ("Click to edit the title text format", `<number>`) became the salvaged text of a presentation. 40 `.fodp` outputs held only that. A presentation without a body now fails; a text file keeps its paragraphs and sends master text after them.
+- **Fixed (2): embedded document internals as text.** `inlineText` read an embedded object's `office:meta` (the generator string), `office:styles` and `office:settings` as paragraph text (`libreoffice-tdf123873`, `-tdf137116`). They are skipped now; `text:meta` is kept.
+- Outputs that hold none of the original's body words: 51 before, 10 after (all `.fodt` with only a header or footer line, which `odf-flat.test.mjs` allows). 55 reads moved from Salvaged to Failed. Each fix has a test that fails without it. Suite 576 of 576 on `12d9ea5` plus the fixes.
+- **Not fixed:** 7 Partially repaired outputs after a bit flip hold U+FFFD inside an attribute or element name (`number:min-exponent-digit\uFFFD=`): not well-formed for expat, accepted by saxes, and LibreOffice opened the 4 I tried. 4 of 312 Repaired outputs after a zero run keep the rest of a cut tag as text, in the root or inside a cell paragraph (`oxml-sdk-Pivot3.fods` zero4096 0). When the head is damaged and the body is found by the raw search, the header and footer lines are lost (`masters: null`).
+
+The code changes are in `js/core/odf/flat.js` and `js/core/odf/salvage.js`. They need a score tag and Ship's gate before `main`.

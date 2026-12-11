@@ -494,3 +494,15 @@ test('odf: a damaged namespace name in the manifest is restored', async () => {
   const manifest = strFromU8((await assertVerified(result))['META-INF/manifest.xml']);
   assert.match(manifest, /xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1\.0"/);
 });
+
+test('odf: the text of an embedded document leaves out its metadata, settings and styles, and keeps text:meta', () => {
+  const xml = '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><office:body><office:text>'
+    + '<text:p>Before <draw:frame><draw:object><office:document-content><office:meta><meta:generator>Generator/1.0 Build-2</meta:generator></office:meta><office:styles><style:style>style words</style:style></office:styles><office:body><office:chart>chart words</office:chart></office:body></office:document-content></draw:object></draw:frame> after</text:p>'
+    + '<text:p>Marked <text:meta>kept words</text:meta> end</text:p>'
+    + '</office:text></office:body></office:document-content>';
+  const lines = paragraphsOf(xml);
+  assert.equal(lines.length, 2);
+  assert.ok(!lines[0].includes('Generator') && !lines[0].includes('style words'));
+  assert.ok(lines[0].includes('Before') && lines[0].includes('chart words') && lines[0].includes('after'));
+  assert.equal(lines[1], 'Marked kept words end');
+});

@@ -1,4 +1,4 @@
-import { parseTree, documentElement, localName, elementChildren, getAttrLocal, decodeEntities, escapeText, escapeAttr } from '../xml-repair.js';
+import { parseTree, documentElement, localName, prefixOf, elementChildren, getAttrLocal, decodeEntities, escapeText, escapeAttr } from '../xml-repair.js';
 import { encodeUtf8 } from '../xml-clean.js';
 import { writeOdf } from './write.js';
 import { odfMime } from './identify.js';
@@ -32,6 +32,8 @@ function visit(root, onElement) {
 }
 
 const FIELDS = new Set(['page-number', 'page-count', 'page-continuation', 'sheet-name', 'date', 'time', 'file-name', 'title', 'subject', 'creator', 'initial-creator', 'print-date', 'print-time', 'author-name', 'author-initials', 'chapter', 'variable-get', 'user-defined']);
+const NON_TEXT = new Set(['note', 'annotation', 'binary-data', 'settings', 'scripts', 'font-face-decls', 'styles', 'automatic-styles']);
+const isOfficeMeta = (node) => localName(node.name) === 'meta' && prefixOf(node.name) !== 'text';
 const MASTER_PARTS = new Set(['header', 'footer', 'header-left', 'footer-left', 'header-first', 'footer-first']);
 
 function inlineText(node, into, fields) {
@@ -50,7 +52,7 @@ function inlineText(node, into, fields) {
       else if (local === 'tab') into.push('\t');
       else if (local === 'line-break') into.push('\n');
       else if (fields && FIELDS.has(local)) fields.seen = true;
-      else if (local !== 'note' && local !== 'annotation' && local !== 'binary-data') stack.push([child.children, 0]);
+      else if (!NON_TEXT.has(local) && !isOfficeMeta(child)) stack.push([child.children, 0]);
     }
   }
 }

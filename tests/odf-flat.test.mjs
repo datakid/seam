@@ -133,3 +133,20 @@ test('flat odf: a spreadsheet whose cells cannot all be read is salvaged as text
   const content = strFromU8(unzipSync(result.output.bytes)['content.xml']);
   for (const word of (sheet.match(/<text:p>([^<]+)<\/text:p>/g) || []).map((p) => p.replace(/<[^>]+>/g, '')).join(' ').split(/\s+/).filter(Boolean)) assert.ok(content.includes(word), word);
 });
+
+test('flat odf: a presentation whose body is gone is not salvaged from its master page text', async () => {
+  const text = flatXml('presentation', { header: 'Click to edit the title text format' });
+  const result = await run(strToU8(text.slice(0, text.indexOf('<office:body>'))), 'a.fodp');
+  assert.equal(result.outcome, 'failed');
+  assert.equal(result.output, null);
+});
+
+test('flat odf: a text file whose body start is lost keeps the paragraphs and leaves out styles and metadata', async () => {
+  const text = flatXml('text', { header: 'Header words stay here' });
+  const wrecked = text.replace('<office:body>', '').replace('</office:body>', '');
+  const result = await run(strToU8(wrecked));
+  assert.ok(result.output, result.outcome);
+  const kept = result.output.name.endsWith('.fodt') ? strFromU8(result.output.bytes) : strFromU8(unzipSync(result.output.bytes)['content.xml']);
+  assert.ok(kept.includes('First paragraph of the test document.'));
+  assert.ok(!kept.includes('seam-test'));
+});

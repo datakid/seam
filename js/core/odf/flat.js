@@ -70,6 +70,18 @@ function familyFromBody(root) {
 }
 
 const wrap = (node) => (node ? serializeTree({ children: [node] }) : null);
+
+const NON_BODY = new Set(['settings', 'scripts', 'font-face-decls', 'styles', 'automatic-styles', 'master-styles']);
+const isNonBody = (node) => node.type === 'el' && (NON_BODY.has(localName(node.name)) || (localName(node.name) === 'meta' && prefixOf(node.name) !== 'text'));
+
+function dropNonBody(root) {
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    node.children = node.children.filter((child) => !isNonBody(child));
+    for (const child of node.children) if (child.type === 'el') stack.push(child);
+  }
+}
 const BODY_START = /<(?:[\w.-]+:)?body[\s>]/;
 
 function pieces(raw) {
@@ -79,7 +91,10 @@ function pieces(raw) {
   const at = raw.search(BODY_START);
   const tail = at > 0 ? parse(repairXml(raw.slice(at)).text) : null;
   if (tail) return { content: serializeTree(tail.tree), masters: null, family: familyFromBody(tail.root) };
-  return { content: fixed ? serializeTree(fixed.tree) : null, masters: null, family: null };
+  if (!fixed) return { content: null, masters: null, family: null };
+  const masters = wrap(findLocal(fixed.root, 'master-styles'));
+  dropNonBody(fixed.root);
+  return { content: serializeTree(fixed.tree), masters, family: null };
 }
 
 const COVERAGE = 0.8;
