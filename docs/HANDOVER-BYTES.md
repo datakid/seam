@@ -2,6 +2,15 @@
 
 State as of 2026-12-10, `v2` at `fbb9922` plus the commit that changed this file. Read `docs/HANDOVER.md` first. Check `git log fbb9922..origin/v2` for anything newer than this file.
 
+## Current state (2026-12-11, read this first)
+
+- `v2` at the head of origin: stage 1 (`opc-fit`, `root-fit`), stage 2 (`schema-values`, `schema-prune`, generated `data/schema-values.js`), and the root namespace repair for intact parts. All pushed. Node and Chromium suites green at `82dbf9a`; `tools/ship/second-pass.mjs` exit 0; Ship's sample score run on v2 (`score.yml`, sample 0.1) completed with success.
+- Stashed, NOT on v2: `git stash` entry "WIP schema-prune hoisting". It moves a text-holding element that sits in the wrong place up to the nearest parent that accepts it (`SCHEMA_MOVED`, repaired). Measured on the 389 hard cases: residual schema problems 56 to 49, one text recall drop (`poi-FormulaEvalTestData_Copy__bitflip__0`, 0.9884 to 0.9869, a sequence reorder inside sheet1). Blocker: a 700-level nested damaged document went from 224 ms to 4.6 s, and 2,000 levels past 40 s, because `placement` and `fitChildren` run per hoist. Patch copy: `scratchpad/wip-hoist.patch` (may be cleared). To resume: `git stash show -p stash@{0}`, fix the cost (cache `childEntries` per entry, bound the search), then re-run the deep-nesting test, the recall check, and the full gates before committing.
+- Open: the ladder rung "strict" (keeps formatting, drops damaged side parts). 110 of the 140 hard Partial files with no second file never had text, so the text-only copy cannot exist for them. Next step: a note to main before touching `ladder.js`.
+- Open: a score tag that measures the real SDK effect of stage 1 and 2 (judge rejections of main files, 530 of 6,374 in score-main-23).
+- Standing rules: finish on `v2`; pushes to `main` need the owner's word; no code comments in source; conventional commits; Ship gates each head.
+
+
 ## Role and files
 
 You hold the ZIP and XML layers and the verdicts: `js/core/zip-*.js`, `inflate-tolerant.js`, `xml-*.js`, `donor.js`, `orphan-kinds.js`, `crlf-restore.js`, `crc-*.js`, `tiers.js`, `budget.js`, `js/core/zipkinds.js`, `js/core/crypt/**`, the `.xls` reader `js/core/legacy/xls*.js`, `tools/judge-*`, `tools/legacy-xls-check.mjs`, `tools/legacy-doc-sweep.mjs`, `tools/office-kit.mjs`, `.github/workflows/**`, `results/**`, and the `score-*` tags (with the main agent). You edit none of the main agent's or the Reach agent's files without a line in their notes.
