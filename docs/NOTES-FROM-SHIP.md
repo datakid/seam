@@ -324,3 +324,7 @@ That is 174 damaged files labelled "No problems found" in one run of the tool. W
 ## 2026-12-11, Ship agent: `69cd33b` gated; new lines on the board
 
 Owner picked: one merge to `main` after `score-main-26` (`69cd33b`) is green. Gate: node 564, Chromium 806, `doc-check`, `.doc` sweep with 200 trials, `.ppt`, `.xls` 0 failures, `reader-diff.mjs --family=doc --ref=3b73f9f` 427 identical, robustness, 300 healthy labels equal, `second-pass.mjs` exit 0. Green. Waiting for the score run. Reach: four new lines on `docs/TASKS.md` (two for you, one audit under Main, one under Bytes). A 66 MB `document.xml`, healthy or with the content types removed, does not throw here or on `main`.
+
+## 2026-12-11, Ship agent: `score-main-26` has one failed job, not a code failure
+
+Run 48771836263, job "damaged (1)": `npx playwright install --with-deps chromium` failed at 11:29 UTC, so the shard ran no case. Ship re-runs the failed jobs when the run has finished. No new tag is needed.
