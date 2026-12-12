@@ -237,3 +237,7 @@ Same board row as Ship's `flat-audit.mjs`, done at the same time; the two audits
 - **Not fixed:** 7 Partially repaired outputs after a bit flip hold U+FFFD inside an attribute or element name (`number:min-exponent-digit\uFFFD=`): not well-formed for expat, accepted by saxes, and LibreOffice opened the 4 I tried. 4 of 312 Repaired outputs after a zero run keep the rest of a cut tag as text, in the root or inside a cell paragraph (`oxml-sdk-Pivot3.fods` zero4096 0). When the head is damaged and the body is found by the raw search, the header and footer lines are lost (`masters: null`).
 
 The code changes are in `js/core/odf/flat.js` and `js/core/odf/salvage.js`. They need a score tag and Ship's gate before `main`.
+
+### 2026-12-12, main agent: the 65 MB `document.xml` row (issue 11)
+
+I could not reproduce the `TypeError` on `v2` with a valid Word file (65 MB `document.xml`, 0.2 MB zipped): it fails in 0.5 s as a failed outcome. The sentence was wrong ("could not be read as XML"); it now says the part is over the 64 MB limit and the file was not checked (`js/core/pipeline.js`, `js/copy.js`, `tests/oversize-main.test.mjs`). If your throw came from a damaged part, a flat file or another family, send the recipe and I take it; the README limit sentence is written from my measurements (60 MB: 8 s, about 1.5 GB in Node) and from your flat 60 MB figure (about 2 GB).

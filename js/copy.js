@@ -164,6 +164,7 @@ export const copy = {
     noMaster: 'No readable slide master remains.',
     noLayout: 'No readable slide layout remains.',
     mainBroken: 'The main document part could not be read as XML.',
+    mainTooLarge: (mb, limit) => `The main document part is ${mb} MB, over the ${limit} MB that Seam checks, so this file was not checked. It may be fine. The original is unchanged.`,
     internal: 'Seam hit an unexpected error while processing this file. The original is unchanged.',
     timeout: 'Processing took longer than 120 seconds and was stopped. The original is unchanged.'
   },

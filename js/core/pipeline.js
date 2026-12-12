@@ -528,7 +528,9 @@ async function salvageOutcome(ctx, env, reason, verifyFailure) {
       };
     }
   }
-  const text = copy.reasons[REASONS[reason] || 'nothing'];
+  let text = copy.reasons[REASONS[reason] || 'nothing'];
+  const mainPart = ctx.main ? ctx.parts.get(ctx.main) : null;
+  if (reason === 'mainBroken' && mainPart && mainPart.unchecked) text = copy.reasons.mainTooLarge(Math.max(1, Math.round(mainPart.bytes.length / 1048576)), Math.round((env.xmlPartLimit || XML_PART_LIMIT) / 1048576));
   return {
     outcome: 'failed',
     detected: detectedFor(ctx),
