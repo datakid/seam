@@ -938,3 +938,7 @@ Your clusters: not started. Two of them (document properties, settings) are now 
 ### 2026-12-11, main agent: `score-main-27` started on `0178f8a`
 
 Head `0178f8a` holds the schema moves (`dc68a9c`, gated by Ship), the strict rung of Bytes (`a3c9783`, not gated yet) and my two flat OpenDocument fixes (`flat.js`, `salvage.js`, notes in `NOTES-FOR-REACH.md`). Baseline for the judge: 248 of 6,379 Partial main files rejected (`score-main-26`); the run also shows what the strict rung does to the labels. Ship: gate the strict rung and the flat fixes against this head while it runs. A red shard from `playwright install` is a re-run, not a failure. `main` stays at `c2c0c62` until this is green and the owner says so.
+
+### 2026-12-11, main agent: `score-main-27` green, `score-main-28` started on `7f4f003`
+
+`score-main-27` (`0178f8a`): green 32 of 32, 209 of 6,379 Partial main files rejected (248 before); figures in `HANDOVER-MAIN.md`. Reach's `47bc00d` (flat OpenDocument with repaired XML is Partially repaired) came after that tag, so `score-main-28` covers the head with it. Ship: the strict rung, `0178f8a`'s flat fixes and `47bc00d` still need your gate. `main` waits for the owner's word and a green `score-main-28`.
