@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { extractText, recall } from './text-extract.mjs';
 import { loadManifest, cachePath } from './corpus-fetch.mjs';
 import { reachStats, reachLines, reachProblems } from './lib/reach-section.mjs';
-import { keptSources, sdkJudgement, sdkBlind, judgeVerdict, hasVerdict } from './lib/judge-verdict.mjs';
+import { keptSources, sdkJudgement, sdkRejects, sdkBlind, judgeVerdict, hasVerdict } from './lib/judge-verdict.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -191,12 +191,14 @@ for (const damagedDir of damagedDirs) {
     if (extraFile) {
       const key = extraFile.replace(/\.[^.]+$/, '');
       const extraLo = loOut[key] ? { load: loOut[key].load } : null;
-      const extraSdk = oxml[key] ? { opens: oxml[key].opens, errors: oxml[key].errors } : null;
-      const rejected = (extraLo && extraLo.load === false) || (extraSdk && (extraSdk.opens === false || extraSdk.errors > 0));
+      const extraJudgement = oxml[key] ? sdkJudgement({ opens: oxml[key].opens, errors: oxml[key].errors, sample: oxml[key].sample }, originals) : null;
+      const extraSdk = extraJudgement ? { opens: extraJudgement.opens, errors: extraJudgement.errors, baselineErrors: extraJudgement.baselineErrors } : null;
+      const rejected = (extraLo && extraLo.load === false) || (extraJudgement && sdkRejects(extraJudgement));
+      const inherited = Boolean(extraJudgement && !sdkRejects(extraJudgement) && (extraJudgement.opens === false || extraJudgement.errors > 0));
       const judgedExtra = Boolean(extraLo || extraSdk);
       const extraRecall = recall(pristine, tokensOfFile(join(damagedDir, 'outputs', extraFile)));
       const row = rows[rows.length - 1];
-      offers.push({ file: id, family: c.family, kind: c.kind, primaryRejected: row.rejectedBy.length > 0, primaryJudged: row.judged, primaryRecall: row.textRecall, extraJudged: judgedExtra, extraRejected: Boolean(rejected), extraLo, extraSdk, extraRecall: Math.round(extraRecall * 1000) / 1000 });
+      offers.push({ file: id, family: c.family, kind: c.kind, primaryRejected: row.rejectedBy.length > 0, primaryJudged: row.judged, primaryRecall: row.textRecall, extraJudged: judgedExtra, extraRejected: Boolean(rejected), extraInherited: inherited, extraLo, extraSdk, extraRecall: Math.round(extraRecall * 1000) / 1000 });
     }
   }
 }
@@ -251,6 +253,7 @@ const offerStats = {
   offered: offers.length,
   extraJudged: offers.filter((o) => o.extraJudged).length,
   extraAccepted: offers.filter((o) => o.extraJudged && !o.extraRejected).length,
+  extraInherited: offers.filter((o) => o.extraInherited).length,
   primaryRejected: offers.filter((o) => o.primaryJudged && o.primaryRejected).length,
   rejected: offers.filter((o) => o.extraRejected).length,
   rescued: offers.filter((o) => o.primaryJudged && o.primaryRejected && o.extraJudged && !o.extraRejected).length,
@@ -486,7 +489,7 @@ md.push(`Outputs labelled Partially repaired that a judge rejects (tracked, not 
 md.push('');
 md.push('## 3b. Second offer for Partial results');
 md.push('');
-md.push(`Partial results: ${offerStats.partial}. With a second, clean text file offered: ${offerStats.offered}. Judged: ${offerStats.extraJudged}; accepted by every judge that ran: ${offerStats.extraAccepted}.`);
+md.push(`Partial results: ${offerStats.partial}. With a second, clean text file offered: ${offerStats.offered}. Judged: ${offerStats.extraJudged}; accepted by every judge that ran: ${offerStats.extraAccepted}, of which ${offerStats.extraInherited} carry Open XML SDK errors that their source file has as well, and no more.`);
 md.push('');
 md.push(`Partial results whose main file a judge rejects and that have a second file: ${offerStats.primaryRejected}. Of those, the second file is accepted: ${offerStats.rescued}; rejected too: ${offerStats.stillRejected}.`);
 md.push('');
