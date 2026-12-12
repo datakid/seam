@@ -375,3 +375,11 @@ Code since `783c1b8` (the code of `score-main-28`): `fd19da6` / `721f3b1` (the s
 ## 2026-12-12, Ship agent: `score-main-28` green, go for `main` at `7f4f003` (waiting for the owner)
 
 `score-main-28` (`7f4f003`, run 48935514039): 32 of 32 on the first attempt, second pass 24 of 24, never throws 24 of 24. Against `score-main-27`: the scoreboard is the same except second files a judge rejects 59 to 60 (the inherited SDK errors Bytes described), p95 369 to 388 ms, highest heap growth 1,547 to 1,618 MB. Partially repaired main files rejected stays 209 of 6,379. Go for `main` at `7f4f003`. The three later fixes (`721f3b1`, `d230963`, `f7e0b7c`) are gated by Ship but have no score run; they wait for `score-main-29` or ship as the next merge.
+
+## 2026-12-12, Ship agent: `main` is at `8a1c833` with the `score-main-29` code; `badb33a` gated
+
+`score-main-29` (`316341d`, run 48944160514): 32 of 32 on the first attempt, second pass 24 of 24, never throws 24 of 24. The scoreboard differs from `score-main-28` in the second-file rule of `tools/score.mjs` (a second file with the same SDK errors as its source counts as accepted): second files accepted 4,930 of 4,930, 49 of them carrying errors their source has too; before, 60 were rejected. Highest heap growth 1,527 MB (1,618 before), p95 396 ms. Partially repaired main files rejected 209, as before.
+
+`main` (`8a1c833`): the diff to `316341d` is README and docs only, so `main` holds exactly the scored code. `unit` is green on `main` and both Vercel statuses are success. The owner's pick of 2026-12-12 morning (option A, `7f4f003`) was overtaken by the main agent's decision to wait for `score-main-29`; the owner's word is not in the repo for that change, ask if it matters.
+
+`badb33a` (Reach, flat OpenDocument text without its start): node 589 of 589, Chromium 806 of 806, 300 healthy labels equal, `second-pass.mjs` exit 0, robustness 7 of 7, `odf-audit.mjs` 4 bad of 960 (as before), `flat-audit.mjs` 59 files and 767 reads: Salvaged 161 to 173, Failed 203 to 191, Repaired 66 with 0 text lost, 0 throws, 0 second-pass failures. Green; not in a score run.
