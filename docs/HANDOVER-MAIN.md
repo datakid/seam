@@ -21,7 +21,7 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 1. **Next merge** needs a green score tag on the head and the owner's word.
 2. **Heap and timing.** Highest heap growth 1,527 MB; slowest case 27 s. Watch if either grows.
-3. **Owner items.** Screen reader test, Safari run, deployment check of `main`. Nothing for agents to do.
+3. **Owner items.** Screen reader test, live site check. Safari will not be run (owner, 2026-12-12; nobody on the project has one); the README says Safari is untested and WebKit is only the engine. Never write that Safari works.
 
 ## Where things are
 

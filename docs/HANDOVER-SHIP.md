@@ -27,7 +27,7 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 2. Gate whatever Bytes or Reach push next: `damage-diff.mjs --ref=<old head>`, `strict-audit.mjs`, `flat-audit.mjs`, `odf-audit.mjs`.
 3. Bytes' open item: 59 simplified copies with one SDK error in a kept part.
 4. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
-5. Owner only: screen reader test, Safari run, live site check. The Mac Office check is closed: the owner has no Mac Office.
+5. Owner only: screen reader test, live site check. No Safari run will happen (owner, 2026-12-12); the README says Safari is untested. The Mac Office check is closed: the owner has no Mac Office.
 
 ## Sandbox facts that cost time
 

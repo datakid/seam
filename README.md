@@ -57,7 +57,7 @@ Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FA
 | `package`, `xlsx-rules`, `notes-rule`, `large-part`, `ladder`, `salvage`, `pipeline`, `preview`, `tiers` | The Word, Excel and PowerPoint rules; parts over 64 MiB; the second offer; text salvage; the corruption matrix C1 to C18 across docx, xlsx and pptx; the preview and exports; verification tiers |
 | `offline` (node), `app-imports` (node), `comments` (node), `judge-verdict` (node), `reach-section` (node), `damage` (node), `text-extract` (node), `descendants` (node), `deep-nesting` (node), `fetch-retry` (node) | The service worker against the real files; imports in `js/`; no code comments; the scoring rules for judge results; the damage lab; the text extractor; XML 20,000 levels deep, healthy and cut; the retry of the downloads in the CI checks |
 
-The tests run in Chromium locally, and in Chromium, Firefox and WebKit in CI (the `unit` workflow, Playwright). Safari itself was not run.
+The tests run in Chromium locally, and in Chromium, Firefox and WebKit in CI (the `unit` workflow, Playwright). Playwright's WebKit is an engine build, not Safari. Safari has never been run: not by the agents, not by the owner, and nobody on the project has one to test in. Seam targets Safari (PLAN.md item 19) and does not claim that it works there.
 
 ## Evidence and development tooling
 
@@ -174,6 +174,7 @@ Departures from PLAN.md, with the reason for each.
 24. **Older PowerPoint files.** `js/core/legacy/` reads the text of an older .ppt presentation and writes it into a new .pptx. It repairs nothing in the original, reads only the latest of the saves a file may hold, and the new file passes the same structural verification as any other output (tier 1). Layout, images, formatting, notes, footers and dates are not kept. A password-protected .ppt is detected and not opened. Checked here against 220 real files from Apache POI and LibreOffice test data: 157 give a new .pptx and every one loads in LibreOffice; for the 148 files that LibreOffice also reads, the median text recall against its own conversion is 1.0 and 134 match exactly. A file saved as PowerPoint 95 and 97 together is read from its PowerPoint 97 copy; a pure PowerPoint 95 file is named as such and not read.
 25. **OpenDocument files.** `js/core/odf/` repairs the package of an .odt, .ods, .odp or .odg (and their templates): the `mimetype` entry, the manifest and its media types, references to files that are gone, with signatures kept only when only the container changed. When the package cannot be rebuilt it writes the text into a new document. Encrypted OpenDocument is Not supported. Salvage of a presentation or drawing becomes a text document.
 26. **Older Word and Excel files.** `js/core/legacy/doc.js` and `xls.js` read the text of a .doc or the cells of an .xls and write them into a new .docx or .xlsx, labelled Salvaged text. A compound file with extra data in front or a destroyed header is read again (`CFB_PREFIX_DATA`, `CFB_HEADER_REBUILT`).
+27. **Safari is a target that was never tested.** PLAN.md item 19 names Safari among the target browsers. It was never run: nobody on the project has Safari, and the owner confirmed on 2026-12-12 that none will be run. Only Playwright's WebKit engine is tested (Known limits).
 
 ## Known limits
 
@@ -199,12 +200,14 @@ Departures from PLAN.md, with the reason for each.
 - A text-mode transfer that added a carriage return before every line feed can leave a file Partially repaired when it lost several of those carriage returns inside a large media entry (a big PNG, for example): the entry's 32-bit CRC cannot say where inside it the missing bytes belong, so Seam does not guess and keeps the CRC finding. 45 of 954 `crlf` cases end Partially repaired in `score-main-21`; the one analysed, `poi-LIBRE_OFFICE-100610-0`, is a PNG made mostly of stored blocks, and a larger search budget does not recover it.
 - Nothing caps the expanded size of a non-XML part (an XML part stops at 64 MiB). A 410 KB file holding a 400 MB zero-filled image was read in 4.6 s with a 419 MB output and a peak of 950 MB in Node; cut in half it ended Partially repaired at 1.4 GB. A real file with large media is not affected by this.
 - Offline use needs the app to be served over HTTPS.
+- Safari is untested. The WebKit engine passes the browser suite in CI (0 differences from Chromium and Firefox in the 588 cases of the score run), which is evidence about the engine and not about Safari: Safari's own storage, file handling, service worker and memory limits were never exercised, and the app has never been opened in it.
+- Microsoft Office for Mac is untested. The nine-file Office check was made on Windows only.
 
 ## Remaining work
 
 - Phase E is built. `docs/PHASE-E-NOTES.md` says what each part does not do.
 - Manual verification in Office beyond the nine files already reported (below).
-- Run the suite in Safari.
+- Not planned: running the suite or the app in Safari, or in Microsoft Office for Mac. Nobody on the project has either, so both stay untested and the documents say so.
 
 ## Manual verification in Office
 

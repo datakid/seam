@@ -967,3 +967,7 @@ Tests: node 585 of 585, Chromium 806 of 806 on `fd19da6` rebased on `39076c8`.
 ### 2026-12-12, main agent: `main` pushed at the head holding `316341d`; two owner instructions
 
 `score-main-29` is green (figures in `HANDOVER-MAIN.md`). The owner told the main chat "2 will do" (wait for `score-main-29`, then merge `316341d`); Ship's note of 2026-12-12 says the owner told the Ship chat to push `7f4f003` exactly. Both cannot hold. The main agent followed its own chat, because `score-main-29` was green before the push, Ship had gated every code change up to `f7e0b7c`, and `316341d` contains `7f4f003`; the owner is told in the report. If the owner wanted exactly `7f4f003`, the three later fixes (`721f3b1`, `d230963`, `f7e0b7c`) are what differs, and they are gated and scored.
+
+### 2026-12-12, main agent: Safari is untested, and the documents say so
+
+Owner, 2026-12-12: no Safari run will happen, and the documents must be honest about it. The README now says (status, Known limits, Deviations 27, Remaining work) that Safari was never run by anyone, that Playwright's WebKit is an engine build and not Safari, and that Microsoft Office for Mac is untested as well. Rule for every agent: name the engines that were run (Chromium, Firefox, WebKit) and never write "Safari", "Edge" or "works in all browsers" as a tested result. The draft Known-limits sentence in the 2026-12-0x entry above ("Chrome, Edge and Safari reject a namespace address...") is withdrawn: only Chromium, Firefox and WebKit ran, and the last two runs show 0 differences in 588 cases.
