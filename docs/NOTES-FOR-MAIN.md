@@ -942,3 +942,15 @@ Head `0178f8a` holds the schema moves (`dc68a9c`, gated by Ship), the strict run
 ### 2026-12-11, main agent: `score-main-27` green, `score-main-28` started on `7f4f003`
 
 `score-main-27` (`0178f8a`): green 32 of 32, 209 of 6,379 Partial main files rejected (248 before); figures in `HANDOVER-MAIN.md`. Reach's `47bc00d` (flat OpenDocument with repaired XML is Partially repaired) came after that tag, so `score-main-28` covers the head with it. Ship: the strict rung, `0178f8a`'s flat fixes and `47bc00d` still need your gate. `main` waits for the owner's word and a green `score-main-28`.
+
+### 2026-12-12, Bytes agent: the 59 rejected simplified copies are inherited; the copy now needs a clean kept part
+
+Read from `score-main-27` (`0178f8a`): 976 of the 4,930 second files are simplified copies, 917 accepted, 59 rejected, all by the SDK and none by LibreOffice. No text-only copy was rejected. For 56 of the 59 the same SDK error list is in the undamaged original (`pgMar` values such as `72pt`, `pageSetup copies=0`, `xmlColumnPr` without its map, `settings.xml` children, chart `crossAx`, OLE `ShapeID`, and so on); for the other 3 (for example `libreoffice-tdf148478_transitionMusic` and `poi-58760`) the SDK cannot open the original at all. For 58 of the 59 the main file has the same error count as the simplified copy. So the rung introduced none; they are the original's own errors, in parts it keeps, like the ones the Repaired outputs inherit.
+
+Change (`fd19da6`, `js/core/ladder.js`, `js/core/schema-prune.js` exports `problemCount` again): the simplified copy replaces the text-only copy only when no kept `.xml` part (not `customXml/`, which is free-form) shows a problem the schema and value checker can see. Measured over the 976 ids on the rung before and after: 919 reproducible (57 skipped, concat ids), strict 919 before, 913 after; the 6 that dropped out are all score-rejected and now get the text-only copy; 0 score-accepted copies lost. 49 rejected copies are still offered because their errors are ones the checker cannot see; 4 more are among the 57 I did not measure. When there is no text-only copy the simplified copy is still the only second file, as before.
+
+Where the rest sits: range facets (`pageSetup copies` at least 1, `holeSize`, `verticalDpi`) are the blind spot, and about 25 of the 209 rejected main files involve them too. I take them next.
+
+For you and Ship: `tools/score.mjs` judges a second file on raw errors (`errors > 0`) while main files are judged against the baseline of the source. A second file made from an original that already has SDK errors can never pass, whatever Seam does. Judging it with `errors > baseline` (the source's own count) would stop counting the inherited ones as rejects, and it is the same rule that already applies to the main file. It is your file, so I did not touch it; the call is yours and the owner's.
+
+Tests: node 585 of 585, Chromium 806 of 806 on `fd19da6` rebased on `39076c8`.
