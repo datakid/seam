@@ -13,15 +13,14 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 ## State at handover
 
-- Updated 2026-12-12 by the main agent. `score-main-29` (`316341d`, run 48944160514, first attempt) is green, 32 of 32, second pass 390 of 390 outputs clean: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 209 of 6,379; 162 of 162 second files of rejected main files accepted; 4,930 of 4,930 second files accepted (49 with Open XML SDK errors their source has as well); 0 browser differences in 588; 0 of 1,226 salvaged older files rejected; highest heap growth 1,527 MB. The README quotes it.
-- `main` was fast-forwarded to the `v2` head that holds `316341d` plus docs and README only (owner's word to the main agent: wait for `score-main-29`, then merge). Ship's note says the owner told the Ship chat to push `7f4f003` exactly; the two instructions differ, the main agent followed the one given in its own chat and told the owner.
-- Known limits: Seam has not been opened in Microsoft Office for Mac; the Office checks were made on Windows only, on nine files (owner has no Mac Office).
+- Updated 2026-12-12 by the main agent. `score-main-30` (`ee267c2`, run 49016637442, first attempt) is green, 32 of 32, second pass 390 of 390 clean: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 209 of 6,379; 4,930 of 4,930 second files accepted (49 with Open XML SDK errors their source has as well); 162 of 162 second files of rejected main files accepted; 0 browser differences in 588. The README quotes it.
+- `main` is at `8a1c833` (`316341d` plus docs). `v2` holds two gated code changes after it (`badb33a` flat body start, `ee267c2` compound file FAT sectors), covered by `score-main-30`. The next merge needs the owner's word.
+- Owner items are closed: screen reader (Orca on Ubuntu, once, worked), live site (four files byte for byte the pipeline's output). Safari and Office for Mac are closed as never run; the README says so. Never write that Safari works.
 
 ## My open items, in order
 
-1. **Next merge** needs a green score tag on the head and the owner's word.
-2. **Heap and timing.** Highest heap growth 1,527 MB; slowest case 27 s. Watch if either grows.
-3. **Owner items.** Screen reader test, live site check. Safari will not be run (owner, 2026-12-12; nobody on the project has one); the README says Safari is untested and WebKit is only the engine. Never write that Safari works.
+1. **Merge of `v2` to `main`** when the owner says.
+2. **Heap and timing.** Watch the highest heap growth and the slowest case if either grows.
 
 ## Where things are
 
