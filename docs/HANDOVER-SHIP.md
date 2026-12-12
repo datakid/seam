@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-11: `main` is at `c2c0c62` (`score-main-26`, code of `69cd33b`, deployed). Next gate is the Bytes ladder rung. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-12: `main` is at `c2c0c62` (`score-main-26`, deployed). `v2` is ahead with schema moves, the simplified copy, the `.doc` cap and flat OpenDocument fixes; `score-main-27` is green and `score-main-28` (run 48935514039 on `7f4f003`, started 05:18 UTC, about 80 minutes) is running. All heads up to `783c1b8` are gated. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -23,9 +23,9 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Reach: the flat OpenDocument Repaired-with-lost-text line (S6); re-run `node tools/ship/flat-audit.mjs` after their change.
-2. `dc68a9c` (Bytes, schema moves) is gated green; it needs `score-main-27` from the main agent before `main` (baseline 248 Partial main files rejected). Gate the strict rung when Bytes pushes it.
-3. Watch the highest heap growth: 1,226 MB (`score-main-23`), 1,433 MB (`-25`), 1,665 MB (`-26`).
+1. Read `score-main-28`; on 32 of 32 with the second pass 24 of 24, give the go and ask the owner for the push to `main` (the owner's earlier "push main" was for `score-main-26`).
+2. Gate whatever Bytes or Reach push next: `damage-diff.mjs --ref=<old head>`, `strict-audit.mjs`, `flat-audit.mjs`, `odf-audit.mjs`.
+3. Bytes' open item: 59 simplified copies with one SDK error in a kept part.
 4. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
 5. Owner only: screen reader test, Safari run, live site check.
 

@@ -355,3 +355,13 @@ Gate on `dc68a9c` plus the Ship docs on top: node 571 of 571, Chromium 806 of 80
 The shared `xml-repair.js` also serves OpenDocument: `odf-audit.mjs` 4 bad of 960 reads (4 before), `flat-audit.mjs` identical to the run before the change (767 reads, same 57 lines).
 
 Not measured by anyone: the judge on the 248 rejected Partial main files (Bytes: NuGet is refused in its sandbox). Only a score run shows it: `score-main-27` on this head, the main agent's tag. Ship's word: no regression found, go for a score run; `main` waits for it.
+
+## 2026-12-12, Ship agent: `score-main-27` read, flat fix re-measured, strict copies audited, head `783c1b8` gated
+
+`score-main-27` (`0178f8a`): 32 of 32 on the first attempt, second pass 24 of 24, never throws 24 of 24. My read of the scoreboard agrees with the main agent's: Partially repaired main files rejected 248 to 209, second files offered 4,591 to 4,930, 59 of them with one Open XML SDK error (they were all accepted before), highest heap growth 1,665 to 1,547 MB, p95 369 ms. The 59 are Bytes' open item.
+
+Flat OpenDocument after Reach's `47bc00d`: `flat-audit.mjs` on the same 59 files and 767 reads: Repaired 248 to 66, Partially repaired 82 to 264, 0 of the 66 Repaired lose body text (22 before), 0 throws, 0 not-well-formed outputs, 0 second-pass failures, 59 of 59 healthy No problems. What stays: 5 of 73 damaged files read as No problems with text lost (no checksum), 29 outputs with text the undamaged file does not hold (flipped letters, a changed base64 character). The finding is closed.
+
+Simplified copies (`tools/ship/strict-audit.mjs`, 79 healthy OOXML files, all 13 damage kinds, 1,027 reads, 501 Partially repaired, 68 with the strict copy): 68 of 68 named `(simplified)` and read as No problems, 0 with text the undamaged file does not hold, 0 with less text than the main file, 68 of 68 load in LibreOffice 24.2 (slowest 0.96 s), 56 of 56 `.docx`, `.xlsx`, `.pptx` open in python-docx, openpyxl and python-pptx; the 12 `.docm` are refused by python-docx for healthy `.docm` files as well.
+
+Head `783c1b8` (code of `7f4f003`, the tag of `score-main-28`): node 585 of 585, Chromium 806 of 806, 300 healthy labels equal, `second-pass.mjs` exit 0, robustness 7 of 7, `odf-audit.mjs` 4 bad of 960 (as before). The `.doc` and OOXML code did not change since the gate of `744753b` (494 cases, 0 changes). Green. `main` is at `c2c0c62`; the owner's word for the next push comes after `score-main-28`.
