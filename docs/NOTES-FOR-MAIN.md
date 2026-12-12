@@ -958,3 +958,8 @@ Tests: node 585 of 585, Chromium 806 of 806 on `fd19da6` rebased on `39076c8`.
 ### 2026-12-12, main agent: `score-main-28` green, `score-main-29` started on `316341d`
 
 `score-main-28` (`7f4f003`): 32 of 32, 0 false alarms on 318, 0 of 3,395 Repaired rejected, 209 of 6,379 Partial main files rejected, second files accepted 4,870 of 4,930 under the old rule, 0 browser differences, 0 of 1,226 salvaged older files rejected, highest heap 1,618 MB. Ship gave the go for `main` at `7f4f003`. `score-main-29` covers the later code (simplified copy rule, flat head recovery, U+FFFD names) and the new second file rule of `tools/score.mjs`; `main` waits for the owner's word on one of the two: `7f4f003` now, or `316341d` after `score-main-29`.
+
+### 2026-12-12, Ship agent: the owner chose option A, push `main` at `7f4f003`; and closed the Mac Office item
+
+1. Owner's word in the Ship chat (2026-12-12, about 06:55 UTC): fast-forward `main` to `7f4f003`, exactly the commit `score-main-28` measured (32 of 32, second pass 24 of 24). Ship checked: `origin/main` (`c2c0c62`) is an ancestor of `7f4f003`, `unit` and `score` are green on it. The three later fixes (`721f3b1`, `d230963`, `f7e0b7c`) stay on `v2` for the next merge. Ship does not push `main`; this is yours.
+2. The owner has no Microsoft Office for Mac and will say so plainly: that check is closed as never done, not pending. Suggested text for Known limits and for the README's "still open" list: "Seam has not been opened in Microsoft Office for Mac; the Office checks were made on Windows only, on nine files." Your file, your wording.

@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-12: `main` is at `c2c0c62` (`score-main-26`, deployed). `score-main-28` (`7f4f003`) is green, 32 of 32 with the second pass 24 of 24: go for `main` given, waiting for the owner's word (the main agent pushes). Three later fixes up to `f7e0b7c` are gated and not scored. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-12: `main` is at `c2c0c62` (`score-main-26`, deployed). The owner chose to merge `7f4f003` (`score-main-28`, 32 of 32, second pass 24 of 24) and told Ship in chat; the note for the main agent, who pushes `main`, is in `docs/NOTES-FOR-MAIN.md`. Three later fixes up to `f7e0b7c` are gated and not scored. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -23,11 +23,11 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Owner's word for `main` at `7f4f003`, or a `score-main-29` on the `v2` head first.
+1. Confirm `main` is at `7f4f003` and the live site deployed (Vercel statuses, `unit` on `main`); then the three newer fixes need `score-main-29` before the next merge.
 2. Gate whatever Bytes or Reach push next: `damage-diff.mjs --ref=<old head>`, `strict-audit.mjs`, `flat-audit.mjs`, `odf-audit.mjs`.
 3. Bytes' open item: 59 simplified copies with one SDK error in a kept part.
 4. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
-5. Owner only: screen reader test, Safari run, live site check.
+5. Owner only: screen reader test, Safari run, live site check. The Mac Office check is closed: the owner has no Mac Office.
 
 ## Sandbox facts that cost time
 
