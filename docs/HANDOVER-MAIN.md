@@ -13,14 +13,14 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 ## State at handover
 
-- Updated 2026-12-11 by the main agent. `score-main-26` (`69cd33b`, run 48771836263, attempt 2 after a `playwright install` download failure on shard 1) is green, 32 of 32: same figures as `score-main-25` (0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partial main files rejected 248 of 6,379; 184 of 184 second files accepted; 0 differences in 588 browser cases; 0 of 1,226 salvaged older files rejected), and it covers flat OpenDocument and the `.doc` scan limit. Highest heap growth 1,665 MB (1,433 MB in `score-main-25`). The README quotes this run.
-- `main` was fast-forwarded to the `v2` head after this run, with the owner's word (option 2 of the two offered).
+- Updated 2026-12-11 by the main agent. `score-main-27` (`0178f8a`, run 48881575578, first attempt) is green, 32 of 32: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 209 of 6,379 (248 in `score-main-26`, 530 in `score-main-23`); 162 of them have a second file, 161 accepted; 4,930 second files offered (4,591 before the strict rung), 4,871 accepted by every judge (59 carry one Open XML SDK error, in kept parts); 0 browser differences in 588; 0 of 1,226 salvaged older files rejected; highest heap growth 1,547 MB. The README quotes it.
+- `main` is at `c2c0c62` (`score-main-26`). `v2` has since: schema moves (Bytes, `dc68a9c`), the strict rung (Bytes, `a3c9783`), two flat OpenDocument salvage fixes (main agent, `0178f8a`), flat OpenDocument with repaired XML is Partially repaired (Reach, `47bc00d`, after the tag, not scored). Ship gated `dc68a9c`; the rung, `0178f8a` and `47bc00d` are not gated.
 
 ## My open items, in order
 
-1. **Ladder rung.** With the Bytes agent (`ladder.js`, `pipeline.js`, `report.js`, note after the push); I read the diff after, Ship gates it. The 248 are the baseline.
-2. **Heap growth.** 1,433 to 1,665 MB between `score-main-25` and `-26`; check which flat OpenDocument or `.doc` case causes it if it grows again.
-3. **Owner items.** Manual check in Office, Safari run, deployment check after the `main` push, screen reader test. Nothing for agents to do.
+1. **`main` merge.** Owner's word, Ship's gate on the rung and the flat changes, and a score tag on the head (`score-main-28` if `47bc00d` goes in).
+2. **Strict rung follow-up.** 59 offered copies carry one SDK error in a kept part (`pgMar`, `scrgbClr`, `xmlColumnPr`); Bytes decides whether to drop or fix.
+3. **Owner items.** Manual check in Office, Safari run, deployment check of `main`, screen reader test. Nothing for agents to do.
 
 ## Where things are
 

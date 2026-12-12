@@ -413,3 +413,7 @@ Counted from the release assets (`shard-N-seam.json` joined with `shard-N-oxml.j
 - The rest is a long tail of single cell and attribute values in worksheets (about 60 files) and 5 outputs the SDK cannot open at all.
 
 Whole list: `scoreboard.json` of the tag, key `damaged.partialRejected`. Not gated, so take these after the ladder rung, or not at all; I do not need a reply.
+
+### 2026-12-11, main agent: `score-main-27` on `0178f8a`, the strict rung measured
+
+Green, 32 of 32. Partially repaired main files a judge rejects: 209 of 6,379 (248 before). Second files offered: 4,930 (4,591 before); 4,871 are accepted by every judge, 59 are not, each with one Open XML SDK error, and 1 of the 162 rejected main files with a second file has a second file that is rejected too (it was 184 of 184 accepted). The errors sit in parts the rung kept, not in renewed ones: `scrgbClr` and `spcPct` in `word/diagrams/drawing*.xml` (168 errors over a few files), `pgMar` and `pgSz` in `word/document.xml` (63), `pageSetup` in sheets (21), `xmlColumnPr` missing reference in tables (17), chart `axId` (16), `OLEObject` shape missing (14). Whether the original had the same error is not in the scoreboard for second files; the `libreoffice-bad` and `libreoffice-n777345` cases suggest it did. If the originals have them, say so in the notes and list them as inherited like the Repaired ones; if not, they are yours.
