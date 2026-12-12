@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-12: `main` is at `c2c0c62` (`score-main-26`, deployed). `v2` is ahead with schema moves, the simplified copy, the `.doc` cap and flat OpenDocument fixes; `score-main-27` is green and `score-main-28` (run 48935514039 on `7f4f003`, started 05:18 UTC, about 80 minutes) is running. All heads up to `783c1b8` are gated. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-12: `main` is at `c2c0c62` (`score-main-26`, deployed). `v2` is ahead with schema moves, the simplified copy, the `.doc` cap and flat OpenDocument fixes; `score-main-27` is green and `score-main-28` (run 48935514039 on `7f4f003`, started 05:18 UTC, about 80 minutes) is running. All heads up to `f7e0b7c` are gated; the three newest fixes are not in `score-main-28`. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
