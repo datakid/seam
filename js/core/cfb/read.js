@@ -1,6 +1,7 @@
 const SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const MAXREGSECT = 0xfffffffa;
 const ENDOFCHAIN = 0xfffffffe;
+const STRAY_LIMIT = 8;
 const FREESECT = 0xffffffff;
 const UNKNOWN = 0xfffffffb;
 const NOSTREAM = 0xffffffff;
@@ -133,24 +134,35 @@ class Reader {
     let top = 0;
     let plain = 0;
     let used = 0;
+    let stray = 0;
     let previous = -2;
     for (let i = 0; i < count; i++) {
       const v = this.u32(at + i * 4);
-      if (v !== FREESECT) used++;
-      if (v === 0xfffffffd) marks.push(i);
-      if (v === FREESECT || v === ENDOFCHAIN || v === 0xfffffffd || v === 0xfffffffc || v === 0xfffffffb || v === 0xfffffffa) {
+      if (v === FREESECT) {
         previous = -2;
         continue;
       }
-      if (v > limit) return null;
+      used++;
+      if (v === 0xfffffffd) marks.push(i);
+      if (v === ENDOFCHAIN || v === 0xfffffffd || v === 0xfffffffc || v === 0xfffffffb || v === 0xfffffffa) {
+        if (stray > 0) return null;
+        previous = -2;
+        continue;
+      }
+      if (v > limit) {
+        if (++stray > STRAY_LIMIT) return null;
+        previous = -2;
+        continue;
+      }
+      if (stray > 0) return null;
       if (v === previous + 1) runs++;
       if (v > top) top = v;
       distinct.add(v);
       plain++;
       previous = v;
     }
-    if (runs >= 4 || marks.length > 0) return { marks, runs, top, used, weak: false };
-    return plain >= 8 && distinct.size >= plain * 0.95 && !(distinct.has(0) && plain > distinct.size) ? { marks, runs, top, used, weak: true } : null;
+    if (runs >= 4 || marks.length > 0) return { marks, runs, top, used: used - stray, weak: false };
+    return stray === 0 && plain >= 8 && distinct.size >= plain * 0.95 && !(distinct.has(0) && plain > distinct.size) ? { marks, runs, top, used, weak: true } : null;
   }
 
   endsTheFile(sid, rank) {
@@ -233,11 +245,12 @@ class Reader {
 
   latestRoot(roots) {
     const named = roots.filter((sid) => this.isRootName(this.offset(sid)));
-    if (named.length < 2) return null;
+    const pool = named.length ? named : roots;
+    if (pool.length < 2) return null;
     let latest = null;
     let top = 0;
     let tied = false;
-    for (const sid of named) {
+    for (const sid of pool) {
       const at = this.offset(sid);
       const high = this.u32(at + 112);
       const time = high >= 0x1b00000 && high <= 0x2300000 ? high * 4294967296 + this.u32(at + 108) : 0;

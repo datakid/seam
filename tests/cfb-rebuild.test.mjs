@@ -205,6 +205,27 @@ test('cfb head: when two saves of the directory are in the file the one with the
   }
 });
 
+test('cfb head: two saves of the directory are told apart by time when the root entry has another name', () => {
+  const { bytes, map } = withStaleSave(ITEMS, { current: '2003-06-26T12:19:50Z', old: '2003-06-26T12:10:12Z', oldSize: 8000 });
+  const staleDir = (bytes.length - 3 * 512) / 512 - 1;
+  const view = new DataView(bytes.buffer);
+  for (const sid of [map.dir[0], staleDir]) {
+    const at = 512 + sid * 512;
+    view.setUint16(at, 0x52, true);
+    for (let i = 2; i < 64; i += 2) view.setUint16(at + i, 0, true);
+    view.setUint16(at + 64, 2, true);
+  }
+  const hurt = bytes.slice();
+  hurt.set(patternBytes(512, 59), 0);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_HEADER_REBUILT'));
+  for (const item of ITEMS) {
+    const got = cfb.read(item.path);
+    assert.ok(got && same(got.bytes, item.data), item.path);
+  }
+});
+
 test('cfb head: of two mini FAT sectors the one the small streams of the directory fit is read', () => {
   const { bytes, map } = buildCfb(ITEMS, { fatAtEnd: true, directoryLast: true });
   const out = new Uint8Array(bytes.length + 512);
@@ -262,3 +283,32 @@ test('cfb head: a reserved value inside a FAT sector does not stop it from being
   for (const item of small) assert.ok(same(cfb.read(item.path).bytes, item.data), item.path);
 });
 
+
+test('cfb head: values past the end of the file in the unused part of a FAT sector do not stop it from being taken for one', () => {
+  const small = ITEMS.filter((i) => i.path !== 'ObjectPool/_123/CONTENTS');
+  const { bytes, map } = buildCfb(small);
+  assert.equal(map.fatSids.length, 1);
+  const hurt = bytes.slice();
+  const view = new DataView(hurt.buffer);
+  const at = 512 + map.fatSids[0] * 512;
+  for (const [entry, value] of [[100, 0xffffeeff], [110, 0x01000005], [120, 0xfeff0001]]) view.setUint32(at + entry * 4, value, true);
+  hurt.set(patternBytes(512, 41), 0);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(!codes(cfb).includes('CFB_FAT_MISSING'));
+  for (const item of small) assert.ok(same(cfb.read(item.path).bytes, item.data), item.path);
+});
+
+test('cfb head: a value past the end of the file between used entries still rules a sector out', () => {
+  const small = ITEMS.filter((i) => i.path !== 'ObjectPool/_123/CONTENTS');
+  const { bytes, map } = buildCfb(small);
+  const hurt = bytes.slice();
+  const view = new DataView(hurt.buffer);
+  const at = 512 + map.fatSids[0] * 512;
+  view.setUint32(at + 6 * 4, 0xffffeeff, true);
+  hurt.set(patternBytes(512, 43), 0);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(codes(cfb).includes('CFB_FAT_MISSING'));
+  assert.ok(codes(cfb).includes('CFB_CHAIN_GUESSED'));
+});
