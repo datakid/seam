@@ -41,7 +41,7 @@ function namespaceOf(node) {
   return '';
 }
 
-function problemCount(table, values, tree) {
+export function problemCount(table, values, tree) {
   return checkTree(table, tree, 400).findings.length + (values ? problemsOf(values, tree).length : 0) + mapTree(table, tree).loose.length;
 }
 

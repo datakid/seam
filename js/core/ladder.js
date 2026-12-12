@@ -8,11 +8,15 @@ import { OUTPUT_MIME } from './constants.js';
 import { PartIndex, getTree, setText, removePart, repairRels, repairContentTypes, readRelationships, relsPathFor, isRelsPath, flushTrees, outputParts } from './package.js';
 import { sweepReferences } from './ref-sweep.js';
 import { loadSchemaTable, packageFits } from './schema-check.js';
+import { openedTable } from './schema-fill.js';
+import { loadSchemaValues } from './schema-values.js';
+import { problemCount } from './schema-prune.js';
 import { masterXml, layoutXml, themeXml } from './legacy/pptx.js';
 
 const SOURCE_LIMIT = 32 * 1024 * 1024;
 const PACKAGE_LIMIT = 96 * 1024 * 1024;
 const FIRST_ID = 2147483648;
+const FREE_FORM = /^customXml\//i;
 
 export const OFFER_ROLES = Object.freeze({ output: 'mostComplete', extraOutput: 'mostLikelyToOpen' });
 export const OFFER_STRICT = Object.freeze({ output: 'mostComplete', extraOutput: 'mostLikelyToOpen', extra: 'strict' });
@@ -106,13 +110,27 @@ function leftDamaged(pkg, treated) {
   return false;
 }
 
+async function keptProblems(pkg, env) {
+  const table = await loadSchemaTable(env);
+  const values = await loadSchemaValues(env);
+  if (!table || !table.elements) return 1;
+  const opened = openedTable(table);
+  for (const part of pkg.parts.values()) {
+    if (!part.isXml || !/\.xml$/i.test(part.name) || FREE_FORM.test(part.name)) continue;
+    const tree = getTree(pkg, part.name);
+    if (tree && problemCount(opened, values, tree) > 0) return 1;
+  }
+  return 0;
+}
+
 function textOf(pkg) {
   const sources = new Map();
   for (const part of pkg.parts.values()) if (part.isXml && typeof part.text === 'string') sources.set(part.name, part.text);
   return sources;
 }
 
-export async function strictCandidate(source, base, env, floor) {
+export async function strictCandidate(source, base, env, plain) {
+  const floor = plain ? plain.length : 0;
   try {
     if (!source || !source.format || !source.parts) return null;
     let size = 0;
@@ -135,6 +153,7 @@ export async function strictCandidate(source, base, env, floor) {
     flushTrees(pkg);
     if (leftDamaged(pkg, treated)) return null;
     if (!packageFits(pkg, await loadSchemaTable(env))) return null;
+    if (plain && (await keptProblems(pkg, env)) > 0) return null;
     const built = salvage(textOf(pkg), pkg.family, base);
     const length = built.ok ? built.length : 0;
     if (length < floor) return null;
@@ -150,7 +169,7 @@ export async function strictCandidate(source, base, env, floor) {
 export async function offerSecond(ctx, sources, env, extraOutput) {
   if (extraOutput) return { extraOutput, offers: OFFER_ROLES };
   const plain = await cleanCandidate(sources, ctx.family, ctx.baseName, env);
-  const strict = await strictCandidate(ctx.source, ctx.baseName, env, plain ? plain.length : 0);
+  const strict = await strictCandidate(ctx.source, ctx.baseName, env, plain);
   if (strict) return { extraOutput: strict.output, offers: OFFER_STRICT };
   if (!plain) return { extraOutput: null, offers: null };
   return { extraOutput: plain.output, offers: OFFER_ROLES };
