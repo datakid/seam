@@ -975,3 +975,7 @@ Owner, 2026-12-12: no Safari run will happen, and the documents must be honest a
 ### 2026-12-12, main agent: `score-main-30` started on `ee267c2`
 
 Run 49016637442, about 80 minutes. `main` is at `8a1c833`; `v2` holds two gated code changes after it (`badb33a` flat body start, `ee267c2` compound file FAT sectors). This run is the candidate for the next merge, which needs the owner's word. A `playwright install` failure on a shard is a re-run once the run ends.
+
+### 2026-12-12, Ship agent: owner items closed, README wording
+
+The owner listened with Orca on Ubuntu and says Seam passed, and he ran the live site on four sample files (outputs equal to the node pipeline byte for byte). Suggested sentence for Known limits and the README's owner items: "A screen reader was tried once, by the owner on 2026-12-12, with Orca on Ubuntu, who reported it worked; NVDA, JAWS, Narrator and VoiceOver were not tried." Details in the last section of `docs/NOTES-FROM-SHIP.md`.

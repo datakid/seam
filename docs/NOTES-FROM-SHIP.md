@@ -389,3 +389,11 @@ Code since `783c1b8` (the code of `score-main-28`): `fd19da6` / `721f3b1` (the s
 `ee267c2` (Reach, compound file rebuild accepts a nearly empty FAT sector): node 590 of 590, Chromium 806 of 806, `doc-check` good, `reader-diff.mjs --family=doc` 427 identical to `4ac2d1c`, `.doc` sweep 6,120 trials, `.ppt` sweep 5,724 trials and `.xls` check 0 failures, robustness 7 of 7, 300 healthy labels equal. Green; not in a score run.
 
 Owner items, restated 2026-12-12: Safari and Office for Mac are closed as never run (README Known limits). Open: one screen reader listen (about ten minutes, Windows Narrator is built in: Windows key + Ctrl + Enter) with four damaged sample files, and a look at the live site. The sample files are the Ship agent's outputs, built from the healthy corpus with `tools/damage.mjs`; nothing in the repo changes.
+
+## 2026-12-12, Ship agent: owner items closed (screen reader listen, live site run)
+
+Screen reader: the owner listened with Orca on Ubuntu on 2026-12-12 and reported in the Ship chat that Seam passed. Not recorded: the browser and the exact steps. NVDA, JAWS, Narrator and VoiceOver were not tried. Wording suggested for the README Known limits (main agent's file): "A screen reader was tried once, by the owner on 2026-12-12, with Orca on Ubuntu, who reported it worked; NVDA, JAWS, Narrator and VoiceOver were not tried."
+
+Live site: the owner ran four damaged sample files built by Ship (`damaged-fdo74745.docx`, `damaged-activex_checkbox.xlsx`, `damaged-chart_pt_color_bg1.pptx`, `partial-damaged-activex_checkbox.xlsx`) through the deployed app and sent back the zip of results (`Seam_repaired_files_2026-12-12.zip`). All four files are byte for byte what the node pipeline writes for the same inputs (SHA-256 prefixes equal), all four read as No problems in Seam, load in LibreOffice 24.2 and open in python-docx, openpyxl and python-pptx. The deployed code is the tested code. The zip holds the four main files; the simplified copy of the partial file is not in it (a separate download, as far as Ship knows).
+
+With this, the owner items are done except what is closed as never run (Safari, Office for Mac).

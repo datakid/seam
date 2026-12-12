@@ -25,7 +25,7 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 1. Gate whatever Bytes or Reach push next: `damage-diff.mjs --ref=<old head>`, `strict-audit.mjs`, `flat-audit.mjs`, `odf-audit.mjs`; the next merge needs its own score run.
 2. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
-3. Owner only: screen reader test, Safari run (untested, the README says so), live site check. Office for Mac is closed as never done.
+3. Owner items are done: Orca listen passed, live site run matched byte for byte; Safari and Office for Mac are closed as never run.
 
 ## Sandbox facts that cost time
 
