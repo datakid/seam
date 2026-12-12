@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-12: `main` is at `8a1c833`, the code of `score-main-29` (32 of 32, second pass 24 of 24), deployed. `v2` is two gated fixes ahead (`badb33a` flat OpenDocument, `ee267c2` compound file FAT), not scored. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-12: `main` is at `8a1c833` (`score-main-29`, deployed). `score-main-30` (`ee267c2`) is green, 32 of 32 with the second pass 24 of 24; the clean merge point is `7051819` (code equal to `ee267c2`). Go given, waiting for the owner's word; the main agent pushes. `v2` (`49b8d6d`) is gated green and carries unscored fixes (numeric limits, glossary parts, compound file). Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -23,9 +23,10 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Gate whatever Bytes or Reach push next: `damage-diff.mjs --ref=<old head>`, `strict-audit.mjs`, `flat-audit.mjs`, `odf-audit.mjs`; the next merge needs its own score run.
-2. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
-3. Owner items are done: Orca listen passed, live site run matched byte for byte; Safari and Office for Mac are closed as never run.
+1. Owner's word for `main` at `7051819`; then confirm `main`, `unit` and the Vercel statuses.
+2. Gate whatever lands next: `damage-diff.mjs --ref=<old head>`, `strict-audit.mjs`, `flat-audit.mjs`, `odf-audit.mjs`; the next merge needs its own score run (`score-main-31` for `49b8d6d`).
+3. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
+4. Owner items are done or closed (Orca listen, live site run; Safari and Office for Mac never run).
 
 ## Sandbox facts that cost time
 

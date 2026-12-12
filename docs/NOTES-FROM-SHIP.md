@@ -397,3 +397,13 @@ Screen reader: the owner listened with Orca on Ubuntu on 2026-12-12 and reported
 Live site: the owner ran four damaged sample files built by Ship (`damaged-fdo74745.docx`, `damaged-activex_checkbox.xlsx`, `damaged-chart_pt_color_bg1.pptx`, `partial-damaged-activex_checkbox.xlsx`) through the deployed app and sent back the zip of results (`Seam_repaired_files_2026-12-12.zip`). All four files are byte for byte what the node pipeline writes for the same inputs (SHA-256 prefixes equal), all four read as No problems in Seam, load in LibreOffice 24.2 and open in python-docx, openpyxl and python-pptx. The deployed code is the tested code. The zip holds the four main files; the simplified copy of the partial file is not in it (a separate download, as far as Ship knows).
 
 With this, the owner items are done except what is closed as never run (Safari, Office for Mac).
+
+## 2026-12-12, Ship agent: `score-main-30` green, go for `main` at `7051819`; `49b8d6d` gated
+
+`score-main-30` (`ee267c2`, run 49016637442): 32 of 32 on the first attempt, second pass 24 of 24, never throws 24 of 24. Scoreboard identical to `score-main-29` except time and memory (p95 395 ms, highest heap growth 1,480 MB, 1,527 before).
+
+Merge point: `7051819` (README carries `score-main-30`). `git diff ee267c2 7051819 -- js tests tools vendor` is empty, so `7051819` holds exactly the scored code; `main` (`8a1c833`) is its ancestor, a plain fast-forward. Go for `main` at `7051819`, waiting for the owner's word; the main agent pushes.
+
+`49b8d6d` (the head: Bytes' numeric limits `05f85a8`, glossary parts `c421160`, simplified copy offered regardless `024df4f`; Reach's compound file fixes `49b8d6d`): node 597 of 597, Chromium 806 of 806, 300 healthy labels equal, `second-pass.mjs` exit 0, robustness 7 of 7. `damage-diff.mjs` against `ee267c2`, two samples: 975 cases, 0 changed findings, 0 changed labels, 0 second-pass failures, time equal (88 s and 87 s; 62 s and 62 s). `strict-audit.mjs`: 68 simplified copies, 0 problems, 68 of 68 load in LibreOffice. `reader-diff.mjs --family=doc` 427 identical, `doc-check` good, `.doc`, `.ppt`, `.xls` sweeps 0 failures, `odf-audit.mjs` 4 bad of 960 (as before). Green. The numeric-limit check does not fire anywhere in these 975 damaged cases, so only a score run shows what it gains: `score-main-31` before the next merge.
+
+Ship's advice to the owner: merge `7051819`, then stop merging new features. Each new fix restarts an 80-minute score cycle and a new fix has landed in each of the last five.
