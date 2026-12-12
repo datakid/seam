@@ -174,13 +174,30 @@ const FLAT_WINDOW = 16384;
 const FLAT_MIME = /office:mimetype\s*=\s*["'](application\/vnd\.oasis\.opendocument\.[a-z-]+)["']/;
 const FLAT_ROOT = /<(?:[\w.-]+:)?document\s[^>]*xmlns(?::[\w.-]+)?\s*=\s*["']urn:oasis:names:tc:opendocument:xmlns:office:1\.0["']/;
 
+const FLAT_PARTS = /<\/?(?:office:(?:body|text|spreadsheet|presentation|drawing|automatic-styles|styles|master-styles|font-face-decls|scripts|settings|meta)|style:(?:style|font-face|page-layout|master-page|default-style)|text:(?:p|h|span|list)|table:table|draw:(?:page|frame))[\s>/]/g;
+const FLAT_PARTS_MIN = 8;
+
+const FLAT_GUESS_WINDOW = 262144;
+const FLAT_HINT = /<(?:office|style|config|text|table|draw):/;
+const LATIN1 = new TextDecoder('latin1');
+
+function headLostFlat(bytes, head) {
+  if (!FLAT_HINT.test(head)) return false;
+  const wide = LATIN1.decode(bytes.subarray(0, Math.min(bytes.length, FLAT_GUESS_WINDOW)));
+  if (wide.includes('PK\u0003\u0004')) return false;
+  const found = wide.match(FLAT_PARTS);
+  return found !== null && found.length >= FLAT_PARTS_MIN && found.some((tag) => tag.startsWith('<office:') || tag.startsWith('</office:'));
+}
+
 export function flatOdfIdentity(bytes) {
   if (!bytes || bytes.length < 40 || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return null;
   const end = Math.min(bytes.length, FLAT_WINDOW);
   let head = '';
   for (let i = 0; i < end; i++) head += String.fromCharCode(bytes[i]);
   const named = FLAT_MIME.exec(head);
-  if (!named && !FLAT_ROOT.test(head)) return null;
+  if (!named && !FLAT_ROOT.test(head)) {
+    return headLostFlat(bytes, head) ? { kind: 'ODF', flat: true, prefix: 0, mime: null, subtype: null, ext: null, headLost: true } : null;
+  }
   const mime = named ? named[1] : null;
   const sub = subtypeOf(mime);
   const rootAt = head.search(FLAT_ROOT);

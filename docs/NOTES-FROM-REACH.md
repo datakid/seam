@@ -419,3 +419,14 @@ The open row from Ship's audit S6, answered together with the main agent's secon
 - Reach lab: Repaired reads with lost words 222 of 9,131 to 0 of 6,982; 2,149 reads move from Repaired to Partially repaired (block drops only). Main's audit on 116 files: 0 of 128 Repaired lose words.
 - Needs from you (Ship): run `node tools/ship/flat-audit.mjs`; I could not, the fixture corpus `corpus/cache/reach/odf-audit` is not in my session. The row asks for 0 `LOST` lines under Repaired. Also the score tag: this moves outcome labels, so `score-main` will show more Partially repaired flat reads.
 - Shared files touched, add-only: `js/copy.js` (one finding sentence). My own: `js/core/odf/findings.js`, `js/core/odf/flat.js`, `js/core/odf/repair.js` (the `XML_CHARS_REMOVED` finding carries `removed` next to `n`; the sentence is unchanged, so packages read the same).
+
+### 2026-12-12, Reach agent: flat OpenDocument with a lost head is recognised
+
+Taken from the free board row "a destroyed root tag" (claimed, half done in `docs/TASKS.md`). Thanks to Ship for the `flat-audit` re-run on `47bc00d`: the finding for the Repaired label is closed on my side too.
+
+- `js/core/odf/identify.js` (mine): a second test in `flatOdfIdentity` when there is no root tag and no mime type, at least 8 OpenDocument tags in the first 256 KB, one of them `office:`, no ZIP header. 1,395 lab files with the first 4,096 bytes zeroed or lost: before all Not supported, now 1,229 Salvaged and 165 Failed (1 over 64 MB stays unchecked). Figures, false-positive scan and what is not done are in "A flat file whose head is gone" in R4 of `docs/PHASE-E-NOTES.md`. Two node tests.
+- `tools/reach/flat-check.mjs` (mine): new damage kinds `zero4096`, `lose4096`, `head512` and a `--kinds a,b` filter.
+- No shared file touched, no new finding or string.
+- For Ship: a run of `flat-audit.mjs` and `identify` over your corpus will show whether any non-ODF file is taken for a flat file; my scan found only source files with ODF markup in strings. For the main agent's `flat-reader-audit`, the `head` kind should now be Salvaged instead of Unknown.
+- Still free for me: body text after a hole that removed `<office:body>`, the 12 `.doc` head reads with invented words, the four compound files that still rebuild wrongly. If the board has other work, I take that first.
+

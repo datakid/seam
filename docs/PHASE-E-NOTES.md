@@ -455,6 +455,26 @@ Spreadsheet noise, first 150 files: reads below 0.5 recall went from 14 of 134 t
 
 A sample of 90 files (30 per set, 901 outputs: 239 `.fodp`, 270 `.fods`, 265 `.fodt`, 32 `.ods`, 95 `.odt`) was opened in LibreOffice 24.2 with `tools/judge-lo.sh`: 900 of 901 load, 0 timeouts. The one that does not is `range-4.fods` with a hole of 64 bytes (a repaired flat spreadsheet): the hole took the start of a macro module, the XML repair closed it as `<ooo:mode VBA_ModuleType=...>`, and LibreOffice refuses a macro library with that element. The undamaged original opens.
 
+### A flat file whose head is gone
+
+`identify` looked for the root tag or `office:mimetype` in the first 16 KB. With the first 4,096 bytes zeroed or cut off, both are gone and the file was "Unknown file" (Not supported), although the rest is plain OpenDocument XML and the salvage already knew how to find the body in the raw text.
+
+`flatOdfIdentity` (`js/core/odf/identify.js`) now has a second, weaker test, used only when there is no root tag and no mime type: when the first 16 KB shows a `<office:`, `<style:`, `<config:`, `<text:`, `<table:` or `<draw:` tag, it reads up to 256 KB and counts OpenDocument tags (`office:`, `style:`, `text:`, `table:`, `draw:` parts, closing tags included). With at least 8, at least one of them an `office:` tag, and no ZIP local header in that span, the file is identified as a flat OpenDocument with `headLost` and no type. It then takes the same road as any flat file with a broken root: the XML is not recoverable, the body is searched in the raw text and the text is written into a new `.odt`, `.ods` or `.odp`.
+
+Reach lab (1,395 flat files, new kinds `zero4096`, `lose4096`, `head512`; `flat-check.mjs --kinds` runs only those): before, every `zero4096` and `lose4096` read was Not supported (the same files read as salvaged with 512 bytes of noise). Now, per kind and set:
+
+| set | files | Salvaged | Failed | median recall |
+|---|---|---|---|---|
+| text | 469 | 413 | 56 | 1.000 |
+| spreadsheets | 733 | 665 | 68 | 0.900 |
+| presentations | 193 | 151 | 41 (+1 over 64 MB, unchecked) | 0.944 |
+
+`zero4096` and `lose4096` give the same figures; no read threw, no output has foreign text, healthy files stay 1,395 of 1,395 No problems. Failed means the body start was inside the destroyed bytes (the synthetic test files, whose body is in the first 4 KB, are an example) or the file holds no text; a real LibreOffice file writes its body last.
+
+False positives: the 1,932 non-ZIP files of the corpus, tests, tools, js and docs: 3 are taken for a flat file with a lost head, all source files that contain OpenDocument markup as strings (`tests/odf-repair.test.mjs`, `tests/support/reach/odf-build.mjs`, `js/core/odf/salvage.js`); the other 299 unknown files, the 2 HTML pages and the legacy files are unchanged, and the one flat file of the corpus is still found. The identification of 1,932 files takes 0.25 s.
+
+Not done: the root tag is not rebuilt from the namespace table, so the result is salvaged text, not a repaired flat file; and body text after a hole that removed the start of the body (`<office:body>`) is not read (the test files in `tests/odf-flat.test.mjs` pad the styles so that the body survives the 4,096 bytes).
+
 ### What "Repaired" means for a flat file
 
 A package part has a checksum, so a read of an undamaged-looking part that was repaired is fairly sure to hold everything. A flat file has nothing of the kind: when its XML was broken and Seam repaired it, a dropped block or a zero fill may have taken text with it. Ship's audit (S6) found 22 of 248 Repaired flat outputs without body text of the undamaged file; the main agent's second reader found 21 of 942.
@@ -468,7 +488,7 @@ What it costs: a flat file that a generator wrote with a bare `<` or a missing e
 ### Left
 
 - A hole that removes the start of the body (`<office:body><office:text>`) and part of the text leaves no way to find the rest: 2 of 184 text files and 5 of 560 spreadsheets with 20 words or more at 8,192 bytes. Reading text with no body start would need a scan for `text:p` and `table:table` in raw text.
-- The first bytes of a flat file hold the root tag with its namespace declarations. With the first 512 bytes replaced by noise (120 files each) 106 text files and 104 spreadsheets are still found by `office:mimetype`, which sits further in, and come back as salvaged text; the root tag is not rebuilt from the known namespace table, which could give a repaired flat file instead. With the first 4,096 bytes destroyed none of them is identified and each reads as an unknown file. (In the check, 2 spreadsheets with 300 bytes of random text in front were not recognised because the text began with `PK` and was taken for a damaged ZIP.)
+- The first bytes of a flat file hold the root tag with its namespace declarations. With the first 512 bytes replaced by noise (120 files each) 106 text files and 104 spreadsheets are still found by `office:mimetype`, which sits further in, and come back as salvaged text; the root tag is not rebuilt from the known namespace table, which could give a repaired flat file instead. With the first 4,096 bytes destroyed none of them was identified and each read as an unknown file; that is fixed, see "A flat file whose head is gone" above (the root tag is still not rebuilt). (In the check, 2 spreadsheets with 300 bytes of random text in front were not recognised because the text began with `PK` and was taken for a damaged ZIP.)
 - A flipped byte inside an unchecked namespace (`text:`, `table:`, `style:`) or inside a picture's base64 is not found, as for packages.
 - Embedded objects (`office:document-content` inside `draw:object`) are not read apart from the paragraphs found in them.
 - From the main agent's audit (2026-12-11), not fixed: Partially repaired outputs after a bit flip with U+FFFD inside an attribute or element name (7; saxes accepts them, expat does not, LibreOffice opened the 4 tried); 4 of 312 Repaired outputs after a zero run keep the rest of a cut tag as text; when the head is damaged and the body is found by the raw search, the header and footer lines are lost.

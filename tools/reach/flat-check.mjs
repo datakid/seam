@@ -19,6 +19,7 @@ const outDir = flag('out') ? resolve(flag('out')) : null;
 const seeds = Number(flag('seeds', '1'));
 const rowsFile = flag('rows');
 const limit = Number(flag('limit', '0'));
+const onlyKinds = flag('kinds') ? flag('kinds').split(',') : null;
 const keepDir = flag('keep') ? resolve(flag('keep')) : null;
 
 const decoder = new TextDecoder('utf-8');
@@ -78,7 +79,16 @@ function damageKinds(bytes, random) {
   lead.set(junk);
   lead.set(bytes, junk.length);
   out.push(['lead', lead]);
-  return out;
+  if (n > 12288) {
+    const zeroed = bytes.slice();
+    zeroed.fill(0, 0, 4096);
+    out.push(['zero4096', zeroed]);
+    out.push(['lose4096', bytes.slice(4096)]);
+    const head = bytes.slice();
+    for (let i = 0; i < 512; i++) head[i] = at(0, 256);
+    out.push(['head512', head]);
+  }
+  return onlyKinds ? out.filter(([kind]) => onlyKinds.includes(kind)) : out;
 }
 
 function textOf(result) {

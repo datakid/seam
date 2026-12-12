@@ -78,6 +78,39 @@ test('flat odf: a stray ampersand alone is escaped and stays fully repaired', as
   assert.ok(strFromU8(result.output.bytes).includes('Paragraph &amp; number 2'));
 });
 
+const styles = Array.from({ length: 140 }, (_, i) => `<style:style style:name="S${i}" style:family="paragraph"/>`).join('');
+const longText = () => flatXml('text', { paragraphs: Array.from({ length: 300 }, (_, i) => `Paragraph number ${i} holds a few ordinary words.`) }).replace('<office:styles>', `<office:styles>${styles}`);
+
+test('flat odf: a file whose first 4096 bytes are zeroed or lost is still recognised from the markup that is left', async () => {
+  const bytes = strToU8(longText());
+  assert.ok(bytes.length > 12000);
+  const zeroed = bytes.slice();
+  zeroed.fill(0, 0, 4096);
+  const lost = bytes.slice(4096);
+  for (const damaged of [zeroed, lost]) {
+    const found = identify(damaged);
+    assert.equal(found.kind, 'ODF');
+    assert.equal(found.flat, true);
+    assert.equal(found.headLost, true);
+    const result = await run(damaged);
+    assert.equal(result.outcome, 'salvaged');
+    assert.ok(codes(result).includes('SALVAGE_TEXT_ONLY'));
+    const out = unzipSync(result.output.bytes);
+    const text = strFromU8(out['content.xml']);
+    assert.ok(text.includes('Paragraph number 299 holds'));
+    assert.ok(text.includes('Paragraph number 150 holds'));
+  }
+});
+
+test('flat odf: ordinary text, a page of HTML and a few stray tags are not taken for a flat file with a lost head', () => {
+  const prose = strToU8('The office: ' + 'a plain sentence about nothing in particular. '.repeat(400));
+  assert.notEqual(identify(prose).kind, 'ODF');
+  const page = strToU8('<html><body>' + '<p>text:p and style:style are only words here</p>'.repeat(200) + '</body></html>');
+  assert.notEqual(identify(page).kind, 'ODF');
+  const few = strToU8('<office:text><text:p>one</text:p><text:p>two</text:p></office:text>' + ' filler'.repeat(3000));
+  assert.notEqual(identify(few).kind, 'ODF');
+});
+
 test('flat odf: a missing document type is written back from the content', async () => {
   const result = await run(buildFlat('spreadsheet', { mimeAttr: '' }), 'a.fods');
   assert.equal(result.outcome, 'repaired');
