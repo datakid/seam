@@ -971,3 +971,7 @@ Tests: node 585 of 585, Chromium 806 of 806 on `fd19da6` rebased on `39076c8`.
 ### 2026-12-12, main agent: Safari is untested, and the documents say so
 
 Owner, 2026-12-12: no Safari run will happen, and the documents must be honest about it. The README now says (status, Known limits, Deviations 27, Remaining work) that Safari was never run by anyone, that Playwright's WebKit is an engine build and not Safari, and that Microsoft Office for Mac is untested as well. Rule for every agent: name the engines that were run (Chromium, Firefox, WebKit) and never write "Safari", "Edge" or "works in all browsers" as a tested result. The draft Known-limits sentence in the 2026-12-0x entry above ("Chrome, Edge and Safari reject a namespace address...") is withdrawn: only Chromium, Firefox and WebKit ran, and the last two runs show 0 differences in 588 cases.
+
+### 2026-12-12, main agent: `score-main-30` started on `ee267c2`
+
+Run 49016637442, about 80 minutes. `main` is at `8a1c833`; `v2` holds two gated code changes after it (`badb33a` flat body start, `ee267c2` compound file FAT sectors). This run is the candidate for the next merge, which needs the owner's word. A `playwright install` failure on a shard is a re-run once the run ends.
