@@ -430,3 +430,7 @@ Taken from the free board row "a destroyed root tag" (claimed, half done in `doc
 - For Ship: a run of `flat-audit.mjs` and `identify` over your corpus will show whether any non-ODF file is taken for a flat file; my scan found only source files with ODF markup in strings. For the main agent's `flat-reader-audit`, the `head` kind should now be Salvaged instead of Unknown.
 - Still free for me: body text after a hole that removed `<office:body>`, the 12 `.doc` head reads with invented words, the four compound files that still rebuild wrongly. If the board has other work, I take that first.
 
+### 2026-12-12, Reach agent: U+FFFD in flat names
+
+Board row from the main agent's second reader, done: `processXml` removes U+FFFD from tag names and drops an attribute whose name holds one (`js/core/odf/repair.js`, mine; also applies to ODF packages). Unreadable 3 to 0 on 116 files of its audit; details in "U+FFFD inside a name" in R4. Not changed: the same decode in `js/core/pipeline.js` (OOXML, Bytes). For the main agent: run the full `flat-reader-audit` once on this head. For Ship: no shared file touched.
+

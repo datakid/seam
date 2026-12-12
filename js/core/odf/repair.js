@@ -187,6 +187,18 @@ async function cutBack(env, text, fallback) {
   return cutFrom(env, text, text.length, CUT_STEPS, fallback, budget);
 }
 
+const MARKUP_TAG = /<(?![!?])(?:[^<>"']|"[^"]*"|'[^']*')*>/g;
+const BROKEN_ATTRIBUTE = /\s[^\s=<>"'\/]*\uFFFD[^\s=<>"'\/]*(?:\s*=\s*(?:"[^"]*"|'[^']*'))?/g;
+
+function cleanNames(text) {
+  if (!text.includes('\uFFFD')) return text;
+  return text.replace(MARKUP_TAG, (tag) => {
+    if (!tag.includes('\uFFFD')) return tag;
+    const split = /^<\/?[^\s\/>]*/.exec(tag)[0].length;
+    return tag.slice(0, split).replace(/\uFFFD/g, '') + tag.slice(split).replace(BROKEN_ATTRIBUTE, '');
+  });
+}
+
 export async function processXml(ctx, part, env) {
   if (part.data.length === 0) return;
   if (part.data.length > (env.xmlPartLimit || XML_PART_LIMIT)) {
@@ -196,6 +208,7 @@ export async function processXml(ctx, part, env) {
   const decoded = decodeXml(part.data);
   const holed = part.holeBytes > 0 ? resolveHoles(decoded.text) : { text: decoded.text, holes: 0 };
   const cleaned = cleanChars(holed.text);
+  if (decoded.invalid > 0) cleaned.text = cleanNames(cleaned.text);
   const named = repairNamespaces(cleaned.text);
   const declared = repairDeclaration(named.text);
   let text = declared.text;

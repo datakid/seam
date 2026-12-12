@@ -475,6 +475,10 @@ False positives: the 1,932 non-ZIP files of the corpus, tests, tools, js and doc
 
 Not done: the root tag is not rebuilt from the namespace table, so the result is salvaged text, not a repaired flat file; and body text after a hole that removed the start of the body (`<office:body>`) is not read (the test files in `tests/odf-flat.test.mjs` pad the styles so that the body survives the 4,096 bytes).
 
+### U+FFFD inside a name
+
+A flipped byte inside an element or attribute name decodes to U+FFFD. U+FFFD is a legal name character in the fifth edition of XML, so saxes accepted it and the read stayed "Partially repaired" with the damage in the output; expat (Python `ElementTree`, the main agent's second reader) rejects it, and 7 outputs of its audit were unreadable (`number:min-exponent-digit\uFFFD=`). `processXml` (`js/core/odf/repair.js`) now, after invalid bytes were found, removes U+FFFD from tag names and drops an attribute whose name holds one (an attribute value keeps it). `XML_INVALID_BYTES` is a loss finding already, so the label does not change. Main's audit on 116 flat files (1,392 reads): unreadable outputs 3 to 0. The packages path in `pipeline.js` has the same decode and is not changed (Bytes' file). The "tag remnants as text" half of the board row is covered by the Partially repaired label (a zero run removes NULs, `XML_CHARS_REMOVED`), not by removing the remnants.
+
 ### What "Repaired" means for a flat file
 
 A package part has a checksum, so a read of an undamaged-looking part that was repaired is fairly sure to hold everything. A flat file has nothing of the kind: when its XML was broken and Seam repaired it, a dropped block or a zero fill may have taken text with it. Ship's audit (S6) found 22 of 248 Repaired flat outputs without body text of the undamaged file; the main agent's second reader found 21 of 942.

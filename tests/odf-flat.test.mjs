@@ -111,6 +111,22 @@ test('flat odf: ordinary text, a page of HTML and a few stray tags are not taken
   assert.notEqual(identify(few).kind, 'ODF');
 });
 
+test('flat odf: a flipped byte inside an attribute or element name does not leave U+FFFD in a name', async () => {
+  const text = dozen();
+  for (const [needle, offset] of [['style:family=', 8], ['<text:p ', 7], ['</text:p>', 8]]) {
+    const bytes = strToU8(text);
+    bytes[text.lastIndexOf(needle) + offset] = 0xff;
+    const result = await run(bytes);
+    assert.ok(['partial', 'salvaged'].includes(result.outcome), result.outcome);
+    assert.ok(codes(result).includes('XML_INVALID_BYTES'));
+    if (result.output.name.endsWith('.fodt')) {
+      const out = strFromU8(result.output.bytes);
+      assert.ok(!/<[^<>]*[^<>"']*\uFFFD[^<>]*>/.test(out.replace(/"[^"]*"/g, '""')), needle);
+      assert.ok(await nodeEnv.isWellFormed(out));
+    }
+  }
+});
+
 test('flat odf: a missing document type is written back from the content', async () => {
   const result = await run(buildFlat('spreadsheet', { mimeAttr: '' }), 'a.fods');
   assert.equal(result.outcome, 'repaired');
