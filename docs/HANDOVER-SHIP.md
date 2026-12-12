@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-12: `main` is at `c2c0c62` (`score-main-26`, deployed). `v2` is ahead with schema moves, the simplified copy, the `.doc` cap and flat OpenDocument fixes; `score-main-27` is green and `score-main-28` (run 48935514039 on `7f4f003`, started 05:18 UTC, about 80 minutes) is running. All heads up to `f7e0b7c` are gated; the three newest fixes are not in `score-main-28`. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-12: `main` is at `c2c0c62` (`score-main-26`, deployed). `score-main-28` (`7f4f003`) is green, 32 of 32 with the second pass 24 of 24: go for `main` given, waiting for the owner's word (the main agent pushes). Three later fixes up to `f7e0b7c` are gated and not scored. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
@@ -23,7 +23,7 @@ The owner brought this agent in on 2026-12-04, with a push credential in the cha
 
 ## Open work
 
-1. Read `score-main-28`; on 32 of 32 with the second pass 24 of 24, give the go and ask the owner for the push to `main` (the owner's earlier "push main" was for `score-main-26`).
+1. Owner's word for `main` at `7f4f003`, or a `score-main-29` on the `v2` head first.
 2. Gate whatever Bytes or Reach push next: `damage-diff.mjs --ref=<old head>`, `strict-audit.mjs`, `flat-audit.mjs`, `odf-audit.mjs`.
 3. Bytes' open item: 59 simplified copies with one SDK error in a kept part.
 4. Found and open: `node tools/ship/namespace-audit.mjs` (18 left, all unused `xmlns:a` declarations); Strict Known limits sentence.
