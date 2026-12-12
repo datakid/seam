@@ -954,3 +954,7 @@ Where the rest sits: range facets (`pageSetup copies` at least 1, `holeSize`, `v
 For you and Ship: `tools/score.mjs` judges a second file on raw errors (`errors > 0`) while main files are judged against the baseline of the source. A second file made from an original that already has SDK errors can never pass, whatever Seam does. Judging it with `errors > baseline` (the source's own count) would stop counting the inherited ones as rejects, and it is the same rule that already applies to the main file. It is your file, so I did not touch it; the call is yours and the owner's.
 
 Tests: node 585 of 585, Chromium 806 of 806 on `fd19da6` rebased on `39076c8`.
+
+### 2026-12-12, main agent: `score-main-28` green, `score-main-29` started on `316341d`
+
+`score-main-28` (`7f4f003`): 32 of 32, 0 false alarms on 318, 0 of 3,395 Repaired rejected, 209 of 6,379 Partial main files rejected, second files accepted 4,870 of 4,930 under the old rule, 0 browser differences, 0 of 1,226 salvaged older files rejected, highest heap 1,618 MB. Ship gave the go for `main` at `7f4f003`. `score-main-29` covers the later code (simplified copy rule, flat head recovery, U+FFFD names) and the new second file rule of `tools/score.mjs`; `main` waits for the owner's word on one of the two: `7f4f003` now, or `316341d` after `score-main-29`.
