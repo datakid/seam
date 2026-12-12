@@ -1,11 +1,10 @@
 import { decodeEntities, documentElement, localName, prefixOf, parseTree, removeNode, serializeTree, setAttr } from './xml-repair.js';
 import { getTree, touch, addFinding } from './package.js';
 import { partDamaged } from './opc-fit.js';
-import { rowOfPath } from './registry.js';
 import { checkTree } from './schema-fit.js';
 import { fillMissing, openedTable } from './schema-fill.js';
 import { mapTree, misfit, moveState, relocate, renameLoose } from './schema-move.js';
-import { problemsOf, loadSchemaValues, defaultValue } from './schema-values.js';
+import { problemsOf, loadSchemaValues, defaultValue, schemaRowOf } from './schema-values.js';
 
 const ROUNDS = 8;
 const PART_SIZE = 4 * 1024 * 1024;
@@ -41,7 +40,7 @@ function namespaceOf(node) {
   return '';
 }
 
-export function problemCount(table, values, tree) {
+function problemCount(table, values, tree) {
   return checkTree(table, tree, 400).findings.length + (values ? problemsOf(values, tree).length : 0) + mapTree(table, tree).loose.length;
 }
 
@@ -150,7 +149,7 @@ export async function pruneParts(ctx, env, source) {
   for (const name of names) {
     const part = ctx.parts.get(name);
     if (!part || !part.isXml || !partDamaged(ctx, name)) continue;
-    const row = rowOfPath(name);
+    const row = schemaRowOf(name);
     if (!row || !row.root) continue;
     if (typeof part.text === 'string' && part.text.length > PART_SIZE) continue;
     const tree = getTree(ctx, name);

@@ -453,6 +453,15 @@ export function problemsOf(values, root) {
   return found;
 }
 
+const GLOSSARY_PART = /^word\/glossary\/(?!document\.xml$)(.+)$/i;
+
+export function schemaRowOf(name) {
+  const row = rowOfPath(name);
+  if (row) return row;
+  const match = GLOSSARY_PART.exec(name);
+  return match ? rowOfPath(`word/${match[1]}`) : null;
+}
+
 let loading = null;
 
 export function loadSchemaValues(env) {
@@ -476,7 +485,7 @@ export async function fitValues(ctx, env) {
   for (const name of names) {
     const part = ctx.parts.get(name);
     if (!part || !part.isXml || !partDamaged(ctx, name)) continue;
-    const row = rowOfPath(name);
+    const row = schemaRowOf(name);
     if (!row || !row.root) continue;
     if (typeof part.text === 'string' && part.text.length > PART_LIMIT) continue;
     const tree = getTree(ctx, name);

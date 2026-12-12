@@ -225,3 +225,28 @@ test('the repaired text of every fixture part stays identical when the fixer fin
   const tree = parseTree(documentOf(result));
   assert.ok(documentElement(tree));
 });
+
+function glossaryEntries() {
+  const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  const wml = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+  const entries = docxEntries().map(([name, content]) => {
+    if (name === '[Content_Types].xml') return [name, content.replace('</Types>', `<Override PartName="/word/glossary/document.xml" ContentType="${wml}document.glossary+xml"/><Override PartName="/word/glossary/styles.xml" ContentType="${wml}styles+xml"/></Types>`)];
+    if (name === 'word/_rels/document.xml.rels') return [name, content.replace('</Relationships>', `<Relationship Id="rId9" Type="${rel}glossaryDocument" Target="glossary/document.xml"/></Relationships>`)];
+    return [name, content];
+  });
+  entries.push(['word/glossary/document.xml', `${decl}<w:glossaryDocument xmlns:w="${W}"><w:docParts/></w:glossaryDocument>`]);
+  entries.push(['word/glossary/_rels/document.xml.rels', `${decl}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}styles" Target="styles.xml"/></Relationships>`]);
+  entries.push(['word/glossary/styles.xml', `${decl}<w:styles xmlns:w="${W}"><w:latentStyles w:defLockedState="0" w:count="2"><w:lsdException w:name="Normal" w:qFormat="1"/><w:lsdException w:name="heading 1" w:uiPriority="9"/></w:latentStyles></w:styles>`]);
+  return entries;
+}
+
+test('a damaged glossary part is fitted like the part of the same name in the document', async () => {
+  const zip = flipStored(storedZip(glossaryEntries()), 'word/glossary/styles.xml', 'w:qFormat="1"', 'w:qFormat="9"');
+  const result = await run(zip);
+  const parts = unzipSync(new Uint8Array(result.output.bytes));
+  const styles = strFromU8(parts['word/glossary/styles.xml']);
+  assert.doesNotMatch(styles, /qFormat="9"/);
+  assert.match(styles, /w:name="heading 1"/);
+  assert.ok(codes(result).includes('ATTR_DROPPED') || codes(result).includes('ATTR_VALUES_FIXED'), JSON.stringify(codes(result)));
+});
