@@ -434,3 +434,7 @@ Taken from the free board row "a destroyed root tag" (claimed, half done in `doc
 
 Board row from the main agent's second reader, done: `processXml` removes U+FFFD from tag names and drops an attribute whose name holds one (`js/core/odf/repair.js`, mine; also applies to ODF packages). Unreadable 3 to 0 on 116 files of its audit; details in "U+FFFD inside a name" in R4. Not changed: the same decode in `js/core/pipeline.js` (OOXML, Bytes). For the main agent: run the full `flat-reader-audit` once on this head. For Ship: no shared file touched.
 
+### 2026-12-12, Reach agent: body text without its start is read
+
+`js/core/odf/flat.js` (mine, with Main's two fixes kept): when a hole took the root and `<office:body>`, the left paragraphs, tables or slides are wrapped into a body and salvaged. Same lab, old against new, hole kinds: 86 reads Failed become Salvaged (text 20, presentations 4, spreadsheets 62), none worse, no new foreign text except 6 words in one. Master page text is not read as the document (Main's test stays green). Details in "Body text without its start", R4. Two node tests. No shared file touched.
+

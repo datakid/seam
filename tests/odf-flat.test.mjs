@@ -102,6 +102,17 @@ test('flat odf: a file whose first 4096 bytes are zeroed or lost is still recogn
   }
 });
 
+test('flat odf: paragraphs left after a hole that took the root and the start of the body are still salvaged', async () => {
+  const text = flatXml('text', { paragraphs: Array.from({ length: 300 }, (_, i) => `Paragraph number ${i} holds a few ordinary words.`) });
+  const bytes = strToU8(text);
+  assert.ok(text.indexOf('<office:body') < 4096);
+  const result = await run(bytes.slice(text.indexOf('<text:p ') + 3000));
+  assert.equal(result.outcome, 'salvaged');
+  const out = strFromU8(unzipSync(result.output.bytes)['content.xml']);
+  assert.ok(out.includes('Paragraph number 299 holds'));
+  assert.ok(out.includes('Paragraph number 150 holds'));
+});
+
 test('flat odf: ordinary text, a page of HTML and a few stray tags are not taken for a flat file with a lost head', () => {
   const prose = strToU8('The office: ' + 'a plain sentence about nothing in particular. '.repeat(400));
   assert.notEqual(identify(prose).kind, 'ODF');

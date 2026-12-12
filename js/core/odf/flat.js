@@ -84,6 +84,21 @@ function dropNonBody(root) {
 }
 const BODY_START = /<(?:[\w.-]+:)?body[\s>]/;
 
+const ORPHAN_START = /<(text:(?:p|h|list)|table:table|draw:page)[\s>/]/;
+const ORPHAN_FAMILY = { 'draw:page': 'presentation', 'table:table': 'spreadsheet' };
+
+const SECTION_ENDS = ['</office:meta>', '</office:settings>', '</office:scripts>', '</office:font-face-decls>', '</office:styles>', '</office:automatic-styles>', '</office:master-styles>'];
+
+function orphan(raw) {
+  const from = SECTION_ENDS.reduce((at, end) => Math.max(at, raw.lastIndexOf(end) === -1 ? -1 : raw.lastIndexOf(end) + end.length), 0);
+  const found = ORPHAN_START.exec(raw.slice(from));
+  if (!found) return { content: null, masters: null, family: null };
+  found.index += from;
+  const family = ORPHAN_FAMILY[found[1]] || 'text';
+  const wrapped = parse(repairXml(`<office:body><office:${family}>${raw.slice(found.index)}`).text);
+  return wrapped ? { content: serializeTree(wrapped.tree), masters: null, family } : { content: null, masters: null, family: null };
+}
+
 function pieces(raw) {
   const fixed = parse(repairXml(raw).text);
   const body = fixed ? findLocal(fixed.root, 'body') : null;
@@ -91,7 +106,8 @@ function pieces(raw) {
   const at = raw.search(BODY_START);
   const tail = at > 0 ? parse(repairXml(raw.slice(at)).text) : null;
   if (tail) return { content: serializeTree(tail.tree), masters: null, family: familyFromBody(tail.root) };
-  if (!fixed) return { content: null, masters: null, family: null };
+  const lone = orphan(raw);
+  if (lone.content || !fixed) return lone;
   const masters = wrap(findLocal(fixed.root, 'master-styles'));
   dropNonBody(fixed.root);
   return { content: serializeTree(fixed.tree), masters, family: null };
