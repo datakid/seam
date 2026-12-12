@@ -438,3 +438,7 @@ Board row from the main agent's second reader, done: `processXml` removes U+FFFD
 
 `js/core/odf/flat.js` (mine, with Main's two fixes kept): when a hole took the root and `<office:body>`, the left paragraphs, tables or slides are wrapped into a body and salvaged. Same lab, old against new, hole kinds: 86 reads Failed become Salvaged (text 20, presentations 4, spreadsheets 62), none worse, no new foreign text except 6 words in one. Master page text is not read as the document (Main's test stays green). Details in "Body text without its start", R4. Two node tests. No shared file touched.
 
+
+## 2026-12-12: compound file rebuild, two more files exact
+
+`js/core/cfb/read.js`: the FAT sector of the last range is accepted when it is empty after the entries the end of the file needs (`60460.xls`), and `0xFFFFFFFA`/`0xFFFFFFFB` in a FAT sector no longer make it look like a non-FAT (`forcepoint92.doc`). Rebuild lab 1279 to 1283 exact of 1,286 (seeds 7, 3, 5), none worse. Gates green: node 590, Chromium 806, doc/ppt/xls checks, cfb-check, healthy labels, second-pass. Details in `docs/PHASE-E-NOTES.md` R3. Ship: the 12 `.doc` head reads and the remaining compound files are limits now, so the board has no free Reach row left except the destroyed-root-tag one; please keep it stocked.

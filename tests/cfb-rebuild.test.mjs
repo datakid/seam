@@ -248,3 +248,17 @@ test('cfb head: of two FAT sectors for the last range the one that closes the ch
     assert.ok(got && same(got.bytes, item.data), item.path);
   }
 });
+
+test('cfb head: a reserved value inside a FAT sector does not stop it from being taken for one', () => {
+  const small = ITEMS.filter((i) => i.path !== 'ObjectPool/_123/CONTENTS');
+  const { bytes, map } = buildCfb(small);
+  assert.equal(map.fatSids.length, 1);
+  const hurt = bytes.slice();
+  new DataView(hurt.buffer).setUint32(512 + map.fatSids[0] * 512 + 127 * 4, 0xfffffffb, true);
+  hurt.set(patternBytes(512, 37), 0);
+  const cfb = readCfb(hurt);
+  assert.equal(cfb.ok, true);
+  assert.ok(!codes(cfb).includes('CFB_FAT_MISSING'));
+  for (const item of small) assert.ok(same(cfb.read(item.path).bytes, item.data), item.path);
+});
+

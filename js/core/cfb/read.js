@@ -138,7 +138,7 @@ class Reader {
       const v = this.u32(at + i * 4);
       if (v !== FREESECT) used++;
       if (v === 0xfffffffd) marks.push(i);
-      if (v === FREESECT || v === ENDOFCHAIN || v === 0xfffffffd || v === 0xfffffffc) {
+      if (v === FREESECT || v === ENDOFCHAIN || v === 0xfffffffd || v === 0xfffffffc || v === 0xfffffffb || v === 0xfffffffa) {
         previous = -2;
         continue;
       }
@@ -151,6 +151,24 @@ class Reader {
     }
     if (runs >= 4 || marks.length > 0) return { marks, runs, top, used, weak: false };
     return plain >= 8 && distinct.size >= plain * 0.95 && !(distinct.has(0) && plain > distinct.size) ? { marks, runs, top, used, weak: true } : null;
+  }
+
+  endsTheFile(sid, rank) {
+    const first = rank * this.perSector;
+    const count = this.fileSectors - first;
+    if (rank < 1 || count < 1 || count >= 8) return false;
+    const at = this.offset(sid);
+    for (let i = 0; i < this.perSector; i++) {
+      const v = this.u32(at + i * 4);
+      if (i >= count) {
+        if (v !== FREESECT) return false;
+      } else if (v === FREESECT || v === 0xfffffffc || v === 0xfffffffd) {
+        return false;
+      } else if (v !== ENDOFCHAIN && (v < first || v >= this.fileSectors)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   rankByRuns(sid) {
@@ -273,12 +291,17 @@ class Reader {
     const claims = new Map();
     const loose = [];
     const spare = [];
+    const lastRank = Math.ceil(this.fileSectors / per) - 1;
     for (let sid = 0; sid < this.fileSectors; sid++) {
       if (this.available(sid, 0, this.ss) < this.ss) continue;
       const hit = this.looksFat(sid);
       if (!hit) {
         const mini = miniCount > this.fileSectors ? this.looksFat(sid, miniCount + 1) : null;
         if (mini && !mini.marks.length && mini.runs >= 4) spare.push({ sid, marks: [], used: mini.used });
+        else if (this.endsTheFile(sid, lastRank)) {
+          if (!claims.has(lastRank)) claims.set(lastRank, []);
+          claims.get(lastRank).push({ sid, marks: [], weak: true, used: this.fileSectors - lastRank * per, rank: lastRank, tier: 0 });
+        }
         continue;
       }
       const c = { sid, marks: hit.marks, weak: hit.weak, used: hit.used, rank: -1, tier: 0 };
