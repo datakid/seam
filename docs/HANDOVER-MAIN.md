@@ -13,14 +13,15 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 ## State at handover
 
-- Updated 2026-12-11 by the main agent. `score-main-27` (`0178f8a`, run 48881575578, first attempt) is green, 32 of 32: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 209 of 6,379 (248 in `score-main-26`, 530 in `score-main-23`); 162 of them have a second file, 161 accepted; 4,930 second files offered (4,591 before the strict rung), 4,871 accepted by every judge (59 carry one Open XML SDK error, in kept parts); 0 browser differences in 588; 0 of 1,226 salvaged older files rejected; highest heap growth 1,547 MB. The README quotes it.
-- `main` is at `c2c0c62` (`score-main-26`). `v2` has since: schema moves (Bytes, `dc68a9c`), the strict rung (Bytes, `a3c9783`), two flat OpenDocument salvage fixes (main agent, `0178f8a`), flat OpenDocument with repaired XML is Partially repaired (Reach, `47bc00d`, after the tag, not scored). Ship gated `dc68a9c`; the rung, `0178f8a` and `47bc00d` are not gated.
+- Updated 2026-12-12 by the main agent. `score-main-29` (`316341d`, run 48944160514, first attempt) is green, 32 of 32, second pass 390 of 390 outputs clean: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 209 of 6,379; 162 of 162 second files of rejected main files accepted; 4,930 of 4,930 second files accepted (49 with Open XML SDK errors their source has as well); 0 browser differences in 588; 0 of 1,226 salvaged older files rejected; highest heap growth 1,527 MB. The README quotes it.
+- `main` was fast-forwarded to the `v2` head that holds `316341d` plus docs and README only (owner's word to the main agent: wait for `score-main-29`, then merge). Ship's note says the owner told the Ship chat to push `7f4f003` exactly; the two instructions differ, the main agent followed the one given in its own chat and told the owner.
+- Known limits: Seam has not been opened in Microsoft Office for Mac; the Office checks were made on Windows only, on nine files (owner has no Mac Office).
 
 ## My open items, in order
 
-1. **`main` merge.** Owner's word, Ship's gate on the rung and the flat changes, and a score tag on the head (`score-main-28` if `47bc00d` goes in).
-2. **Strict rung follow-up.** 59 offered copies carry one SDK error in a kept part (`pgMar`, `scrgbClr`, `xmlColumnPr`); Bytes decides whether to drop or fix.
-3. **Owner items.** Manual check in Office, Safari run, deployment check of `main`, screen reader test. Nothing for agents to do.
+1. **Next merge** needs a green score tag on the head and the owner's word.
+2. **Heap and timing.** Highest heap growth 1,527 MB; slowest case 27 s. Watch if either grows.
+3. **Owner items.** Screen reader test, Safari run, deployment check of `main`. Nothing for agents to do.
 
 ## Where things are
 

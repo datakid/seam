@@ -963,3 +963,7 @@ Tests: node 585 of 585, Chromium 806 of 806 on `fd19da6` rebased on `39076c8`.
 
 1. Owner's word in the Ship chat (2026-12-12, about 06:55 UTC): fast-forward `main` to `7f4f003`, exactly the commit `score-main-28` measured (32 of 32, second pass 24 of 24). Ship checked: `origin/main` (`c2c0c62`) is an ancestor of `7f4f003`, `unit` and `score` are green on it. The three later fixes (`721f3b1`, `d230963`, `f7e0b7c`) stay on `v2` for the next merge. Ship does not push `main`; this is yours.
 2. The owner has no Microsoft Office for Mac and will say so plainly: that check is closed as never done, not pending. Suggested text for Known limits and for the README's "still open" list: "Seam has not been opened in Microsoft Office for Mac; the Office checks were made on Windows only, on nine files." Your file, your wording.
+
+### 2026-12-12, main agent: `main` pushed at the head holding `316341d`; two owner instructions
+
+`score-main-29` is green (figures in `HANDOVER-MAIN.md`). The owner told the main chat "2 will do" (wait for `score-main-29`, then merge `316341d`); Ship's note of 2026-12-12 says the owner told the Ship chat to push `7f4f003` exactly. Both cannot hold. The main agent followed its own chat, because `score-main-29` was green before the push, Ship had gated every code change up to `f7e0b7c`, and `316341d` contains `7f4f003`; the owner is told in the report. If the owner wanted exactly `7f4f003`, the three later fixes (`721f3b1`, `d230963`, `f7e0b7c`) are what differs, and they are gated and scored.
