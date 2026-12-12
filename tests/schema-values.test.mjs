@@ -86,6 +86,52 @@ test('damaged values: an enumeration snaps, a number keeps its digits, an unfixa
   assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(text)).filter((item) => item.attr !== 'w:left'), []);
 });
 
+const X = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+
+test('numeric limits come from the schema facets and from the SDK semantic rules', () => {
+  const copies = specOf(X, 'pageSetup', 'copies').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, copies, '1'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, copies, '32767'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, copies, '0'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, copies, '32768'), false);
+  const row = specOf(X, 'row', 'r').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, row, '1048576'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, row, '1048577'), false);
+  const countBy = specOf(W, 'lnNumType', 'countBy').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, countBy, '0'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, countBy, '100'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, countBy, '101'), false);
+  const hole = specOf(C, 'holeSize', 'val').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, hole, '50'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, hole, '91'), false);
+  const top = specOf(W, 'pgMar', 'top').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, top, '-1440'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, top, '31681'), false);
+});
+
+test('a semantic limit only applies to a plain unsigned number, as the SDK reads it', () => {
+  const fitToWidth = specOf(X, 'pageSetup', 'fitToWidth').spec;
+  assert.equal(valueFits(SCHEMA_VALUES, fitToWidth, '32767'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, fitToWidth, '32768'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, fitToWidth, ' 32768 '), true);
+});
+
+test('an out-of-range value is clamped when it is required, dropped when it is optional, and a default always fits', () => {
+  const hole = specOf(C, 'holeSize', 'val').spec;
+  assert.equal(defaultValue(SCHEMA_VALUES, hole), '1');
+  assert.equal(defaultValue(SCHEMA_VALUES, specOf(X, 'pageSetup', 'copies').spec), '1');
+  const chart = fix(`<c:chartSpace xmlns:c="${C}"><c:chart><c:plotArea><c:doughnutChart><c:holeSize val="0"/></c:doughnutChart></c:plotArea></c:chart></c:chartSpace>`);
+  assert.match(chart.text, /<c:holeSize val="1"\/>/);
+  assert.equal(chart.result.defaulted, 1);
+  const tall = fix(`<c:chartSpace xmlns:c="${C}"><c:chart><c:plotArea><c:doughnutChart><c:holeSize val="200"/></c:doughnutChart></c:plotArea></c:chart></c:chartSpace>`);
+  assert.match(tall.text, /<c:holeSize val="90"\/>/);
+  const sheet = fix(`<worksheet xmlns="${X}"><pageSetup orientation="portrait" copies="0" horizontalDpi="0" verticalDpi="300"/></worksheet>`);
+  assert.match(sheet.text, /<pageSetup orientation="portrait" verticalDpi="300"\/>/);
+  assert.equal(sheet.result.removed, 2);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(sheet.text)), []);
+});
+
 test('attributes of ignorable namespaces, unknown namespaces, extension lists and unknown elements are left as they are', () => {
   const source = `<w:document xmlns:w="${W}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w99="urn:vendor:w99" xmlns:x="urn:x" mc:Ignorable="w99"><w:body><w:p w99:foo="1" x:bar="2" zzz="3"><w:r><w:t>text</w:t></w:r></w:p><x:thing a="1" b="2"/><w:extLst><w:ext uri="u"><w:pgSz w:wxyz="1"/></w:ext></w:extLst></w:body></w:document>`;
   const { result, text } = fix(source);

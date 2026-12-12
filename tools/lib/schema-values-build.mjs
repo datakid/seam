@@ -22,6 +22,121 @@ const INTEGER_RANGES = {
 const REAL_TYPES = { DoubleValue: 'dbl', DecimalValue: 'dec', SingleValue: 'sgl' };
 const BOOLEAN_TYPES = { BooleanValue: 'b', OnOffValue: 'b', TrueFalseValue: 'b', TrueFalseBlankValue: 'bb' };
 
+const INTEGER_CODES = new Set(Object.values(INTEGER_RANGES));
+const REAL_CODES = new Set(Object.values(REAL_TYPES));
+const LOW_OPEN = 1;
+const HIGH_OPEN = 2;
+
+function narrowBound(left, right, pick) {
+  if (left === null) return right;
+  if (right === null) return left;
+  return pick(left, right);
+}
+
+function toRange(minimum, minimumInclusive, maximum, maximumInclusive, integer) {
+  let low = minimum;
+  let high = maximum;
+  let flags = 0;
+  if (low !== null && !minimumInclusive) {
+    if (integer) low = Math.floor(low) + 1;
+    else flags |= LOW_OPEN;
+  }
+  if (high !== null && !maximumInclusive) {
+    if (integer) high = Math.ceil(high) - 1;
+    else flags |= HIGH_OPEN;
+  }
+  if (low === null && high === null) return null;
+  return flags === 0 ? [low, high] : [low, high, flags];
+}
+
+function intersect(left, right) {
+  if (!left) return right;
+  if (!right) return left;
+  const [lowLeft, highLeft, flagsLeft = 0] = left;
+  const [lowRight, highRight, flagsRight = 0] = right;
+  let low = lowLeft;
+  let high = highLeft;
+  let flags = 0;
+  if (lowRight !== null && (low === null || lowRight > low || (lowRight === low && flagsRight & LOW_OPEN))) {
+    low = lowRight;
+    flags |= flagsRight & LOW_OPEN;
+  } else if (low !== null) flags |= flagsLeft & LOW_OPEN;
+  if (highRight !== null && (high === null || highRight < high || (highRight === high && flagsRight & HIGH_OPEN))) {
+    high = highRight;
+    flags |= flagsRight & HIGH_OPEN;
+  } else if (high !== null) flags |= flagsLeft & HIGH_OPEN;
+  return flags === 0 ? [low, high] : [low, high, flags];
+}
+
+function loosen(left, right) {
+  if (!left || !right) return null;
+  const [lowLeft, highLeft, flagsLeft = 0] = left;
+  const [lowRight, highRight, flagsRight = 0] = right;
+  let low = null;
+  let high = null;
+  let flags = 0;
+  if (lowLeft !== null && lowRight !== null) {
+    if (lowLeft < lowRight) {
+      low = lowLeft;
+      flags |= flagsLeft & LOW_OPEN;
+    } else if (lowRight < lowLeft) {
+      low = lowRight;
+      flags |= flagsRight & LOW_OPEN;
+    } else {
+      low = lowLeft;
+      flags |= flagsLeft & flagsRight & LOW_OPEN;
+    }
+  }
+  if (highLeft !== null && highRight !== null) {
+    if (highLeft > highRight) {
+      high = highLeft;
+      flags |= flagsLeft & HIGH_OPEN;
+    } else if (highRight > highLeft) {
+      high = highRight;
+      flags |= flagsRight & HIGH_OPEN;
+    } else {
+      high = highLeft;
+      flags |= flagsLeft & flagsRight & HIGH_OPEN;
+    }
+  }
+  if (low === null && high === null) return null;
+  return flags === 0 ? [low, high] : [low, high, flags];
+}
+
+function facetRange(checks, integer) {
+  let minimum = null;
+  let minimumInclusive = true;
+  let maximum = null;
+  let maximumInclusive = true;
+  for (const check of checks) {
+    if (check.Name !== 'NumberValidator') continue;
+    const a = argsOf(check);
+    const lower = [];
+    const upper = [];
+    if (a.MinInclusive !== undefined) lower.push([Number(a.MinInclusive), true]);
+    if (a.MinExclusive !== undefined) lower.push([Number(a.MinExclusive), false]);
+    if (a.IsPositive === 'True') lower.push([0, false]);
+    if (a.IsNonNegative === 'True') lower.push([0, true]);
+    if (a.MaxInclusive !== undefined) upper.push([Number(a.MaxInclusive), true]);
+    if (a.MaxExclusive !== undefined) upper.push([Number(a.MaxExclusive), false]);
+    for (const [value, inclusive] of lower) {
+      if (!Number.isFinite(value)) continue;
+      if (minimum === null || value > minimum || (value === minimum && !inclusive)) {
+        minimum = value;
+        minimumInclusive = inclusive;
+      }
+    }
+    for (const [value, inclusive] of upper) {
+      if (!Number.isFinite(value)) continue;
+      if (maximum === null || value < maximum || (value === maximum && !inclusive)) {
+        maximum = value;
+        maximumInclusive = inclusive;
+      }
+    }
+  }
+  return toRange(minimum, minimumInclusive, maximum, maximumInclusive, integer);
+}
+
 function splitName(name) {
   const slash = name.indexOf('/');
   return { ct: name.slice(0, slash), element: name.slice(slash + 1) };
@@ -51,7 +166,7 @@ function baseOf(type, abstractTypes) {
   return candidates.find((c) => c.Name.startsWith(`${prefix}:`)) || candidates[0] || null;
 }
 
-export function buildValues({ schemas, namespaces, source, dropNamespace = () => false }) {
+export function buildValues({ schemas, namespaces, source, dropNamespace = () => false, constraints = [] }) {
   const prefixes = new Map();
   for (const entry of namespaces) if (entry.Prefix) prefixes.set(entry.Prefix, entry.Uri);
   const problems = new Set();
@@ -119,24 +234,29 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     return specIndex.get(key);
   };
 
-  function specOf(attribute, fileIndex) {
+  function specOf(attribute, fileIndex, semantic) {
     const base = String(attribute.Type || '').replace(/<.*$/, '');
     const checks = (attribute.Validators || []).filter((v) => ['StringValidator', 'NumberValidator', 'EnumValidator'].includes(v.Name));
-    if (checks.some((v) => v.UnionId !== undefined) || attribute.Type.startsWith('ListValue')) return specId(['o']);
+    if (checks.some((v) => v.UnionId !== undefined) || attribute.Type.startsWith('ListValue')) return ['o'];
     if (base === 'EnumValue') {
       const match = /^EnumValue<(.*)>$/.exec(attribute.Type);
       const name = match ? match[1].slice(match[1].lastIndexOf('.') + 1) : null;
       const values = (name && enumByFile[fileIndex].get(name)) || (name && enumAny.has(name) && [...enumAny.get(name)]) || null;
-      if (!values || values.length === 0) return specId(['o']);
-      return specId(['e', enumId(values)]);
+      if (!values || values.length === 0) return ['o'];
+      return ['e', enumId(values)];
     }
-    if (BOOLEAN_TYPES[base]) return specId([BOOLEAN_TYPES[base]]);
-    if (INTEGER_RANGES[base]) return specId([INTEGER_RANGES[base]]);
-    if (REAL_TYPES[base]) return specId([REAL_TYPES[base]]);
+    if (BOOLEAN_TYPES[base]) return [BOOLEAN_TYPES[base]];
+    const numeric = INTEGER_RANGES[base] || REAL_TYPES[base];
+    if (numeric) {
+      const integer = INTEGER_CODES.has(numeric);
+      const range = facetRange(checks, integer);
+      const sem = semantic ? toRange(semantic.minimum, semantic.minimumInclusive, semantic.maximum, semantic.maximumInclusive, integer) : null;
+      return { numeric, range, sem };
+    }
     if (base === 'HexBinaryValue') {
       let length = null;
       for (const v of checks) if (v.Name === 'StringValidator' && argsOf(v).Length !== undefined) length = Number(argsOf(v).Length);
-      return specId(length === null ? ['hex'] : ['hex', length]);
+      return length === null ? ['hex'] : ['hex', length];
     }
     if (base === 'StringValue') {
       let minimum = null;
@@ -151,10 +271,49 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
         if (a.Pattern !== undefined) pattern = patternId(a.Pattern);
         if (a.Length !== undefined) length = Number(a.Length);
       }
-      if (minimum === null && maximum === null && pattern === null && length === null) return specId(['s']);
-      return specId(['s', minimum, maximum, pattern, length]);
+      if (minimum === null && maximum === null && pattern === null && length === null) return ['s'];
+      return ['s', minimum, maximum, pattern, length];
     }
-    return specId(['o']);
+    return ['o'];
+  }
+
+  function combine(left, right) {
+    if (!Array.isArray(left) && !Array.isArray(right) && left.numeric === right.numeric) {
+      return { numeric: left.numeric, range: loosen(left.range, right.range), sem: loosen(left.sem, right.sem) };
+    }
+    return JSON.stringify(left) === JSON.stringify(right) ? left : ['o'];
+  }
+
+  function finish(descriptor) {
+    if (Array.isArray(descriptor)) return specId(descriptor);
+    const { numeric, range, sem } = descriptor;
+    if (sem) return specId([numeric, range, sem]);
+    return specId(range ? [numeric, range] : [numeric]);
+  }
+
+  function semanticOf(type, fileIndex) {
+    const found = new Map();
+    let cursor = type;
+    let cursorFile = fileIndex;
+    for (let depth = 0; cursor && depth < 8; depth++) {
+      const list = constraints[fileOfType.has(cursor) ? fileOfType.get(cursor) : cursorFile];
+      const own = list && cursor.ClassName ? list.get(cursor.ClassName) : null;
+      for (const item of own || []) {
+        const last = found.get(item.attribute);
+        const range = { ...item };
+        if (last) {
+          const merged = intersect(
+            toRange(last.minimum, last.minimumInclusive, last.maximum, last.maximumInclusive, false),
+            toRange(item.minimum, item.minimumInclusive, item.maximum, item.maximumInclusive, false)
+          );
+          found.set(item.attribute, { minimum: merged[0], minimumInclusive: !((merged[2] || 0) & LOW_OPEN), maximum: merged[1], maximumInclusive: !((merged[2] || 0) & HIGH_OPEN) });
+        } else found.set(item.attribute, range);
+      }
+      const next = baseOf(cursor, abstractTypes);
+      if (next) cursorFile = fileOfType.has(next) ? fileOfType.get(next) : cursorFile;
+      cursor = next;
+    }
+    return found;
   }
 
   const merged = new Map();
@@ -171,6 +330,7 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     if (!merged.has(key)) merged.set(key, new Map());
     const attributes = merged.get(key);
     const seen = new Set();
+    const semantic = semanticOf(type, fileIndex);
     let cursor = type;
     let cursorFile = fileIndex;
     for (let depth = 0; cursor && depth < 8; depth++) {
@@ -184,12 +344,12 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
         if (seen.has(id)) continue;
         seen.add(id);
         const required = (attribute.Validators || []).some((v) => v.Name === 'RequiredValidator');
-        const spec = specOf(attribute, fileOfType.has(cursor) ? fileOfType.get(cursor) : cursorFile);
+        const spec = specOf(attribute, fileOfType.has(cursor) ? fileOfType.get(cursor) : cursorFile, semantic.get(parsed.local));
         const row = { ns: parsed.ns, local: parsed.local, spec, required };
         if (!attributes.has(id)) attributes.set(id, row);
         else {
           const kept = attributes.get(id);
-          if (kept.spec !== spec) kept.spec = specId(['o']);
+          kept.spec = combine(kept.spec, spec);
           if (!required) kept.required = false;
         }
       }
@@ -207,7 +367,7 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     const ns = key.slice(0, bar);
     const rows = [...attributes.values()]
       .sort((a, b) => a.ns.localeCompare(b.ns) || a.local.localeCompare(b.local))
-      .map((row) => `${row.required ? '!' : ''}${nsId(row.ns)}|${row.local}=${row.spec}`);
+      .map((row) => `${row.required ? '!' : ''}${nsId(row.ns)}|${row.local}=${finish(row.spec)}`);
     attributeCount += rows.length;
     const index = nsId(ns);
     if (!elements[index]) elements[index] = {};

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { buildValues, valuesText } from './lib/schema-values-build.mjs';
+import { parseRangeConstraints } from './lib/schema-constraints.mjs';
 
 const args = process.argv.slice(2);
 function option(name, fallback) {
@@ -11,29 +12,41 @@ function option(name, fallback) {
 
 const sdk = option('sdk', null);
 if (!sdk) {
-  console.error('usage: node tools/gen-schema-values.mjs --sdk <Open-XML-SDK checkout> [--out <file.js|file.json>] [--commit <sha>] [--drop <uri fragment,...>]');
+  console.error('usage: node tools/gen-schema-values.mjs --sdk <Open-XML-SDK checkout> [--constraints <Open-XML-SDK checkout of the judge version>] [--out <file.js|file.json>] [--commit <sha>] [--drop <uri fragment,...>]');
   process.exit(2);
 }
 const out = resolve(option('out', 'js/core/data/schema-values.js'));
-let commit = option('commit', '');
-if (!commit) {
+const commit = commitOf(sdk, option('commit', ''));
+const drops = option('drop', 'urn:schemas-microsoft-com:').split(',').filter(Boolean);
+function commitOf(checkout, given) {
+  if (given) return given;
   try {
-    commit = execFileSync('git', ['-C', sdk, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    return execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   } catch {
-    commit = 'unknown';
+    return 'unknown';
   }
 }
-const drops = option('drop', 'urn:schemas-microsoft-com:').split(',').filter(Boolean);
+
 const dir = join(sdk, 'data', 'schemas');
-const schemas = readdirSync(dir)
+const schemaNames = readdirSync(dir)
   .filter((name) => name.endsWith('.json'))
-  .sort()
-  .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')));
+  .sort();
+const schemas = schemaNames.map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')));
+const constraintsRoot = option('constraints', null);
+let constraints = [];
+let constraintsCommit = null;
+if (constraintsRoot) {
+  const generated = join(constraintsRoot, 'generated', 'DocumentFormat.OpenXml', 'DocumentFormat.OpenXml.Generator', 'DocumentFormat.OpenXml.Generator.OpenXmlGenerator');
+  const parsed = parseRangeConstraints(generated);
+  constraints = schemaNames.map((name) => parsed.byFile.get(name.replace(/\.json$/, '')) || new Map());
+  constraintsCommit = commitOf(constraintsRoot, option('constraints-commit', ''));
+}
 const namespaces = JSON.parse(readFileSync(join(sdk, 'data', 'namespaces.json'), 'utf8'));
 const { table, stats } = buildValues({
   schemas,
   namespaces,
-  source: { repo: 'dotnet/Open-XML-SDK', commit, licence: 'MIT' },
+  source: constraintsCommit ? { repo: 'dotnet/Open-XML-SDK', commit, constraints: constraintsCommit, licence: 'MIT' } : { repo: 'dotnet/Open-XML-SDK', commit, licence: 'MIT' },
+  constraints,
   dropNamespace: (ns) => drops.some((fragment) => ns.includes(fragment))
 });
 const text = valuesText(table, out);

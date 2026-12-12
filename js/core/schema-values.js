@@ -106,6 +106,25 @@ function integerFits(code, text) {
 
 const INTEGER_CODES = new Set(['u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'u64', 'i64', 'int']);
 const REAL_CODES = new Set(['dbl', 'dec', 'sgl']);
+const PLAIN_NUMBER = /^(?:\d+\.?\d*|\.\d+)$/;
+
+function within(range, number) {
+  const [low, high, flags = 0] = range;
+  if (low !== null && (flags & 1 ? number <= low : number < low)) return false;
+  if (high !== null && (flags & 2 ? number >= high : number > high)) return false;
+  return true;
+}
+
+function rangesFit(spec, trimmed, raw) {
+  const range = spec[1];
+  if (range) {
+    const number = Number(trimmed);
+    if (Number.isFinite(number) && !within(range, number)) return false;
+  }
+  const semantic = spec[2];
+  if (semantic && PLAIN_NUMBER.test(raw) && !within(semantic, Number(raw))) return false;
+  return true;
+}
 
 export function valueFits(values, spec, value) {
   const code = spec[0];
@@ -121,9 +140,13 @@ export function valueFits(values, spec, value) {
     return true;
   }
   if (INTEGER_CODES.has(code)) {
-    return integerFits(code, value.trim());
+    const text = value.trim();
+    return integerFits(code, text) && rangesFit(spec, text, value);
   }
-  if (REAL_CODES.has(code)) return REAL.test(value.trim());
+  if (REAL_CODES.has(code)) {
+    const text = value.trim();
+    return REAL.test(text) && rangesFit(spec, text, value);
+  }
   if (code === 'b') return BOOLEANS.has(value);
   if (code === 'bb') return value === '' || BOOLEANS.has(value);
   if (code === 'hex') return HEX.test(value) && (spec[1] === undefined || value.length === spec[1] * 2);
@@ -189,6 +212,28 @@ export function repairValue(values, spec, value) {
   return null;
 }
 
+export function clampValue(values, spec, value) {
+  const code = spec[0];
+  const integer = INTEGER_CODES.has(code);
+  if (!integer && !REAL_CODES.has(code)) return null;
+  const text = value.trim();
+  if (!(integer ? INTEGER : REAL).test(text)) return null;
+  if (integer && !integerFits(code, text)) return null;
+  const number = Number(text);
+  if (!Number.isFinite(number)) return null;
+  let best = null;
+  let bestDistance = Infinity;
+  for (const bound of boundsOf(spec)) {
+    const candidate = String(bound);
+    const distanceTo = Math.abs(bound - number);
+    if (distanceTo < bestDistance && valueFits(values, spec, candidate)) {
+      best = candidate;
+      bestDistance = distanceTo;
+    }
+  }
+  return best;
+}
+
 const GUID_TEMPLATES = ['{00000000-0000-0000-0000-000000000000}', '00000000-0000-0000-0000-000000000000'];
 
 function guidTemplate(values, spec) {
@@ -221,12 +266,24 @@ function repairGuid(values, spec, value) {
   return null;
 }
 
+function boundsOf(spec) {
+  const found = [];
+  for (const range of [spec[1], spec[2]]) {
+    if (!Array.isArray(range)) continue;
+    const [low, high, flags = 0] = range;
+    if (low !== null && !(flags & 1)) found.push(low);
+    if (high !== null && !(flags & 2)) found.push(high);
+  }
+  return found;
+}
+
 export function defaultValue(values, spec) {
   const code = spec[0];
   if (code === 'e') return values.enums[spec[1]][0];
   if (code === 'b' || code === 'bb') return 'false';
   if (INTEGER_CODES.has(code) || REAL_CODES.has(code)) {
-    return '0';
+    for (const candidate of ['0', ...boundsOf(spec).map(String), '1']) if (valueFits(values, spec, candidate)) return candidate;
+    return null;
   }
   if (code === 'hex') return '00'.repeat(spec[1] === undefined ? 1 : spec[1]);
   if (code === 's') {
@@ -340,7 +397,8 @@ export function fixTree(values, root, limit = 1000000) {
           continue;
         }
         if (attr.required) {
-          const fallback = defaultValue(values, attr.spec);
+          const clamped = clampValue(values, attr.spec, value);
+          const fallback = clamped !== null ? clamped : defaultValue(values, attr.spec);
           if (fallback !== null) {
             setAttr(node, pair[0], fallback);
             result.defaulted++;
