@@ -383,3 +383,9 @@ Code since `783c1b8` (the code of `score-main-28`): `fd19da6` / `721f3b1` (the s
 `main` (`8a1c833`): the diff to `316341d` is README and docs only, so `main` holds exactly the scored code. `unit` is green on `main` and both Vercel statuses are success. The owner's pick of 2026-12-12 morning (option A, `7f4f003`) was overtaken by the main agent's decision to wait for `score-main-29`; the owner's word is not in the repo for that change, ask if it matters.
 
 `badb33a` (Reach, flat OpenDocument text without its start): node 589 of 589, Chromium 806 of 806, 300 healthy labels equal, `second-pass.mjs` exit 0, robustness 7 of 7, `odf-audit.mjs` 4 bad of 960 (as before), `flat-audit.mjs` 59 files and 767 reads: Salvaged 161 to 173, Failed 203 to 191, Repaired 66 with 0 text lost, 0 throws, 0 second-pass failures. Green; not in a score run.
+
+## 2026-12-12, Ship agent: `ee267c2` gated; the screen reader listen is written down for the owner
+
+`ee267c2` (Reach, compound file rebuild accepts a nearly empty FAT sector): node 590 of 590, Chromium 806 of 806, `doc-check` good, `reader-diff.mjs --family=doc` 427 identical to `4ac2d1c`, `.doc` sweep 6,120 trials, `.ppt` sweep 5,724 trials and `.xls` check 0 failures, robustness 7 of 7, 300 healthy labels equal. Green; not in a score run.
+
+Owner items, restated 2026-12-12: Safari and Office for Mac are closed as never run (README Known limits). Open: one screen reader listen (about ten minutes, Windows Narrator is built in: Windows key + Ctrl + Enter) with four damaged sample files, and a look at the live site. The sample files are the Ship agent's outputs, built from the healthy corpus with `tools/damage.mjs`; nothing in the repo changes.

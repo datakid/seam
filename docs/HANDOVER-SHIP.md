@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-12: `main` is at `8a1c833`, the code of `score-main-29` (32 of 32, second pass 24 of 24), deployed. `v2` is one gated fix ahead (`badb33a`, flat OpenDocument), not scored. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-12: `main` is at `8a1c833`, the code of `score-main-29` (32 of 32, second pass 24 of 24), deployed. `v2` is two gated fixes ahead (`badb33a` flat OpenDocument, `ee267c2` compound file FAT), not scored. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 
