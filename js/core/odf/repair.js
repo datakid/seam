@@ -640,6 +640,8 @@ export async function repairOdf(identity, bytes, input, env, transfer = null) {
     } else ctx.parts.set('META-INF/manifest.xml', { name: 'META-INF/manifest.xml', data: encodeUtf8(checked.text), text: checked.text, changed: true, mtime: null, method: 8 });
   }
 
+  const stylesListed = manifest ? manifest.entries.some((entry) => entry.path === 'styles.xml') : false;
+  if (!ctx.parts.has('styles.xml') && ctx.parts.has('content.xml') && !ctx.findings.some((f) => f.part === 'styles.xml') && (stylesListed || ctx.findings.some((f) => f.code === 'ZIP_DIRECTORY_REBUILT'))) add(ctx, 'ODF_STYLES_MISSING', 'styles.xml');
   for (const [name, n] of dropDanglingImages(ctx)) add(ctx, 'ODF_IMAGE_DROPPED', name, { n });
   for (const [name, n] of danglingRefs(ctx)) add(ctx, 'REF_DANGLING', name, { n });
 

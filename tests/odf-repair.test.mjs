@@ -526,3 +526,29 @@ test('odf package: a styles part above the XML size limit with a content part un
   assert.equal(result.outcome, 'noProblems');
   assert.ok(result.findings.some((f) => f.code === 'XML_TOO_LARGE_UNCHECKED' && f.part === 'styles.xml'));
 });
+
+function withoutDirectory(bytes) {
+  for (let i = 0; i + 3 < bytes.length; i++) if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 0x01 && bytes[i + 3] === 0x02) return bytes.slice(0, i);
+  return bytes;
+}
+
+test('odf: a styles part that is gone with the end of the file is reported as lost', async () => {
+  const result = await run(withoutDirectory(packOdf(without(odfEntries('text'), 'styles.xml'))));
+  assert.equal(result.outcome, 'partial');
+  assert.ok(codes(result).includes('ZIP_DIRECTORY_REBUILT'));
+  assert.ok(codes(result).includes('ODF_STYLES_MISSING'));
+  await assertVerified(result);
+});
+
+test('odf: a styles part that the manifest lists and the package lacks is reported as lost', async () => {
+  const entries = without(odfEntries('text'), 'styles.xml');
+  const result = await run(packOdf(entries));
+  assert.equal(result.outcome, 'partial');
+  assert.ok(codes(result).includes('ODF_STYLES_MISSING'));
+});
+
+test('odf: a rebuilt ZIP directory with the styles part present does not report a loss', async () => {
+  const result = await run(withoutDirectory(packOdf(odfEntries('text'))));
+  assert.equal(result.outcome, 'repaired');
+  assert.ok(!codes(result).includes('ODF_STYLES_MISSING'));
+});

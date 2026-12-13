@@ -542,3 +542,21 @@ The scan cap above bounds the characters read, not the size of the new `document
 
 - `verifyPackage` in `js/core/verify.js` throws a `TypeError` when the main part of a package is over `XML_PART_LIMIT` (it skips decoding the part and later parses it). Shared file, Bytes' layer: issue 11, not changed here. Through `runPipeline` a package with such a part comes back as Failed ("The main document part could not be read as XML"), even a healthy one; the throw is reached by the callers that verify their own output: the `.doc` route (guarded now), and, not measured, `js/core/legacy/xls-route.js`, `js/core/legacy/ppt-result.js` and `js/core/ladder.js`.
 - Peak memory for a 60 MB spreadsheet salvage is about 2 GB in node. A browser tab may have less. Whether the limit should come down for salvage is a decision for Bytes and the owner.
+
+
+## R6: ODF packages against a second reader (J10)
+
+Tool: `node tools/reach/odf-reader-audit.mjs --dir <folder of .odt/.ods/.odp> --out <folder> --seeds 1` (same shape as Ship's `flat-reader-audit.mjs`, reads packages, 11 damage kinds from `tools/damage.mjs`, skips `concat`); the outputs are scored by `tools/ship/flat-reader-audit.py <out> <originals>`, which reads packages with Python `zipfile` and `ElementTree` (`content.xml` and `styles.xml` body and master styles). Corpus: my 1,395 flat files converted with `soffice --convert-to odt|ods|odp` (LibreOffice 24.2; 466 text, 731 spreadsheet and 190 presentation packages under 3 MB). 16,644 reads, 0 threw, 0 unreadable except 3 (below), healthy 1,387 of 1,387 No problems.
+
+| | text (odt) | spreadsheet (ods) | presentation (odp) |
+| --- | --- | --- | --- |
+| Repaired reads | 675 | 1,386 | 329 (332 before the fix below) |
+| of them with words missing or invented | 0 | 1 (before the fix) | 0 (3 before the fix) |
+| No problems after damage | 468, 0 with loss | 738, 0 | 194, 0 |
+| Partially repaired reads with words missing | 352 of 2,671 | 1,314 of 4,023 | 344 of 1,018 |
+| Partially repaired reads with words the original does not hold | 80 (1,196 words) | 147 (1,598) | 18 (106) |
+| Salvaged | 121 | 93 | 4 |
+
+Defect found: when the end of the file is lost (`losttail`, `padzero`), the ZIP directory is rebuilt from the entries that are left. In a LibreOffice package `styles.xml` is the last large entry, so it goes with the tail; the output was Repaired and said "No content loss was detected" without the part (4 reads: 3 odp, 1 ods; they hold the master page text and styles, 0.0 to 0.2 of the words the reader counts). New finding `ODF_STYLES_MISSING` (loss, Partially repaired) when `content.xml` is there, `styles.xml` is not, no other finding names it, and either the ZIP directory was rebuilt or the manifest lists it. Three tests (the first two fail on the old code). After: odp Repaired 329 with 0 reads below full recall; `odf-audit.mjs` `bad` still 4, healthy labels unchanged.
+
+Listed, not fixed: (1) 3 of 5,499 spreadsheet outputs are not well-formed for expat (a flipped byte removed from a name leaves a name that starts with `-` or a digit, `xmlns:-e`, `loext:-elor`, `office:3174type`); all Partially repaired, LibreOffice opens all three (csv export). Same family as the U+FFFD names (saxes accepts, expat does not). (2) Words the original does not hold under Partially repaired and Salvaged: bit flips and inserts that change a letter or add digits inside a cell value or text; they are labelled, the second reader counts them as invented and `nearMiss` shows 25 to 50% are one edit from an original word. (3) Damage that leaves the XML well-formed has no signal, as for flat files.

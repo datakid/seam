@@ -503,6 +503,7 @@ copy.odf = {
         .map((issue) => copy.odf.zipIssues[issue] || copy.odf.zipIssues.other)
         .join('; ')}. The package was rewritten cleanly.`,
     ODF_TYPE_FROM_CONTENT: (d) => `The document type was not recorded in the file. Its content shows it is an ${d.label}.`,
+    ODF_STYLES_MISSING: () => 'The styles part (styles.xml) is not in the file. Styles, headers, footers and master pages may be lost. The text of the document is not affected.',
     ODF_SIGNATURE_REMOVED: () => 'Removed the digital signature. It no longer matches the repaired content.',
     ODF_NO_CONTENT: () => 'The content part (content.xml) is missing or unreadable.',
     ODF_FLAT_TYPE_FIXED: (d) =>
