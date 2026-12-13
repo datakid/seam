@@ -90,6 +90,8 @@ npm run corpus
 | `node tools/offline-check.mjs` | Loads the app, goes offline and repairs a damaged file |
 | `node tools/office-kit.mjs` | Builds nine Repaired files (Word, Excel, PowerPoint from `crlf`, `head` and `bitflip` damage) with the input, the original, Seam's report and a checklist, in `results/work/office-kit/` and as one zip, for opening in Microsoft Office |
 | `node tools/ooxml-precision.mjs` | Damages healthy corpus files, runs the pipeline and fails when an output holds text the undamaged file does not and the report declares no loss (130 outputs of 3,552 reads hold such text, all declared) |
+| `node tools/ship/flat-reader-audit.mjs --dir D --out O` (`--pattern` picks the files), then `python3 tools/ship/flat-reader-audit.py O D` for flat OpenDocument or `python3 tools/ship/ooxml-reader-audit.py O D` for Word, Excel and PowerPoint | Damages files, runs the pipeline, and reads the original and the output with code that is not Seam's (Python `ElementTree`; python-docx, openpyxl, python-pptx, installed with pip): words lost, words found nowhere in the original, markup kept as text, outputs the library cannot open |
+| `python3 tools/ship/rejected-clusters.py score-main-N` | Lists the Open XML SDK errors behind the Partially repaired main files that a judge rejects in a score run, with case ids |
 | `node tools/ship/robustness.mjs` | Hostile inputs (a compressed XML bomb, 60,000 entries, XML nested 20,000 levels deep, a truncated file and more); each must end in a label in bounded time |
 | `node tools/property.mjs` | Never throws or hangs, and a second pass over each output reports no problems |
 

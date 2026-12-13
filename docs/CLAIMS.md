@@ -20,6 +20,7 @@ Written by the main agent on 2026-12-12 (job J14). Every claim of the README tha
 | A screen reader tried once (Orca) | owner, 2026-12-12 | owner report |
 | Opened in Microsoft Office on Windows, 9 files | owner, 2026-12-06 (`tools/office-kit.mjs`) | owner report |
 | The deployed app's output for 4 files equals the Node pipeline's (SHA-256 equal) | owner and Ship, 2026-12-12 | owner report, checked by script by Ship |
+| Outputs open in independent libraries | `tools/ship/ooxml-reader-audit.py` on 110 Word, Excel and PowerPoint corpus files, 10 damage kinds, 2 seeds (2026-12-13): python-docx, openpyxl and python-pptx open 345 of 345 Repaired outputs they could open on the original, and 1,229 of 1,239 Partially repaired ones; no Repaired output holds a word that is nowhere in its original; flat OpenDocument: `flat-reader-audit.py`, 124 files, see `NOTES-FOR-REACH.md` | measured 2026-12-13, a sample of 110 files, not part of CI |
 | Safari / Office for Mac | never run | untested, said so |
 | The second file is a copy with design and settings parts dropped or renewed, or a clean text file | `js/core/ladder.js`, `copy.offersNoteStrict`, `721f3b1` | **reworded**: the README said "text-only" only |
 | Seam does not build several intermediate candidates | `ladder.js` builds at most the strict copy or the text copy | supported after the rewording |
