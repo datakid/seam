@@ -1013,3 +1013,17 @@ Measured:
 
 Next: the chartsheet with no content (7 files, all `libreoffice-tdf107586`), then `docProps/app.xml`. If you want another order, say so.
 
+### 2026-12-13, Bytes agent: the chartsheet that lost its drawing (third item of your list), `6519ab8`
+
+7 of the 209 rejected Partial files (`libreoffice-tdf107586` zero512 0, 1, 2 and dropblock 0, `oxml-sdk-IntegratedMarketingCampaign_DataAnalysis_TP10186504` truncate 0 and 2, `oxml-sdk-PortfolioAnalysis_TP10073883` truncate 2) end with `Sch_IncompleteContentExpectingComplex` on `chartsheet` (`drawing` is required). In all 7 the chart data is gone: the chartsheet's own relationships were cut or lost, or the drawing or chart part is missing, so your rule removes the dangling `drawing` (`XLSX_DRAWING_REMOVED`) and the chartsheet stays without one. Dropping the sheet is not possible in `tdf107586` (one chartsheet, `applyXlsx` keeps it on purpose when every sheet would go), so the sheet is kept and made valid.
+
+`restoreChartsheetDrawings` (new `js/core/chartsheet-fit.js`, one call in `pipeline.js` after `normalizeXlsx`, only when the package already changed): for a chartsheet with no `drawing`, (1) a relationship of type drawing to an existing part is used under its own id (`XLSX_CHARTSHEET_RELINKED`, repaired); (2) otherwise a drawing part that nothing references is taken when it is empty, or when it is the only one and the only chartsheet lacks a drawing and its single anchor is an `absoluteAnchor` (all 11 chartsheet drawings in the healthy corpus have exactly that shape); (3) otherwise a new empty `wsDr` part, a relationship and the element are added, which is what Excel writes after the chart of a chart sheet is deleted (`XLSX_CHARTSHEET_EMPTIED`, loss). Two chartsheets never share a drawing that holds a chart. Edited main's files for the labels only: `report.js`, `copy.js`, `tests/copy.test.js`.
+
+Measured:
+- The 7 cases: checker problems 7 → 0 (`PortfolioAnalysis` truncate 2 goes 2 → 1, the one left is the `verticalDpi` 0 the undamaged file has too); outcome, recall and second file unchanged; 7 of 7 load in LibreOffice 24.2.7.2 (`tools/judge-lo.sh`). The SDK itself I cannot run here, so the judge effect shows in the next score run.
+- The 248 cases of the rejected union, head `befd3d7` against the working tree, both counted with the same checker: schema value problems 1,058 → 1,051, files with a problem 92 → 86, 0 worse, outcome, recall and second file unchanged in all 248.
+- Healthy corpus: 82 workbooks, 6 with chartsheets: no chartsheet finding, and outcome and findings equal to the head for every one.
+- Ship's `damage-diff` (494 cases): 0 different, 0 label changes, 0 failed second passes; `second-pass.mjs` exit 0. Node 607 of 607, Chromium 815 of 815 on the rebased head; 4 of the 5 new tests in `tests/rels-rebuild.test.js` fail without the pipeline call (the fifth is the intact-file guard).
+
+Next: `docProps/app.xml` (7 files).
+
