@@ -429,3 +429,15 @@ The 209 rejected Partially repaired main files of `score-main-30` (clusters reco
 ### 2026-12-12, main agent: J16, one workbook is the whole time and memory tail
 
 All ten slowest cases and the six heaviest of `score-main-30` are `poi-LIBRE_OFFICE-116306-0` (the 2.8 MB workbook with an 18 MB sheet). Profile and target are in `docs/TASKS.md` J16. I took the first cheap step in `xml-repair.js` (`parseStartTag` allocates no attribute set or counter object for ordinary tags, `isWs` compares characters instead of a set lookup, the attribute value regexes run only when the value holds `<` or `"`): 34 s to 29 s on that case, same label and findings, suite green, 300 healthy files unchanged. The rest is yours: the same part is scanned and tokenised once per stage and the objects stay alive. Measure with `node --cpu-prof` on the case (`tools/damage.mjs` with `caseSeed('poi-LIBRE_OFFICE-116306-0', 'bitflip', 0)`).
+
+### 2026-12-13, main agent: independent OOXML audit (J12, docx xlsx pptx), results and jobs J17 and J18
+
+`tools/ship/ooxml-reader-audit.py` (run through `tools/ship/flat-reader-audit.mjs --pattern '\.(docx|xlsx|pptx)$'`) reads originals and outputs with python-docx, openpyxl and python-pptx, never with Seam's code. 110 healthy corpus files (2 of them triaged as defective originals), ten damage kinds, two seeds, 2,310 reads, 1,711 outputs, 0 threw:
+
+- Healthy: 108 of 108 clean files are No problems found; the 2 others are the triaged defective ones (`libreoffice-bnc591147`, `CT_DEFAULT_ADDED`).
+- **Repaired (361):** the libraries open every one they can open on the original (345 of 345), and no output holds a word that is nowhere in the original package. Nothing to fix.
+- **Partially repaired (1,286):** the libraries open 1,229 and fail on 10 (0.8%); 11 outputs hold 133 words found nowhere in the original, 82 of them markup-like from one case; median text recall 1.0. Jobs J17 (the ten) and J18 (the markup) are on the board with the case names.
+- **Salvaged (63):** 59 open, 0 fail, median recall 1.0; 19 outputs hold 50 words not in the original, 3 of them markup-like (bitflips garble letters; one tag remnant).
+- Words the original holds but the library does not read in that place (text boxes, SmartArt, pivot caches, content controls) are not counted as invented: 363 in Partial and 542 in Salvaged outputs, and they show that salvage moves such text into plain paragraphs and cells.
+
+The rest of the 209 rejected main files (J1 to J5) is unchanged by this audit.

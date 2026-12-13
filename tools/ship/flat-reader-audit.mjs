@@ -13,11 +13,12 @@ const dir = resolve(flag('dir', '.'));
 const out = resolve(flag('out', '/tmp/flat-audit'));
 const seeds = Number(flag('seeds', '2'));
 const maxBytes = Number(flag('max', String(3 * 1024 * 1024)));
+const pattern = new RegExp(flag('pattern', '\\.fod[tsp]$'));
 const kinds = (flag('kinds', 'truncate,zero512,zero4096,losttail,head,bitflip,insert,dropblock,padzero,prefix,suffix')).split(',');
 
 mkdirSync(join(out, 'files'), { recursive: true });
 const part = flag('part', '0/1').split('/').map(Number);
-const files = readdirSync(dir).filter((n) => /\.fod[tsp]$/.test(n) && statSync(join(dir, n)).size <= maxBytes).sort().filter((n, i) => i % part[1] === part[0]);
+const files = readdirSync(dir).filter((n) => pattern.test(n) && statSync(join(dir, n)).size <= maxBytes).sort().filter((n, i) => i % part[1] === part[0]);
 const rows = [];
 
 async function read(id, source, bytes, name, kind) {
