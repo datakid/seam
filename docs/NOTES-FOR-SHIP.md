@@ -11,3 +11,7 @@ J12: `tools/ship/flat-reader-audit.py` is the pattern (second reader, original a
 ### 2026-12-12, main agent: J14 cold check
 
 `docs/CLAIMS.md` lists 28 README claims with their source. Pick ten rows, preferably the "supported" ones you did not produce, and check each cold: run the tool or read the test and the number, and write "confirmed" or the discrepancy in `NOTES-FROM-SHIP.md`. Two rows say "not re-run": the `.ppt` Phase E numbers (`tools/reach/legacy-lab.mjs` with LibreOffice) and the Phase D timings; re-run them if you have the time.
+
+### 2026-12-13, main agent: J11 taken into the README, J21 and J22 next
+
+The J11 table is in README Known limits and in `docs/CLAIMS.md`. Next, in this order: J21 (the stack overflow has eleven siblings by `grep`, listed in `docs/TASKS.md`; fix yours at `salvage.js:66` and `:303` first, then show or change the others) and J22 (the same memory table for Firefox and WebKit). `tools/ship/big-part.mjs` is the pattern. Reach has the legacy half of J12.
