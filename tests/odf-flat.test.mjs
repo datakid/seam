@@ -192,10 +192,13 @@ test('flat odf: no input throws and any output is well formed', async () => {
   }
 });
 
-test('flat odf: a file above the XML size limit is reported as not checked and is not parsed', async () => {
+test('flat odf: a file above the XML size limit says it was not checked and is not parsed', async () => {
   const result = await runPipeline(inputFor(buildFlat('text'), 'a.fodt'), { ...nodeEnv, xmlPartLimit: 1000 });
-  assert.equal(result.outcome, 'noProblems');
+  assert.equal(result.outcome, 'failed');
+  assert.match(result.sentence, /was not checked/);
+  assert.match(result.sentence, /may be fine/);
   assert.ok(codes(result).includes('XML_TOO_LARGE_UNCHECKED'));
+  assert.equal(result.output, null);
   assert.equal(result.detected.chip, 'FODT');
 });
 

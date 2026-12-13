@@ -506,3 +506,23 @@ test('odf: the text of an embedded document leaves out its metadata, settings an
   assert.ok(lines[0].includes('Before') && lines[0].includes('chart words') && lines[0].includes('after'));
   assert.equal(lines[1], 'Marked kept words end');
 });
+
+test('odf package: a content part above the XML size limit says the file was not checked', async () => {
+  const result = await runPipeline(inputFor(buildOdf('text'), 'a.odt'), { ...nodeEnv, xmlPartLimit: 200 });
+  assert.equal(result.outcome, 'failed');
+  assert.match(result.sentence, /was not checked/);
+  assert.match(result.sentence, /may be fine/);
+  assert.equal(result.output, null);
+  const fine = await runPipeline(inputFor(buildOdf('text'), 'a.odt'), nodeEnv);
+  assert.equal(fine.outcome, 'noProblems');
+});
+
+test('odf package: a styles part above the XML size limit with a content part under it still has no problems', async () => {
+  const entries = odfEntries('text');
+  const content = entries.find(([name]) => name === 'content.xml')[1];
+  const limit = content.length + 50;
+  const sized = entries.map(([name, text]) => [name, name === 'styles.xml' ? text.replace('</office:document-styles>', `<!--${'x'.repeat(limit)}--></office:document-styles>`) : text]);
+  const result = await runPipeline(inputFor(packOdf(sized), 'a.odt'), { ...nodeEnv, xmlPartLimit: limit });
+  assert.equal(result.outcome, 'noProblems');
+  assert.ok(result.findings.some((f) => f.code === 'XML_TOO_LARGE_UNCHECKED' && f.part === 'styles.xml'));
+});

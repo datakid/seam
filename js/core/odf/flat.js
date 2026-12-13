@@ -3,7 +3,7 @@ import { repairXml, parseTree, documentElement, localName, prefixOf, elementChil
 import { baseName } from '../report.js';
 import { copy } from '../../copy.js';
 import { odfFinding } from './findings.js';
-import { processXml, wellFormed, add, result, textOfPart, verifyOdf } from './repair.js';
+import { processXml, wellFormed, add, result, textOfPart, verifyOdf, notChecked } from './repair.js';
 import { salvageOdf, paragraphsOf, sheetsOf } from './salvage.js';
 import { ODF_TYPES, FLAT_EXT, odfMime, subtypeOf } from './identify.js';
 import { snapNamespaces } from './vocabulary.js';
@@ -181,7 +181,7 @@ export async function repairFlatOdf(identity, bytes, input, env) {
 
   const lostFamily = identity.subtype ? ODF_TYPES[identity.subtype].family : null;
   if (ctx.findings.some((f) => f.code === 'XML_TOO_LARGE_UNCHECKED')) {
-    if (!cut) return result('noProblems', detectedFor(lostFamily), ctx.findings);
+    if (!cut) return result('failed', detectedFor(lostFamily), ctx.findings, { reason: notChecked(part.data.length, env) });
     const ext = identity.ext || 'fodt';
     return result('repaired', detectedFor(lostFamily), ctx.findings, { output: { bytes: part.data, name: `${baseName(ctx.name)} (repaired).${ext}`, mime: flatMime(identity.subtype || 'text') } });
   }

@@ -199,6 +199,10 @@ function cleanNames(text) {
   });
 }
 
+export function notChecked(length, env) {
+  return copy.reasons.mainTooLarge(Math.max(1, Math.round(length / 1048576)), Math.round((env.xmlPartLimit || XML_PART_LIMIT) / 1048576));
+}
+
 export async function processXml(ctx, part, env) {
   if (part.data.length === 0) return;
   if (part.data.length > (env.xmlPartLimit || XML_PART_LIMIT)) {
@@ -613,7 +617,11 @@ export async function repairOdf(identity, bytes, input, env, transfer = null) {
   ctx.findings = ctx.findings.filter((f) => f.code.startsWith('ODF_') || !rebuilt.has(f.part) || (f.severity !== 'loss' && !(fresh && f.part === 'META-INF/manifest.xml')));
   if (checked.changed) ctx.changed = true;
 
-  if (!ctx.changed && ctx.strictIntact) return result('noProblems', detected, ctx.findings);
+  if (!ctx.changed && ctx.strictIntact) {
+    const content = ctx.parts.get('content.xml');
+    if (content && ctx.findings.some((f) => f.code === 'XML_TOO_LARGE_UNCHECKED' && f.part === 'content.xml')) return result('failed', detected, ctx.findings, { reason: notChecked(content.data.length, env) });
+    return result('noProblems', detected, ctx.findings);
+  }
   if (soft) add(ctx, 'ODF_MIMETYPE_FIXED', 'mimetype', { why: soft });
   const signatures = Array.from(ctx.parts.keys()).filter((name) => SIGNATURES.has(name));
   const untouched = checked.text === null && !hard && !irregular.some((issue) => issue === 'duplicate' || issue === 'archives' || issue === 'overlap') && ctx.lost.size === 0 && Array.from(ctx.parts.values()).every((part) => !part.changed && part.state === 'ok') && ctx.findings.every((f) => f.severity !== 'loss' && !f.code.startsWith('XML_') && !f.code.startsWith('MULTI_') && !f.code.startsWith('DONOR_'));
