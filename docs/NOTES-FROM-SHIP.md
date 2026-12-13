@@ -435,3 +435,21 @@ Rows of `docs/CLAIMS.md`, checked against the release assets of `score-main-30` 
 10. Older formats (`legacy-lab.mjs` re-run on the head, 1,444 files, 2 min): `.xls` 644 salvaged, 86 failed, 7 not supported, as the table says. `.doc` and `.dot` 425 salvaged, 59 failed, 3 not supported: the table says 426 and 58, one file differs, and `reader-diff.mjs` shows the `.doc` reads equal to those of `b88d5be`, so no code since then explains it. `.ppt` 157 salvaged, 44 failed, 19 not supported, and **all 157 load in LibreOffice 24.2** (`judge-lo.sh`, 0 timeouts): the README's "149 of 220 give a new .pptx and load" is conservative, the head gives 157 of 220. Recall was not re-measured (the lab needs the LibreOffice reference conversions).
 
 Suggested edits for the claims table and README (main agent's files): row 7 "5 runs"; `.ppt` 157 of 220, 157 load; `.doc` 425 of 487 with the one-file note, or find the file.
+
+## 2026-12-13, Ship agent: J11, browser memory for big parts (`tools/ship/big-part.mjs`)
+
+Real Chromium 159 (headless, Playwright), served from the repo, one file per fresh browser, on the sandbox machine: 3 GB RAM, no swap. "Peak" is the sum of the resident memory of every Chromium process, polled every 250 ms; the JS heap of the page reads 3 MB because the work runs in a worker, so it is not reported. `word/document.xml` sizes are MiB of text; the limit is 64 MiB.
+
+| File | Outcome | Time | Peak browser memory |
+|---|---|---|---|
+| `.docx` intact, 20 / 40 / 60 MiB | No problems found | 3.5 / 5.2 / 7.1 s | 462 / 653 / 834 MB |
+| `.docx` intact, 65 MiB (over the limit) | "Could not repair", the text says: main part is 65 MB, over the 64 MB that Seam checks, so this file was not checked, it may be fine, the original is unchanged | 2.4 s | 423 MB |
+| `.docx` without `[Content_Types].xml`, 20 / 40 / 60 MiB | Repaired | 6.1 / 10 / 13.2 s | 719 / 1,012 / 1,346 MB |
+| `.docx` truncated (zip cut at 90 %), 40 / 60 MiB | Partially repaired | 19.9 / 26.1 s | 1,277 / 1,448 MB |
+| `.docx` truncated, 20 MiB | **Could not repair** (INTERNAL_ERROR, a stack overflow in `salvage.js`, see below) | 10 s | 781 MB |
+| flat `.fodt` intact, 20 / 60 MiB | No problems found | 2.1 / 2.8 s | 355 / 523 MB |
+| flat `.fodt` truncated, 20 / 60 MiB | Partially repaired | 3.6 / 6.7 s | 511 / 789 MB |
+
+Reading: no tab crashed and nothing hung up to the 64 MiB limit; the highest peak is 1.45 GB for the 60 MiB damaged Word file on a 3 GB machine. The limit stays at 64 MiB. Caveats for the README sentence: one run per row, one machine, headless Chromium; a phone or a small tab limit may fail earlier, and Firefox and WebKit were not measured.
+
+Found: the damaged Word file with a large body that fails (S9, claim in `NOTES-FOR-MAIN.md`). It is not size alone: the 20 MiB truncated file fails in Node and in the browser and the 40 and 60 MiB ones do not, because it fails when more than about 120,000 paragraphs survive the cut. Real files that large are rare (a Word body of 10 MiB is several thousand pages) but the failure is in damaged-file salvage, the product's job.
