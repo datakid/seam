@@ -4,7 +4,7 @@ import { partDamaged } from './opc-fit.js';
 import { checkTree } from './schema-fit.js';
 import { fillMissing, openedTable } from './schema-fill.js';
 import { mapTree, misfit, moveState, relocate, renameLoose } from './schema-move.js';
-import { problemsOf, loadSchemaValues, defaultValue, schemaRowOf } from './schema-values.js';
+import { problemsOf, loadSchemaValues, defaultValue, schemaRowOf, parentLocal } from './schema-values.js';
 
 const ROUNDS = 8;
 const PART_SIZE = 4 * 1024 * 1024;
@@ -70,7 +70,7 @@ function fillAttributes(table, values, finding) {
     if (node.attrs.some(([existing]) => existing === name)) continue;
     let value = null;
     if (values) {
-      const declared = values.attributesOf(namespaceOf(node), localName(node.name));
+      const declared = values.attributesOf(namespaceOf(node), localName(node.name), parentLocal(node));
       const row = declared ? declared.get(`${values.normalise(attr.ns)}|${attr.local}`) : null;
       if (row) value = defaultValue(values, row.spec);
     }

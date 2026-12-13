@@ -51,5 +51,5 @@ const { table, stats } = buildValues({
 });
 const text = valuesText(table, out);
 writeFileSync(out, text);
-console.log(`${stats.elements} elements, ${stats.attributes} attributes, ${stats.specs} value rules, ${stats.enums} enumerations, ${stats.patterns} patterns, ${text.length} bytes`);
+console.log(`${stats.elements} elements, ${stats.attributes} attributes, ${stats.contexts} contexts, ${stats.specs} value rules, ${stats.enums} enumerations, ${stats.patterns} patterns, ${text.length} bytes`);
 if (stats.problems.length > 0) console.log(`problems: ${stats.problems.slice(0, 8).join('; ')}${stats.problems.length > 8 ? ` and ${stats.problems.length - 8} more` : ''}`);

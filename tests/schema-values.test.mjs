@@ -132,6 +132,26 @@ test('an out-of-range value is clamped when it is required, dropped when it is o
   assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(sheet.text)), []);
 });
 
+test('an element name that two parts define differently is read by its parent: a cell is not a calculation chain cell', () => {
+  const cell = SCHEMA_VALUES.attributesOf(X, 'c', 'row').get('|t');
+  const chain = SCHEMA_VALUES.attributesOf(X, 'c', 'calcChain').get('|t');
+  assert.equal(cell.spec[0], 'e');
+  assert.equal(chain.spec[0], 'b');
+  assert.equal(SCHEMA_VALUES.attributesOf(X, 'c').get('|t').spec[0], 'o');
+  const sheet = `<worksheet xmlns="${X}"><sheetData><row r="1"><c r="A1" t="1"/><c r="B1" t="n"/></row></sheetData></worksheet>`;
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(sheet)).map((entry) => entry.attr), ['t']);
+  const calc = `<calcChain xmlns="${X}"><c r="A1" i="1" t="1"/></calcChain>`;
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(calc)), []);
+});
+
+test('a damaged cell type is dropped and a calculation chain cell with the same attribute is left alone', () => {
+  const sheet = fix(`<worksheet xmlns="${X}"><sheetData><row r="1"><c r="A1" t="ns&quot;"><v>1</v></c></row></sheetData></worksheet>`);
+  assert.doesNotMatch(sheet.text, /ns&quot;/);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(sheet.text)), []);
+  const calc = fix(`<calcChain xmlns="${X}"><c r="A1" i="1" t="1"/></calcChain>`);
+  assert.match(calc.text, /<c r="A1" i="1" t="1"\/>/);
+});
+
 test('attributes of ignorable namespaces, unknown namespaces, extension lists and unknown elements are left as they are', () => {
   const source = `<w:document xmlns:w="${W}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w99="urn:vendor:w99" xmlns:x="urn:x" mc:Ignorable="w99"><w:body><w:p w99:foo="1" x:bar="2" zzz="3"><w:r><w:t>text</w:t></w:r></w:p><x:thing a="1" b="2"/><w:extLst><w:ext uri="u"><w:pgSz w:wxyz="1"/></w:ext></w:extLst></w:body></w:document>`;
   const { result, text } = fix(source);

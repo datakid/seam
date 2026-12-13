@@ -316,6 +316,16 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     return found;
   }
 
+  const parentsOf = new Map();
+  for (const { type } of all) {
+    if (type.Name.endsWith('/') || !type.Children) continue;
+    const parent = splitName(type.Name).element.replace(/^.*:/, '');
+    for (const child of type.Children) {
+      if (!parentsOf.has(child.Name)) parentsOf.set(child.Name, new Set());
+      parentsOf.get(child.Name).add(parent);
+    }
+  }
+  const contributions = new Map();
   const merged = new Map();
   for (const { type, fileIndex } of all) {
     if (type.Name.endsWith('/')) continue;
@@ -330,6 +340,9 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     if (!merged.has(key)) merged.set(key, new Map());
     const attributes = merged.get(key);
     const seen = new Set();
+    const own = new Map();
+    if (!contributions.has(key)) contributions.set(key, []);
+    contributions.get(key).push({ parents: parentsOf.get(type.Name) || new Set(), rows: own });
     const semantic = semanticOf(type, fileIndex);
     let cursor = type;
     let cursorFile = fileIndex;
@@ -346,6 +359,7 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
         const required = (attribute.Validators || []).some((v) => v.Name === 'RequiredValidator');
         const spec = specOf(attribute, fileOfType.has(cursor) ? fileOfType.get(cursor) : cursorFile, semantic.get(parsed.local));
         const row = { ns: parsed.ns, local: parsed.local, spec, required };
+        own.set(id, { ...row });
         if (!attributes.has(id)) attributes.set(id, row);
         else {
           const kept = attributes.get(id);
@@ -359,19 +373,45 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     }
   }
 
+  const rowText = (row) => `${row.required ? '!' : ''}${nsId(row.ns)}|${row.local}=${finish(row.spec)}`;
+  const sortRows = (rows) => [...rows].sort((a, b) => a.ns.localeCompare(b.ns) || a.local.localeCompare(b.local));
+  const isOpen = (spec) => Array.isArray(spec) && spec[0] === 'o';
   const elements = {};
+  const contexts = {};
   let attributeCount = 0;
+  let contextCount = 0;
   for (const key of [...merged.keys()].sort()) {
     const attributes = merged.get(key);
     const bar = key.indexOf('|');
     const ns = key.slice(0, bar);
-    const rows = [...attributes.values()]
-      .sort((a, b) => a.ns.localeCompare(b.ns) || a.local.localeCompare(b.local))
-      .map((row) => `${row.required ? '!' : ''}${nsId(row.ns)}|${row.local}=${finish(row.spec)}`);
+    const local = key.slice(bar + 1);
+    const rows = sortRows(attributes.values()).map(rowText);
     attributeCount += rows.length;
     const index = nsId(ns);
     if (!elements[index]) elements[index] = {};
-    elements[index][key.slice(bar + 1)] = rows;
+    elements[index][local] = rows;
+    const list = contributions.get(key);
+    const clashes = [...attributes].some(([id, row]) => isOpen(row.spec) && list.some((entry) => entry.rows.has(id) && !isOpen(entry.rows.get(id).spec)));
+    if (!clashes) continue;
+    const parents = new Set(list.flatMap((entry) => [...entry.parents]));
+    for (const parent of [...parents].sort()) {
+      const group = new Map();
+      for (const entry of list) {
+        if (!entry.parents.has(parent)) continue;
+        for (const [id, row] of entry.rows) {
+          if (!group.has(id)) group.set(id, { ...row });
+          else {
+            const kept = group.get(id);
+            kept.spec = combine(kept.spec, row.spec);
+            if (!row.required) kept.required = false;
+          }
+        }
+      }
+      if (!contexts[index]) contexts[index] = {};
+      if (!contexts[index][local]) contexts[index][local] = {};
+      contexts[index][local][parent] = sortRows(group.values()).map(rowText);
+      contextCount++;
+    }
   }
   const namespaceAliases = {};
   for (const ns of nsList) {
@@ -379,5 +419,6 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     if (strict !== ns) namespaceAliases[strict] = ns;
   }
   const table = { source, format: 1, namespaces: nsList, namespaceAliases, enums, patterns, specs, elements };
-  return { table, stats: { elements: merged.size, attributes: attributeCount, specs: specs.length, enums: enums.length, patterns: patterns.length, problems: [...problems] } };
+  if (contextCount > 0) table.contexts = contexts;
+  return { table, stats: { elements: merged.size, attributes: attributeCount, contexts: contextCount, specs: specs.length, enums: enums.length, patterns: patterns.length, problems: [...problems] } };
 }

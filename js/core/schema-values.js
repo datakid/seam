@@ -27,6 +27,10 @@ export function openValues(raw) {
     const ns = namespaces[Number(index)];
     for (const [local, list] of Object.entries(group)) rows.set(`${ns}|${local}`, list);
   }
+  for (const [index, group] of Object.entries(raw.contexts || {})) {
+    const ns = namespaces[Number(index)];
+    for (const [local, parents] of Object.entries(group)) for (const [parent, list] of Object.entries(parents)) rows.set(`${ns}|${local}|${parent}`, list);
+  }
   const strictOf = new Map([...aliases].map(([strict, transitional]) => [transitional, strict]));
   for (const [key, list] of [...rows]) {
     const bar = key.indexOf('|');
@@ -45,8 +49,9 @@ export function openValues(raw) {
     normalise(ns) {
       return aliases.get(ns) || ns;
     },
-    attributesOf(ns, local) {
-      const key = `${aliases.get(ns) || ns}|${local}`;
+    attributesOf(ns, local, parent = null) {
+      const plain = `${aliases.get(ns) || ns}|${local}`;
+      const key = parent !== null && rows.has(`${plain}|${parent}`) ? `${plain}|${parent}` : plain;
       if (parsed.has(key)) return parsed.get(key);
       const list = rows.get(key);
       let made = null;
@@ -357,7 +362,7 @@ export function fixTree(values, root, limit = 1000000) {
   while (stack.length > 0 && visited++ < limit) {
     const { node, scope, ignorable } = stack.pop();
     const ns = resolve(node.name, scope, false);
-    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name));
+    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name), parentLocal(node));
     if (declared) {
       const present = new Set();
       for (const [name] of node.attrs) {
@@ -430,7 +435,7 @@ export function problemsOf(values, root) {
   while (stack.length > 0) {
     const { node, scope, ignorable } = stack.pop();
     const ns = resolve(node.name, scope, false);
-    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name));
+    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name), parentLocal(node));
     if (declared) {
       for (const [name, raw] of node.attrs) {
         if (name === 'xmlns' || name.startsWith('xmlns:')) continue;
@@ -451,6 +456,11 @@ export function problemsOf(values, root) {
     }
   }
   return found;
+}
+
+export function parentLocal(node) {
+  const parent = node.parent;
+  return parent && parent.type === 'el' ? localName(parent.name) : null;
 }
 
 const GLOSSARY_PART = /^word\/glossary\/(?!document\.xml$)(.+)$/i;
