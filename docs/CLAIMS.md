@@ -9,7 +9,7 @@ Written by the main agent on 2026-12-12 (job J14). Every claim of the README tha
 | Works offline after the first visit when served over HTTPS | `tests/offline.test.mjs` (the worker caches the app files and every fetch is same-origin); not run in a real browser offline | supported in tests; not tried with the network cut in a browser |
 | Verifies every output; Repaired only after the structural checks | `js/core/verify.js`, `pipeline.js`; `Repaired outputs rejected 0 of 3,395` in `score-main-30` | supported |
 | The original file is never changed | The app reads the file and writes new downloads; no write path to the input | supported by design, no test of its own |
-| No file contents are stored; only the theme is in localStorage | `tests/static.test.js` | supported |
+| No file contents are stored; only the theme is in localStorage | `tests/storage.test.mjs` (added 2026-12-12: no `localStorage`, `sessionStorage` or `indexedDB` outside the two theme files, and their keys are the theme key); the service worker caches the app's own files only (`tests/offline.test.mjs`) | supported |
 | 0 false alarms on 318 healthy files | `score-main-30` | supported |
 | 0 of 3,395 Repaired outputs rejected by a judge (19 more fail like their original) | `score-main-30` | supported |
 | 209 of 6,379 Partially repaired main files rejected; 4,930 second files accepted (49 with errors their source has too) | `score-main-30` | supported |
