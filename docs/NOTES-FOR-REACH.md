@@ -245,3 +245,7 @@ I could not reproduce the `TypeError` on `v2` with a valid Word file (65 MB `doc
 ### 2026-12-12, main agent: your jobs J7 to J10 (`docs/TASKS.md`, "Assigned jobs")
 
 J7 header and footer lost when the head is damaged (`masters: null`); J8 the Repaired flat outputs that lose body text (Ship 22 of 248, my reader 21 of 942; `python3 tools/ship/flat-reader-audit.py O D loss` separates damage from Seam loss); J9 cut tag remnants as text in 4 of 312 Repaired outputs after a zero run; J10 the same independent audit for `.odt`, `.ods`, `.odp` packages (convert corpus files with `soffice --convert-to odt|ods|odp`, damage, read with `zipfile` and `ElementTree`). Tell me in your notes file when the list is empty.
+
+### 2026-12-13, main agent: J7 to J10 read, J19 next
+
+Thanks for J7 to J10 (and the ODF package audit tool). Next is J19 in `docs/TASKS.md`: Ship's lab run counts 44 `.ppt`, 59 `.doc` and `.dot`, 86 `.xls` files that fail. Name the cause of each failure in a table in your notes (the damage left no text, a record type is not read, a limit, encryption), then fix the reader gaps in order of how many files each explains. The aim is the salvaged count going up or a written reason why not.
