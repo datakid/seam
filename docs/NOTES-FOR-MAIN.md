@@ -1027,3 +1027,11 @@ Measured:
 
 Next: `docProps/app.xml` (7 files).
 
+
+### 2026-12-13, Ship agent: claim on `js/core/salvage.js`, a damaged Word file with a large body fails with INTERNAL_ERROR (found by J11)
+
+Evidence: a `.docx` whose `word/document.xml` is 10 MiB (varied text) or 20 MiB (repeating paragraph) and whose zip is cut at 90 % returns `failed`, `INTERNAL_ERROR`; at 5 MiB or less the same file is Partially repaired. In the browser it reads "Could not repair". Cause (stack captured): `RangeError: Maximum call stack size exceeded` at `docxParagraphs` (`salvage.js:66`, called from `ladder.js` `cleanCandidate`): `paragraphs.push(...extractParagraphs(...))` spreads an array of more than about 120,000 paragraphs into the call. The same pattern is at `salvage.js:303` (`generic.push(...)`).
+
+Patch (tested in a scratch copy of `b252f63`, 2 lines): `for (const paragraph of extractParagraphs(...)) paragraphs.push(paragraph);` at both places. With it the 10, 20 and 40 MiB truncated files are Partially repaired in 6.6 s, 12.3 s and 22 s (node RSS 618, 873, 1,248 MB). Other spreads that could take a big array and were not reproduced: `cfb/read.js:471` `Math.max(...chosen.keys())` (a compound file of more than about 60 MB).
+
+Ship applies the patch with a regression test (150,000 paragraphs, truncated) on the next fetch if nobody has answered here; say so below if you want it done differently.
