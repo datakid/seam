@@ -112,6 +112,8 @@ export const SEVERITY = {
   ROOT_RELS_REBUILT: 'repaired',
   RELS_REBUILT: 'repaired',
   PIVOT_CACHE_RELINKED: 'repaired',
+  XLSX_CHARTSHEET_RELINKED: 'repaired',
+  XLSX_CHARTSHEET_EMPTIED: 'loss',
   RELS_ROOT_FIXED: 'repaired',
   RELS_ELEMENT_FIXED: 'repaired',
   PPTX_SLIDE_ORDER_GUESSED: 'noted',

@@ -188,3 +188,87 @@ test('rels rebuild: pivot tables that name different cache definitions under one
   const result = await run('p.xlsx', two);
   assert(!codes(result).includes('PIVOT_CACHE_RELINKED'), JSON.stringify(codes(result)));
 });
+
+const DRAWING_REL = `${REL_NS_TEXT}/drawing`;
+const EMPTY_WSDR = `${DECL}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>`;
+const ABSOLUTE_WSDR = `${DECL}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="9296400" cy="6134100"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`;
+const chartsheetText = (withDrawing, tail = '</chartsheet>') => `${DECL}<chartsheet xmlns="${MAIN_NS}" xmlns:r="${REL_NS_TEXT}"><sheetViews><sheetView workbookViewId="0" zoomToFit="1"/></sheetViews><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>${withDrawing ? '<drawing r:id="rId1"/>' : ''}${tail}`;
+
+function chartsheetEntries(count = 1, drawing = EMPTY_WSDR) {
+  const numbers = Array.from({ length: count }, (_, i) => i + 1);
+  const chartOverrides = numbers.map((n) => `<Override PartName="/xl/chartsheets/sheet${n}.xml" ContentType="${SML_TYPE}chartsheet+xml"/><Override PartName="/xl/drawings/drawing${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('');
+  const base = xlsxEntries().filter(([name]) => !name.startsWith('xl/worksheets/') && name !== 'xl/calcChain.xml');
+  const replaced = base.map(([name, content]) => {
+    if (name === '[Content_Types].xml') return [name, content.replace(/<Override PartName="\/xl\/(worksheets\/sheet\d|calcChain)[^>]*\/>/g, '').replace('</Types>', `${chartOverrides}</Types>`)];
+    if (name === 'xl/workbook.xml') return [name, content.replace(/<sheets>.*<\/sheets>/, `<sheets>${numbers.map((n) => `<sheet name="Chart${n}" sheetId="${n}" r:id="rId${20 + n}"/>`).join('')}</sheets>`).replace(/<definedNames>.*<\/definedNames>/, '')];
+    if (name === 'xl/_rels/workbook.xml.rels') return [name, relsText([['rId3', 'sharedStrings', 'sharedStrings.xml'], ['rId4', 'styles', 'styles.xml'], ...numbers.map((n) => [`rId${20 + n}`, 'chartsheet', `chartsheets/sheet${n}.xml`])])];
+    return [name, content];
+  });
+  const added = [];
+  for (const n of numbers) {
+    added.push([`xl/chartsheets/sheet${n}.xml`, chartsheetText(true)]);
+    added.push([`xl/chartsheets/_rels/sheet${n}.xml.rels`, relsText([['rId1', 'drawing', `../drawings/drawing${n}.xml`]])]);
+    added.push([`xl/drawings/drawing${n}.xml`, drawing]);
+  }
+  return [...replaced, ...added];
+}
+
+const replaceEntry = (entries, name, content) => entries.map(([entry, text]) => (entry === name ? [entry, content] : [entry, text]));
+const drawingLines = (rels) => (rels.match(/<Relationship [^>]*>/g) || []).filter((line) => line.includes(DRAWING_REL));
+
+test('chartsheet: a chartsheet cut before its drawing element gets the drawing of its relationships back', async () => {
+  const entries = replaceEntry(chartsheetEntries(), 'xl/chartsheets/sheet1.xml', chartsheetText(false, ''));
+  const result = await run('c.xlsx', entries);
+  assert(result.output, JSON.stringify(codes(result)));
+  const note = result.findings.find((f) => f.code === 'XLSX_CHARTSHEET_RELINKED');
+  assert(note, JSON.stringify(codes(result)));
+  eq(note.data.n, 1);
+  eq(note.severity, 'repaired');
+  assert(!codes(result).includes('XLSX_CHARTSHEET_EMPTIED'), JSON.stringify(codes(result)));
+  assert(/<drawing r:id="rId1"\/>/.test(text(result, 'xl/chartsheets/sheet1.xml')), text(result, 'xl/chartsheets/sheet1.xml'));
+  eq(drawingLines(text(result, 'xl/chartsheets/_rels/sheet1.xml.rels')).length, 1);
+});
+
+test('chartsheet: a chartsheet that lost its relationships keeps an empty drawing so the schema is met', async () => {
+  const entries = chartsheetEntries().filter(([name]) => name !== 'xl/chartsheets/_rels/sheet1.xml.rels');
+  const result = await run('c.xlsx', replaceEntry(entries, 'xl/chartsheets/sheet1.xml', chartsheetText(true, '')));
+  assert(result.output, JSON.stringify(codes(result)));
+  const note = result.findings.find((f) => f.code === 'XLSX_CHARTSHEET_EMPTIED');
+  assert(note, JSON.stringify(codes(result)));
+  eq(note.data.n, 1);
+  eq(note.severity, 'loss');
+  const sheet = text(result, 'xl/chartsheets/sheet1.xml');
+  const id = /<drawing r:id="([^"]+)"\/>/.exec(sheet);
+  assert(id, sheet);
+  const rels = text(result, 'xl/chartsheets/_rels/sheet1.xml.rels');
+  assert(rels.includes(`Id="${id[1]}"`) && rels.includes('drawings/drawing1.xml'), rels);
+  assert(files(result)['xl/drawings/drawing1.xml'] && !files(result)['xl/drawings/drawing2.xml'], Object.keys(files(result)).join());
+});
+
+test('chartsheet: a lone chart drawing without an owner goes back to the lone chartsheet that lost its drawing', async () => {
+  const entries = chartsheetEntries(1, ABSOLUTE_WSDR).filter(([name]) => name !== 'xl/chartsheets/_rels/sheet1.xml.rels');
+  const result = await run('c.xlsx', replaceEntry(entries, 'xl/chartsheets/sheet1.xml', chartsheetText(true, '')));
+  assert(result.output, JSON.stringify(codes(result)));
+  assert(codes(result).includes('XLSX_CHARTSHEET_RELINKED') && !codes(result).includes('XLSX_CHARTSHEET_EMPTIED'), JSON.stringify(codes(result)));
+  assert(text(result, 'xl/drawings/drawing1.xml').includes('absoluteAnchor'), 'drawing kept');
+  assert(text(result, 'xl/chartsheets/_rels/sheet1.xml.rels').includes('drawings/drawing1.xml'), text(result, 'xl/chartsheets/_rels/sheet1.xml.rels'));
+});
+
+test('chartsheet: two chartsheets that lost their drawings do not share the drawings of the others', async () => {
+  const entries = chartsheetEntries(2, ABSOLUTE_WSDR).filter(([name]) => !name.startsWith('xl/chartsheets/_rels/'));
+  const cut = replaceEntry(replaceEntry(entries, 'xl/chartsheets/sheet1.xml', chartsheetText(true, '')), 'xl/chartsheets/sheet2.xml', chartsheetText(true, ''));
+  const result = await run('c.xlsx', cut);
+  assert(result.output, JSON.stringify(codes(result)));
+  const note = result.findings.find((f) => f.code === 'XLSX_CHARTSHEET_EMPTIED');
+  assert(note && note.data.n === 2, JSON.stringify(codes(result)));
+  const one = /Target="([^"]+)"/.exec(text(result, 'xl/chartsheets/_rels/sheet1.xml.rels'))[1];
+  const two = /Target="([^"]+)"/.exec(text(result, 'xl/chartsheets/_rels/sheet2.xml.rels'))[1];
+  assert(one !== two, `${one} ${two}`);
+  assert(!text(result, `xl/${one.replace('../', '')}`).includes('absoluteAnchor') && !text(result, `xl/${two.replace('../', '')}`).includes('absoluteAnchor'), 'new drawings are empty');
+});
+
+test('chartsheet: an intact chartsheet is left alone', async () => {
+  const result = await run('c.xlsx', chartsheetEntries());
+  assert(!codes(result).some((code) => code.startsWith('XLSX_CHARTSHEET')), JSON.stringify(codes(result)));
+  eq(result.outcome, 'noProblems', JSON.stringify(codes(result)));
+});

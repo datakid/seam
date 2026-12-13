@@ -20,6 +20,7 @@ import { loadSchemaTable, PART_LIMIT } from './schema-check.js';
 import { checkTree } from './schema-fit.js';
 import { openedTable } from './schema-fill.js';
 import { rebuildRels, relinkPivotCaches } from './rels-rebuild.js';
+import { restoreChartsheetDrawings } from './chartsheet-fit.js';
 import { synthesizeMain } from './main-synth.js';
 import { partInventory, buildInventory } from './inventory.js';
 import { repairNamespaces, repairDeclaration } from './ns-repair.js';
@@ -603,6 +604,7 @@ async function execute(input, env, transfer) {
   const verdictRules = rules(ctx);
   if (verdictRules.salvage) return salvageOutcome(ctx, env, verdictRules.salvage);
   if (ctx.changed && ctx.family === 'xlsx') normalizeXlsx(ctx);
+  if (ctx.changed) restoreChartsheetDrawings(ctx);
   relinkPivotCaches(ctx);
   progress('package', 0.8);
   repairContentTypes(ctx, ctx.silentParts);
