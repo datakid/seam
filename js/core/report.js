@@ -111,6 +111,7 @@ export const SEVERITY = {
   PPTX_PRESENTATION_REBUILT: 'loss',
   ROOT_RELS_REBUILT: 'repaired',
   RELS_REBUILT: 'repaired',
+  PIVOT_CACHE_RELINKED: 'repaired',
   RELS_ROOT_FIXED: 'repaired',
   RELS_ELEMENT_FIXED: 'repaired',
   PPTX_SLIDE_ORDER_GUESSED: 'noted',

@@ -1,6 +1,6 @@
-import { getTree, addPart, addFinding, relsPathFor, relativeTarget, newRelationshipsText, nextSeamId, relPrefixSet, relAttr, readRelationships, resolveTarget } from './package.js';
-import { documentElement, elementChildren, descendants } from './xml-repair.js';
-import { REL_BASE } from './constants.js';
+import { getTree, addPart, addFinding, relsPathFor, relativeTarget, newRelationshipsText, nextSeamId, relPrefixSet, relAttr, readRelationships, resolveTarget, relsTreeFor, addRelationship, touch } from './package.js';
+import { documentElement, elementChildren, descendants, getAttr, createElement, prefixOf, localName, setAttr } from './xml-repair.js';
+import { REL_BASE, REL_NS } from './constants.js';
 
 export const numbered = (ctx, pattern) => ctx.index.names()
   .map((name) => ({ name, match: pattern.exec(name) }))
@@ -163,4 +163,80 @@ export function rebuildRels(ctx) {
   if (ctx.family === 'xlsx') return rebuildXlsx(ctx);
   if (ctx.family === 'docx') return rebuildDocx(ctx);
   return 0;
+}
+
+const AFTER_PIVOT_CACHES = new Set(['smartTagPr', 'smartTagTypes', 'webPublishing', 'fileRecoveryPr', 'webPublishObjects', 'extLst']);
+
+function cacheDefinitionsOfTables(ctx) {
+  const wanted = new Map();
+  for (const table of numbered(ctx, /^xl\/pivotTables\/pivotTable(\d+)\.xml$/i)) {
+    const tree = getTree(ctx, table);
+    const root = tree ? documentElement(tree) : null;
+    const cacheId = root ? getAttr(root, 'cacheId') : null;
+    const relsName = ctx.index.canonical(relsPathFor(table));
+    const relsTree = relsName ? getTree(ctx, relsName) : null;
+    if (cacheId === null || !relsTree) continue;
+    const rel = readRelationships(relsTree).find((entry) => !entry.external && /\/pivotCacheDefinition$/.test(entry.type));
+    const target = rel ? ctx.index.canonical(resolveTarget(table, rel.target)) : null;
+    if (!target) continue;
+    const known = wanted.get(cacheId);
+    if (known === undefined) wanted.set(cacheId, { target, type: rel.type });
+    else if (known !== null && known.target !== target) wanted.set(cacheId, null);
+  }
+  return wanted;
+}
+
+function pivotCachesHolder(root) {
+  const found = elementChildren(root, 'pivotCaches')[0];
+  if (found) return found;
+  const prefix = prefixOf(root.name);
+  const holder = createElement(prefix ? `${prefix}:pivotCaches` : 'pivotCaches');
+  const before = root.children.find((child) => child.type === 'el' && AFTER_PIVOT_CACHES.has(localName(child.name)));
+  holder.parent = root;
+  if (before) root.children.splice(root.children.indexOf(before), 0, holder);
+  else root.children.push(holder);
+  return holder;
+}
+
+export function relinkPivotCaches(ctx) {
+  if (ctx.family !== 'xlsx' || !ctx.main) return 0;
+  const wanted = cacheDefinitionsOfTables(ctx);
+  if (wanted.size === 0) return 0;
+  const tree = getTree(ctx, ctx.main);
+  const root = tree ? documentElement(tree) : null;
+  if (!root) return 0;
+  const prefixes = relPrefixSet(root);
+  const idPrefix = [...prefixes][0];
+  let linked = 0;
+  for (const [cacheId, entry] of wanted) {
+    if (entry === null) continue;
+    const { tree: relsTree } = relsTreeFor(ctx, ctx.main);
+    const rels = relsTree ? readRelationships(relsTree) : [];
+    const toTarget = rels.find((rel) => !rel.external && ctx.index.canonical(resolveTarget(ctx.main, rel.target)) === entry.target);
+    const holder = elementChildren(root, 'pivotCaches')[0] || null;
+    const node = holder ? elementChildren(holder, 'pivotCache').find((child) => getAttr(child, 'cacheId') === cacheId) : null;
+    const current = node ? relAttr(node, prefixes) : null;
+    const owner = current ? rels.find((rel) => rel.id === current) : null;
+    if (owner && !owner.external && ctx.index.canonical(resolveTarget(ctx.main, owner.target)) === entry.target) continue;
+    if (owner) continue;
+    let id;
+    if (toTarget && toTarget.id) id = toTarget.id;
+    else id = addRelationship(ctx, ctx.main, entry.type, entry.target, current);
+    if (node) {
+      for (const pair of node.attrs) if (prefixes.has(prefixOf(pair[0])) && localName(pair[0]) === 'id') pair[1] = id;
+      if (current === null) setAttr(node, `${idPrefix}:id`, id);
+    } else {
+      if (!root.attrs.some(([name]) => name === `xmlns:${idPrefix}`)) root.attrs.push([`xmlns:${idPrefix}`, REL_NS]);
+      const made = createElement(prefixOf(root.name) ? `${prefixOf(root.name)}:pivotCache` : 'pivotCache', [['cacheId', cacheId], [`${idPrefix}:id`, id]]);
+      const parent = pivotCachesHolder(root);
+      made.parent = parent;
+      parent.children.push(made);
+    }
+    linked++;
+  }
+  if (linked > 0) {
+    touch(ctx, ctx.main);
+    addFinding(ctx, 'PIVOT_CACHE_RELINKED', ctx.main, { n: linked });
+  }
+  return linked;
 }

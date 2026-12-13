@@ -317,6 +317,7 @@ export const copy = {
     RELS_ELEMENT_FIXED: (d) => `Corrected ${d.n} damaged ${plural(d.n, 'entry', 'entries')} in a relationships list, so the list can be read again.`,
     XLSX_WORKBOOK_REBUILT: (d) => `The workbook part was lost. A new one lists the ${d.n} ${plural(d.n, 'sheet', 'sheets')} that remain, named Sheet1, Sheet2 and so on. The original sheet names and any defined names are gone.`,
     PPTX_PRESENTATION_REBUILT: (d) => `The presentation part was lost. A new one lists the slide masters and ${d.n} ${plural(d.n, 'slide', 'slides')} that remain, in file order. The slide size was estimated as ${d.cx} by ${d.cy}, and sections and notes settings are gone.`,
+    PIVOT_CACHE_RELINKED: (d) => `Connected ${d.n} ${plural(d.n, 'pivot table', 'pivot tables')} to ${plural(d.n, 'its', 'their')} data cache again, so the workbook lists ${plural(d.n, 'it', 'them')}.`,
     RELS_REBUILT: (d) => `Rebuilt ${d.n} ${plural(d.n, 'relationship', 'relationships')} of a part whose relationships were lost, from the names of the parts that remain.`,
     PPTX_SLIDE_ORDER_GUESSED: (d) => `The order of ${d.n} slides follows their file names, because the list that gave their order was lost.`,
     ROOT_RELS_FIXED: () => 'Pointed the main document relationship at the real main part.',

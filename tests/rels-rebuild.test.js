@@ -116,3 +116,75 @@ test('rels rebuild: a package whose relationships are all there is left alone', 
     assert(!codes(result).includes('RELS_REBUILT') && !codes(result).includes('XLSX_WORKBOOK_REBUILT') && !codes(result).includes('PPTX_PRESENTATION_REBUILT'), `${name} ${JSON.stringify(codes(result))}`);
   }
 });
+
+const MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const REL_NS_TEXT = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const PKG_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const SML_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
+
+const relsText = (list) => `${DECL}<Relationships xmlns="${PKG_NS}">${list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${REL_NS_TEXT}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
+
+function pivotEntries() {
+  const entries = xlsxEntries();
+  const named = new Map(entries);
+  const types = named.get('[Content_Types].xml').replace('</Types>', `<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="${SML_TYPE}pivotCacheDefinition+xml"/><Override PartName="/xl/pivotTables/pivotTable1.xml" ContentType="${SML_TYPE}pivotTable+xml"/></Types>`);
+  const workbook = named.get('xl/workbook.xml').replace('</workbook>', '<pivotCaches><pivotCache cacheId="7" r:id="rId9"/></pivotCaches></workbook>');
+  const workbookRels = named.get('xl/_rels/workbook.xml.rels').replace('</Relationships>', `<Relationship Id="rId9" Type="${REL_NS_TEXT}/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition1.xml"/></Relationships>`);
+  const replaced = entries.map(([name, content]) => {
+    if (name === '[Content_Types].xml') return [name, types];
+    if (name === 'xl/workbook.xml') return [name, workbook];
+    if (name === 'xl/_rels/workbook.xml.rels') return [name, workbookRels];
+    return [name, content];
+  });
+  return [
+    ...replaced,
+    ['xl/pivotCache/pivotCacheDefinition1.xml', `${DECL}<pivotCacheDefinition xmlns="${MAIN_NS}" refreshOnLoad="1" recordCount="0"><cacheSource type="worksheet"><worksheetSource ref="A1:B3" sheet="Data"/></cacheSource><cacheFields count="1"><cacheField name="Item" numFmtId="0"><sharedItems/></cacheField></cacheFields></pivotCacheDefinition>`],
+    ['xl/pivotTables/pivotTable1.xml', `${DECL}<pivotTableDefinition xmlns="${MAIN_NS}" name="PivotTable1" cacheId="7" dataCaption="Values" updatedVersion="3" minRefreshableVersion="3" createdVersion="3"><location ref="A3:B4" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/><pivotFields count="1"><pivotField showAll="0"/></pivotFields></pivotTableDefinition>`],
+    ['xl/pivotTables/_rels/pivotTable1.xml.rels', relsText([['rId1', 'pivotCacheDefinition', '../pivotCache/pivotCacheDefinition1.xml']])],
+    ['xl/worksheets/_rels/sheet2.xml.rels', relsText([['rId1', 'pivotTable', '../pivotTables/pivotTable1.xml']])]
+  ];
+}
+
+const cacheLine = (workbook) => (workbook.match(/<pivotCaches>.*?<\/pivotCaches>/) || [''])[0];
+
+test('rels rebuild: a workbook whose rebuilt relationships lost the pivot cache gets that relationship back under the id the workbook names', async () => {
+  const result = await run('p.xlsx', without(pivotEntries(), 'xl/_rels/workbook.xml.rels'));
+  assert(result.output, JSON.stringify(codes(result)));
+  const note = result.findings.find((f) => f.code === 'PIVOT_CACHE_RELINKED');
+  assert(note, JSON.stringify(codes(result)));
+  eq(note.data.n, 1);
+  eq(note.severity, 'repaired');
+  assert(cacheLine(text(result, 'xl/workbook.xml')).includes('cacheId="7"'), cacheLine(text(result, 'xl/workbook.xml')));
+  assert(/<Relationship [^>]*Id="rId9"[^>]*pivotCacheDefinition1\.xml/.test(text(result, 'xl/_rels/workbook.xml.rels')) || /<Relationship [^>]*pivotCacheDefinition1\.xml[^>]*Id="rId9"/.test(text(result, 'xl/_rels/workbook.xml.rels')), text(result, 'xl/_rels/workbook.xml.rels'));
+  assert(files(result)['xl/pivotCache/pivotCacheDefinition1.xml'] && files(result)['xl/pivotTables/pivotTable1.xml'], 'pivot parts kept');
+});
+
+test('rels rebuild: a rebuilt workbook part lists the pivot cache of its pivot tables again', async () => {
+  const result = await run('p.xlsx', without(pivotEntries(), '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels'));
+  assert(result.output, JSON.stringify(codes(result)));
+  assert(codes(result).includes('XLSX_WORKBOOK_REBUILT') && codes(result).includes('PIVOT_CACHE_RELINKED'), JSON.stringify(codes(result)));
+  const workbook = text(result, 'xl/workbook.xml');
+  const line = cacheLine(workbook);
+  assert(line.includes('cacheId="7"') && /r:id="[^"]+"/.test(line), workbook);
+  const id = /r:id="([^"]+)"/.exec(line)[1];
+  const rels = text(result, 'xl/_rels/workbook.xml.rels');
+  assert(new RegExp(`Id="${id}"`).test(rels) && rels.includes('pivotCacheDefinition1.xml'), rels);
+  assert(workbook.indexOf('</sheets>') < workbook.indexOf('<pivotCaches>'), 'after the sheets');
+});
+
+test('rels rebuild: a workbook whose pivot cache is linked is left alone', async () => {
+  const result = await run('p.xlsx', pivotEntries());
+  assert(!codes(result).includes('PIVOT_CACHE_RELINKED'), JSON.stringify(codes(result)));
+  eq(result.outcome, 'noProblems', JSON.stringify(codes(result)));
+});
+
+test('rels rebuild: pivot tables that name different cache definitions under one id are not relinked', async () => {
+  const entries = without(pivotEntries(), 'xl/_rels/workbook.xml.rels').map(([name, content]) => (name === '[Content_Types].xml' ? [name, content.replace('</Types>', `<Override PartName="/xl/pivotCache/pivotCacheDefinition2.xml" ContentType="${SML_TYPE}pivotCacheDefinition+xml"/><Override PartName="/xl/pivotTables/pivotTable2.xml" ContentType="${SML_TYPE}pivotTable+xml"/></Types>`)] : [name, content]));
+  const two = [...entries,
+    ['xl/pivotCache/pivotCacheDefinition2.xml', entries.find(([name]) => name === 'xl/pivotCache/pivotCacheDefinition1.xml')[1]],
+    ['xl/pivotTables/pivotTable2.xml', entries.find(([name]) => name === 'xl/pivotTables/pivotTable1.xml')[1].replace('name="PivotTable1"', 'name="PivotTable2"')],
+    ['xl/pivotTables/_rels/pivotTable2.xml.rels', relsText([['rId1', 'pivotCacheDefinition', '../pivotCache/pivotCacheDefinition2.xml']])]];
+  const result = await run('p.xlsx', two);
+  assert(!codes(result).includes('PIVOT_CACHE_RELINKED'), JSON.stringify(codes(result)));
+});

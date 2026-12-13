@@ -397,16 +397,17 @@ export function definedRelIds(ctx, source) {
   return ids;
 }
 
-export function addRelationship(ctx, source, type, targetPart) {
+export function addRelationship(ctx, source, type, targetPart, wantedId = null) {
   const { path, tree } = relsTreeFor(ctx, source);
   const target = relativeTarget(source, targetPart);
   if (!tree) {
-    addPart(ctx, path, newRelationshipsText([['rIdSeam1', type, target]]));
-    return 'rIdSeam1';
+    const first = wantedId || 'rIdSeam1';
+    addPart(ctx, path, newRelationshipsText([[first, type, target]]));
+    return first;
   }
   const root = documentElement(tree);
   const used = new Set(readRelationships(tree).map((rel) => rel.id));
-  const id = nextSeamId(used);
+  const id = wantedId && !used.has(wantedId) ? wantedId : nextSeamId(used);
   const node = createElement('Relationship', [['Id', id], ['Type', type], ['Target', target]]);
   node.parent = root;
   root.children.push(node);
