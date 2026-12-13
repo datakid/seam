@@ -166,7 +166,7 @@ function baseOf(type, abstractTypes) {
   return candidates.find((c) => c.Name.startsWith(`${prefix}:`)) || candidates[0] || null;
 }
 
-export function buildValues({ schemas, namespaces, source, dropNamespace = () => false, constraints = [] }) {
+export function buildValues({ schemas, namespaces, source, dropNamespace = () => false, constraints = [], leaves = [] }) {
   const prefixes = new Map();
   for (const entry of namespaces) if (entry.Prefix) prefixes.set(entry.Prefix, entry.Uri);
   const problems = new Set();
@@ -284,6 +284,13 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     return JSON.stringify(left) === JSON.stringify(right) ? left : ['o'];
   }
 
+  function combineText(left, right) {
+    if (Array.isArray(left) && Array.isArray(right) && left[0] === 'e' && right[0] === 'e') {
+      return ['e', enumId([...new Set([...enums[left[1]], ...enums[right[1]]])])];
+    }
+    return combine(left, right);
+  }
+
   function finish(descriptor) {
     if (Array.isArray(descriptor)) return specId(descriptor);
     const { numeric, range, sem } = descriptor;
@@ -327,6 +334,8 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
   }
   const contributions = new Map();
   const merged = new Map();
+  const textSpecs = new Map();
+  const notText = new Set();
   for (const { type, fileIndex } of all) {
     if (type.Name.endsWith('/')) continue;
     const { element } = splitName(type.Name);
@@ -343,6 +352,12 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     const own = new Map();
     if (!contributions.has(key)) contributions.set(key, []);
     contributions.get(key).push({ parents: parentsOf.get(type.Name) || new Set(), rows: own });
+    const leaf = type.IsLeafText && type.ClassName && leaves[fileIndex] ? leaves[fileIndex].get(type.ClassName) : null;
+    if (!type.IsLeafText) notText.add(key);
+    if (leaf) {
+      const spec = specOf({ Type: leaf.type, Validators: leaf.validators }, fileIndex, null);
+      textSpecs.set(key, textSpecs.has(key) ? combineText(textSpecs.get(key), spec) : spec);
+    }
     const semantic = semanticOf(type, fileIndex);
     let cursor = type;
     let cursorFile = fileIndex;
@@ -413,6 +428,21 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
       contextCount++;
     }
   }
+  const texts = {};
+  let textCount = 0;
+  for (const key of [...textSpecs.keys()].sort()) {
+    const spec = textSpecs.get(key);
+    if (notText.has(key)) {
+      problems.add(`text rule dropped for ${key}`);
+      continue;
+    }
+    if (Array.isArray(spec) && (spec[0] === 'o' || (spec[0] === 's' && spec.length === 1))) continue;
+    const bar = key.indexOf('|');
+    const index = nsId(key.slice(0, bar));
+    if (!texts[index]) texts[index] = {};
+    texts[index][key.slice(bar + 1)] = finish(spec);
+    textCount++;
+  }
   const namespaceAliases = {};
   for (const ns of nsList) {
     const strict = toStrictNs(ns);
@@ -420,5 +450,6 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
   }
   const table = { source, format: 1, namespaces: nsList, namespaceAliases, enums, patterns, specs, elements };
   if (contextCount > 0) table.contexts = contexts;
-  return { table, stats: { elements: merged.size, attributes: attributeCount, contexts: contextCount, specs: specs.length, enums: enums.length, patterns: patterns.length, problems: [...problems] } };
+  if (textCount > 0) table.texts = texts;
+  return { table, stats: { elements: merged.size, attributes: attributeCount, contexts: contextCount, texts: textCount, specs: specs.length, enums: enums.length, patterns: patterns.length, problems: [...problems] } };
 }

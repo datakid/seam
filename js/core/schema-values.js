@@ -1,4 +1,4 @@
-import { decodeEntities, localName, prefixOf, documentElement, setAttr, removeAttr } from './xml-repair.js';
+import { decodeEntities, escapeAttr, localName, prefixOf, documentElement, setAttr, removeAttr, removeNode } from './xml-repair.js';
 import { distance } from './ns-repair.js';
 import { getTree, touch, addFinding } from './package.js';
 import { partDamaged } from './opc-fit.js';
@@ -31,11 +31,21 @@ export function openValues(raw) {
     const ns = namespaces[Number(index)];
     for (const [local, parents] of Object.entries(group)) for (const [parent, list] of Object.entries(parents)) rows.set(`${ns}|${local}|${parent}`, list);
   }
+  const texts = new Map();
+  for (const [index, group] of Object.entries(raw.texts || {})) {
+    const ns = namespaces[Number(index)];
+    for (const [local, id] of Object.entries(group)) texts.set(`${ns}|${local}`, raw.specs[id]);
+  }
   const strictOf = new Map([...aliases].map(([strict, transitional]) => [transitional, strict]));
   for (const [key, list] of [...rows]) {
     const bar = key.indexOf('|');
     const strict = strictOf.get(key.slice(0, bar));
     if (strict) rows.set(`${strict}${key.slice(bar)}`, list);
+  }
+  for (const [key, spec] of [...texts]) {
+    const bar = key.indexOf('|');
+    const strict = strictOf.get(key.slice(0, bar));
+    if (strict) texts.set(`${strict}${key.slice(bar)}`, spec);
   }
   const parsed = new Map();
   const compiled = new Map();
@@ -48,6 +58,9 @@ export function openValues(raw) {
     patterns: raw.patterns,
     normalise(ns) {
       return aliases.get(ns) || ns;
+    },
+    textOf(ns, local) {
+      return texts.get(`${aliases.get(ns) || ns}|${local}`) || null;
     },
     attributesOf(ns, local, parent = null) {
       const plain = `${aliases.get(ns) || ns}|${local}`;
@@ -352,8 +365,27 @@ function renameTarget(values, declared, ans, found, present) {
   return best !== null && bestDistance <= limit && second - bestDistance >= 1 ? best : null;
 }
 
+function leafText(node) {
+  let text = '';
+  for (const child of node.children) {
+    if (child.type === 'el') return null;
+    if (child.type === 'text') text += decodeEntities(child.raw);
+    else if (child.type === 'cdata') text += child.raw;
+  }
+  return text;
+}
+
+function setLeafText(node, value) {
+  node.children = [{ type: 'text', raw: escapeAttr(value), parent: node }];
+}
+
+function textRuleOf(values, node, ns, ignorable) {
+  if (ns === null || ignorable.has(ns)) return null;
+  return values.textOf(ns, localName(node.name));
+}
+
 export function fixTree(values, root, limit = 1000000) {
-  const result = { renamed: 0, snapped: 0, defaulted: 0, removed: 0 };
+  const result = { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0 };
   const top = documentElement(root);
   if (!top) return result;
   const startScope = scopeFor(top, new Map());
@@ -415,6 +447,23 @@ export function fixTree(values, root, limit = 1000000) {
         }
       }
     }
+    const rule = textRuleOf(values, node, ns, ignorable);
+    const text = rule ? leafText(node) : null;
+    if (text !== null && !valueFits(values, rule, text)) {
+      const fixed = repairValue(values, rule, text);
+      const fallback = fixed !== null ? fixed : (clampValue(values, rule, text) ?? defaultValue(values, rule));
+      if (fixed !== null) {
+        setLeafText(node, fixed);
+        result.textSnapped++;
+      } else if (fallback !== null) {
+        setLeafText(node, fallback);
+        result.textReset++;
+      } else {
+        removeNode(node);
+        result.textReset++;
+        continue;
+      }
+    }
     for (let i = node.children.length - 1; i >= 0; i--) {
       const child = node.children[i];
       if (child.type === 'el' && !opaque(node, child)) {
@@ -447,6 +496,9 @@ export function problemsOf(values, root) {
         else if (!valueFits(values, attr.spec, decodeEntities(raw))) found.push({ kind: 'value', element: node.name, attr: name, value: raw });
       }
     }
+    const rule = textRuleOf(values, node, ns, ignorable);
+    const text = rule ? leafText(node) : null;
+    if (text !== null && !valueFits(values, rule, text)) found.push({ kind: 'text', element: node.name, value: text });
     for (let i = node.children.length - 1; i >= 0; i--) {
       const child = node.children[i];
       if (child.type === 'el' && !opaque(node, child)) {
@@ -482,6 +534,13 @@ export function loadSchemaValues(env) {
 
 const DAMAGED_PARTS = new Set(['ZIP_ENTRY_CRC', 'ZIP_ENTRY_TRUNCATED', 'XML_TRUNCATED_CLOSED', 'XML_REPAIRED', 'XML_DECLARATION_FIXED', 'XML_INVALID_BYTES', 'XML_HOLE_DROPPED']);
 
+function knownRoot(values, root) {
+  const prefix = prefixOf(root.name);
+  const wanted = prefix ? `xmlns:${prefix}` : 'xmlns';
+  for (const [name, value] of root.attrs) if (name === wanted) return values.known.has(decodeEntities(value));
+  return false;
+}
+
 export async function fitValues(ctx, env) {
   const names = [...new Set(ctx.findings.filter((f) => DAMAGED_PARTS.has(f.code) && f.part).map((f) => f.part))];
   if (names.length === 0) return { checked: false };
@@ -491,18 +550,20 @@ export async function fitValues(ctx, env) {
   let snapped = 0;
   let defaulted = 0;
   let removed = 0;
+  let textSnapped = 0;
+  let textReset = 0;
   let parts = 0;
   for (const name of names) {
     const part = ctx.parts.get(name);
     if (!part || !part.isXml || !partDamaged(ctx, name)) continue;
     const row = schemaRowOf(name);
-    if (!row || !row.root) continue;
+    if (row && !row.root) continue;
     if (typeof part.text === 'string' && part.text.length > PART_LIMIT) continue;
     const tree = getTree(ctx, name);
     const root = tree ? documentElement(tree) : null;
-    if (!root) continue;
+    if (!root || (!row && !knownRoot(values, root))) continue;
     const result = fixTree(values, tree);
-    const total = result.renamed + result.snapped + result.defaulted + result.removed;
+    const total = result.renamed + result.snapped + result.defaulted + result.removed + result.textSnapped + result.textReset;
     if (total === 0) continue;
     touch(ctx, name);
     parts++;
@@ -510,9 +571,13 @@ export async function fitValues(ctx, env) {
     snapped += result.snapped;
     defaulted += result.defaulted;
     removed += result.removed;
+    textSnapped += result.textSnapped;
+    textReset += result.textReset;
   }
   if (renamed > 0) addFinding(ctx, 'ATTR_NAMES_FIXED', null, { n: renamed, parts });
   if (snapped > 0) addFinding(ctx, 'ATTR_VALUES_FIXED', null, { n: snapped, parts });
   if (defaulted + removed > 0) addFinding(ctx, 'ATTR_DROPPED', null, { n: defaulted + removed, parts });
-  return { checked: true, renamed, snapped, defaulted, removed };
+  if (textSnapped > 0) addFinding(ctx, 'TEXT_VALUES_FIXED', null, { n: textSnapped, parts });
+  if (textReset > 0) addFinding(ctx, 'TEXT_RESET', null, { n: textReset, parts });
+  return { checked: true, renamed, snapped, defaulted, removed, textSnapped, textReset };
 }

@@ -298,6 +298,8 @@ export const copy = {
     SCHEMA_NAMES_FIXED: (d) => `Corrected ${d.n} damaged element ${plural(d.n, 'name', 'names')} to the name the format allows at that place.`,
     ATTR_NAMES_FIXED: (d) => `Corrected ${d.n} damaged attribute ${plural(d.n, 'name', 'names')} to the name the format allows on that element.`,
     ATTR_VALUES_FIXED: (d) => `Corrected ${d.n} damaged attribute ${plural(d.n, 'value', 'values')} to the nearest value the format allows.`,
+    TEXT_VALUES_FIXED: (d) => `Corrected ${d.n} damaged ${plural(d.n, 'text value', 'text values')} to the nearest value the format allows.`,
+    TEXT_RESET: (d) => `Reset or removed ${d.n} ${plural(d.n, 'text value', 'text values')} that could not be recovered.`,
     ATTR_DROPPED: (d) => `Removed or reset ${d.n} ${plural(d.n, 'attribute', 'attributes')} whose damaged ${d.n === 1 ? 'value' : 'values'} could not be recovered.`,
     SCHEMA_PRUNED: (d) => `Removed ${d.n} ${plural(d.n, 'element', 'elements')} that the format does not allow at their place, and that held no text.`,
     SCHEMA_FILLED: (d) => `Added ${d.n} ${plural(d.n, 'element or attribute', 'elements or attributes')} the format requires and the damage had removed.`,

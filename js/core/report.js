@@ -100,6 +100,8 @@ export const SEVERITY = {
   ATTR_NAMES_FIXED: 'repaired',
   ATTR_VALUES_FIXED: 'repaired',
   ATTR_DROPPED: 'loss',
+  TEXT_VALUES_FIXED: 'repaired',
+  TEXT_RESET: 'loss',
   SCHEMA_PRUNED: 'loss',
   SCHEMA_FILLED: 'repaired',
   SCHEMA_MOVED: 'repaired',

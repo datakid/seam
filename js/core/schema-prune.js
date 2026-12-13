@@ -4,7 +4,7 @@ import { partDamaged } from './opc-fit.js';
 import { checkTree } from './schema-fit.js';
 import { fillMissing, openedTable } from './schema-fill.js';
 import { mapTree, misfit, moveState, relocate, renameLoose } from './schema-move.js';
-import { problemsOf, loadSchemaValues, defaultValue, schemaRowOf, parentLocal } from './schema-values.js';
+import { problemsOf, fixTree, loadSchemaValues, defaultValue, schemaRowOf, parentLocal } from './schema-values.js';
 
 const ROUNDS = 8;
 const PART_SIZE = 4 * 1024 * 1024;
@@ -127,6 +127,10 @@ export function pruneTree(table, values, tree) {
   }
   const filled = fillMissing(tree, table);
   result.filled += filled.added.length;
+  if (values && filled.added.length > 0) {
+    const texts = fixTree(values, tree);
+    result.filled += texts.textSnapped + texts.textReset;
+  }
   return result;
 }
 
