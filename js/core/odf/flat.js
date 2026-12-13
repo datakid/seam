@@ -89,6 +89,18 @@ const ORPHAN_FAMILY = { 'draw:page': 'presentation', 'table:table': 'spreadsheet
 
 const SECTION_ENDS = ['</office:meta>', '</office:settings>', '</office:scripts>', '</office:font-face-decls>', '</office:styles>', '</office:automatic-styles>', '</office:master-styles>'];
 
+const MASTERS_OPEN = '<office:master-styles';
+const MASTERS_CLOSE = '</office:master-styles>';
+
+function mastersBefore(raw, limit) {
+  const start = raw.indexOf(MASTERS_OPEN);
+  if (start === -1 || start >= limit) return null;
+  const close = raw.indexOf(MASTERS_CLOSE, start);
+  const end = close === -1 || close >= limit ? limit : close + MASTERS_CLOSE.length;
+  const parsed = parse(repairXml(`<office:document>${raw.slice(start, end)}`).text);
+  return parsed ? wrap(findLocal(parsed.root, 'master-styles')) : null;
+}
+
 function orphan(raw) {
   const from = SECTION_ENDS.reduce((at, end) => Math.max(at, raw.lastIndexOf(end) === -1 ? -1 : raw.lastIndexOf(end) + end.length), 0);
   const found = ORPHAN_START.exec(raw.slice(from));
@@ -96,7 +108,7 @@ function orphan(raw) {
   found.index += from;
   const family = ORPHAN_FAMILY[found[1]] || 'text';
   const wrapped = parse(repairXml(`<office:body><office:${family}>${raw.slice(found.index)}`).text);
-  return wrapped ? { content: serializeTree(wrapped.tree), masters: null, family } : { content: null, masters: null, family: null };
+  return wrapped ? { content: serializeTree(wrapped.tree), masters: null, family, at: found.index } : { content: null, masters: null, family: null };
 }
 
 function pieces(raw) {
@@ -105,9 +117,10 @@ function pieces(raw) {
   if (body) return { content: wrap(body), masters: wrap(findLocal(fixed.root, 'master-styles')), family: familyFromBody(body) };
   const at = raw.search(BODY_START);
   const tail = at > 0 ? parse(repairXml(raw.slice(at)).text) : null;
-  if (tail) return { content: serializeTree(tail.tree), masters: null, family: familyFromBody(tail.root) };
+  if (tail) return { content: serializeTree(tail.tree), masters: mastersBefore(raw, at), family: familyFromBody(tail.root) };
   const lone = orphan(raw);
-  if (lone.content || !fixed) return lone;
+  if (lone.content) return { ...lone, masters: mastersBefore(raw, lone.at) };
+  if (!fixed) return lone;
   const masters = wrap(findLocal(fixed.root, 'master-styles'));
   dropNonBody(fixed.root);
   return { content: serializeTree(fixed.tree), masters, family: null };

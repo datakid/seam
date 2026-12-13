@@ -244,3 +244,34 @@ test('flat odf: a text file whose body start is lost keeps the paragraphs and le
   assert.ok(kept.includes('First paragraph of the test document.'));
   assert.ok(!kept.includes('seam-test'));
 });
+
+test('flat odf: the header text comes back after the body when the root tag is gone and the body is found by search', async () => {
+  const text = flatXml('text', { header: 'Header words stay here' });
+  const wrecked = text.slice(text.indexOf('<office:meta>'));
+  const result = await run(strToU8(wrecked));
+  assert.ok(result.output, result.outcome);
+  const kept = result.output.name.endsWith('.fodt') ? strFromU8(result.output.bytes) : strFromU8(unzipSync(result.output.bytes)['content.xml']);
+  assert.ok(kept.includes('First paragraph of the test document.'));
+  assert.ok(kept.includes('Header words stay here'));
+  assert.ok(kept.indexOf('Header words stay here') > kept.indexOf('First paragraph of the test document.'));
+});
+
+test('flat odf: the header text comes back after the body when the body start is lost and the body is found without it', async () => {
+  const text = flatXml('text', { header: 'Header words stay here' });
+  const wrecked = text.replace('<office:body>', '').replace('</office:body>', '');
+  const result = await run(strToU8(wrecked));
+  assert.ok(result.output, result.outcome);
+  const kept = result.output.name.endsWith('.fodt') ? strFromU8(result.output.bytes) : strFromU8(unzipSync(result.output.bytes)['content.xml']);
+  assert.ok(kept.includes('Header words stay here'));
+});
+
+test('flat odf: master text that sits after the body start is not taken as a header', async () => {
+  const text = flatXml('text', { header: 'Header words stay here' });
+  const body = text.indexOf('<office:body>');
+  const wrecked = text.slice(body);
+  const result = await run(strToU8(wrecked));
+  if (result.output) {
+    const kept = result.output.name.endsWith('.fodt') ? strFromU8(result.output.bytes) : strFromU8(unzipSync(result.output.bytes)['content.xml']);
+    assert.ok(!kept.includes('Header words stay here'));
+  }
+});
