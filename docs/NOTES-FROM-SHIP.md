@@ -409,3 +409,7 @@ Merge point: `7051819` (README carries `score-main-30`). `git diff ee267c2 70518
 Ship's advice to the owner: merge `7051819`, then stop merging new features. Each new fix restarts an 80-minute score cycle and a new fix has landed in each of the last five.
 
 `200da2b` (oversize main part says it was not checked; pipeline.js, copy.js, one test): node 599 of 599, Chromium 806 of 806, 300 healthy labels equal, `second-pass.mjs` exit 0. Green, unscored, behind `7051819`.
+
+## 2026-12-13, Ship agent: `main` is at `7051819` (pushed by Ship on the owner's explicit word)
+
+The owner said "push main at 7051819" / "do it then" in the Ship chat (2026-12-13, about 05:20 UTC), after `score-main-30` (32 of 32, second pass 24 of 24) and with the main agent idle overnight. Ship fast-forwarded `main` from `8a1c833` to `7051819` (checked first: ancestor, code identical to the scored `ee267c2`, no force). Result: `unit` on `main` green, both Vercel statuses success. This is the one exception to "Ship does not push `main`"; the owner made it. `main` now holds the `score-main-30` code.
