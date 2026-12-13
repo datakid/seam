@@ -16,7 +16,7 @@ Written by the main agent on 2026-12-12 (job J14). Every claim of the README tha
 | 0 of 588 cases that differ between Chromium, Firefox and WebKit | `score-main-30` `browsers.txt` | supported (engines, not Safari) |
 | 0 of 1,226 salvaged older files rejected | `score-main-30` | supported |
 | 909 of 954 `crlf` cases Repaired at recall 0.99 or better | `score-main-30` | supported |
-| axe-core 0 violations | `tools/ship/a11y.mjs` (6 runs: start screen and a repaired result, in light, dark and 375 px), not in CI | **reworded**: the README said "20 states" with no source |
+| axe-core 0 violations | `tools/ship/a11y.mjs` (5 runs: start screen and a repaired result in light and dark, and the result at 375 px; confirmed by Ship 2026-12-13), not in CI | **reworded**: the README said "20 states" with no source |
 | A screen reader tried once (Orca) | owner, 2026-12-12 | owner report |
 | Opened in Microsoft Office on Windows, 9 files | owner, 2026-12-06 (`tools/office-kit.mjs`) | owner report |
 | The deployed app's output for 4 files equals the Node pipeline's (SHA-256 equal) | owner and Ship, 2026-12-12 | owner report, checked by script by Ship |
@@ -26,8 +26,8 @@ Written by the main agent on 2026-12-12 (job J14). Every claim of the README tha
 | Seam does not build several intermediate candidates | `ladder.js` builds at most the strict copy or the text copy | supported after the rewording |
 | Regex only used for cleaning, salvage scanners and read-only checks | `grep` shows regular expressions in 12 repair and check modules | **reworded**: it was false |
 | fflate is the only third-party code; the schema table is generated data | `vendor/` (fflate, and the SDK licence), `tools/gen-schema-lite.mjs` | supported |
-| Older `.ppt`: 149 of 220 give a new .pptx and load, median recall 1.000 | `docs/PHASE-E-NOTES.md` table | **reworded** from 157 and 148, measured earlier, not re-run on the head |
-| Older `.doc`, `.xls`: Salvaged, text and cells only | `docs/PHASE-E-NOTES.md` table (426 of 487, 644 of 737, all load) | measured earlier |
+| Older `.ppt`: 157 of 220 give a new .pptx and all 157 load; recall measured in Phase E | `tools/reach/legacy-lab.mjs` and `judge-lo.sh` run by Ship on 2026-12-13; recall: `docs/PHASE-E-NOTES.md` table (149 outputs, median 1.000) | supported for the count and the load; recall measured earlier |
+| Older `.doc`, `.xls`: Salvaged, text and cells only | `legacy-lab.mjs` on the head, 2026-12-13 (Ship): `.xls` 644 of 737 salvaged, `.doc` and `.dot` 425 of 487 (the Phase E table says 426; one file differs and no code since explains it); 1,226 salvaged outputs in all | supported, one file open |
 | Recovery outcome does not depend on machine speed up to about 3 to 4 times | 40 cases idle against loaded, `docs/TASKS.md` row 23 | supported (measured 2026-12-12) |
 | A main XML part over 64 MiB is reported as not checked; 60 MB takes 8 s at about 1.5 GB in Node | `tests/oversize-main.test.mjs`, measurement of 2026-12-12 | supported in Node; browser memory not measured (Ship job J11) |
 | 1,139-case median repair 62 ms, p95 412 ms, slowest 15.7 s | Phase D measurement in the README | measured earlier, not re-run |
@@ -35,4 +35,4 @@ Written by the main agent on 2026-12-12 (job J14). Every claim of the README tha
 | Flat OpenDocument: well-formed output, no text invented | `tools/ship/flat-audit.mjs` and `flat-reader-audit.py`, 2026-12-12 | supported for the 124 files tried; 10 salvaged outputs hold only a header line |
 | Deployed from `main` by Vercel at `seam-pink.vercel.app` | Vercel statuses on `main` commits (success); the address was not opened from the sandbox | owner report for the address |
 
-Not checked yet: the list of finding codes and copy strings (`tests` lint the copy), the per-phase prose of `PLAN.md`, and the Deviations list. Ship checks ten rows cold (job J14).
+Not checked yet: the list of finding codes and copy strings (`tests` lint the copy), the per-phase prose of `PLAN.md`, and the Deviations list. Ship checked ten rows cold on 2026-12-13 (`NOTES-FROM-SHIP.md`): nine confirmed, one corrected (a11y 5 runs), two older-format counts updated.
