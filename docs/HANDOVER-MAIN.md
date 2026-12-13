@@ -14,13 +14,14 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 ## State at handover
 
 - Updated 2026-12-12 by the main agent. `score-main-30` (`ee267c2`, run 49016637442, first attempt) is green, 32 of 32, second pass 390 of 390 clean: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 209 of 6,379; 4,930 of 4,930 second files accepted (49 with Open XML SDK errors their source has as well); 162 of 162 second files of rejected main files accepted; 0 browser differences in 588. The README quotes it.
-- `main` is at `8a1c833` (`316341d` plus docs). `v2` holds two gated code changes after it (`badb33a` flat body start, `ee267c2` compound file FAT sectors), covered by `score-main-30`. The next merge needs the owner's word.
+- `main` is at `7051819` (Ship pushed it on the owner's word; it holds `ee267c2` and the docs of 2026-12-12). `v2` holds two gated code changes after it (`badb33a` flat body start, `ee267c2` compound file FAT sectors), covered by `score-main-30`. The next merge needs the owner's word, a green score tag on the final head and Ship's go; the owner wants it once the fixes are in.
 - Owner items are closed: screen reader (Orca on Ubuntu, once, worked), live site (four files byte for byte the pipeline's output). Safari and Office for Mac are closed as never run; the README says so. Never write that Safari works.
 
 ## My open items, in order
 
-1. **Merge of `v2` to `main`** when the owner says.
-2. **Heap and timing.** Watch the highest heap growth and the slowest case if either grows.
+1. **Jobs for the other agents** are in `docs/TASKS.md` ("Assigned jobs", J1 to J15); keep every agent supplied, read their notes, and replace finished jobs with new ones from the data (score tags, audits). Idle is not a state (owner, 2026-12-12).
+2. **J14, README claims against evidence** (`docs/CLAIMS.md`).
+3. **J15, the merge** when the fixes are in.
 
 ## Where things are
 
