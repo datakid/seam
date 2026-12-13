@@ -1,7 +1,16 @@
-const WS = new Set([' ', '\t', '\n', '\r']);
+const NO_FOUND = Object.freeze({ dupAttrs: 0, quotedAttrs: 0, droppedAttrs: 0 });
 
 function isWs(c) {
-  return WS.has(c);
+  return c === ' ' || c === '\n' || c === '\t' || c === '\r';
+}
+
+function foundOf(dup, quoted, dropped) {
+  return dup | quoted | dropped ? { dupAttrs: dup, quotedAttrs: quoted, droppedAttrs: dropped } : NO_FOUND;
+}
+
+function hasAttr(attrs, name) {
+  for (let a = 0; a < attrs.length; a++) if (attrs[a][0] === name) return true;
+  return false;
 }
 
 function isNameStart(c) {
@@ -56,15 +65,17 @@ function parseStartTag(text, i) {
   while (j < n && !isWs(text[j]) && text[j] !== '/' && text[j] !== '>') j++;
   const name = text.slice(i + 1, j);
   const attrs = [];
-  const seen = new Set();
-  const found = { dupAttrs: 0, quotedAttrs: 0, droppedAttrs: 0 };
+  let seen = null;
+  let dup = 0;
+  let quoted = 0;
+  let dropped = 0;
   for (;;) {
     while (j < n && isWs(text[j])) j++;
     if (j >= n) return { eof: true };
     const c = text[j];
-    if (c === '>') return { name, attrs, self: false, end: j + 1, found };
+    if (c === '>') return { name, attrs, self: false, end: j + 1, found: foundOf(dup, quoted, dropped) };
     if (c === '/') {
-      if (text[j + 1] === '>') return { name, attrs, self: true, end: j + 2, found };
+      if (text[j + 1] === '>') return { name, attrs, self: true, end: j + 2, found: foundOf(dup, quoted, dropped) };
       if (j + 1 >= n) return { eof: true };
       j++;
       continue;
@@ -72,7 +83,7 @@ function parseStartTag(text, i) {
     let k = j;
     while (k < n && !isWs(text[k]) && text[k] !== '=' && text[k] !== '>' && text[k] !== '/') k++;
     if (k === j) {
-      found.droppedAttrs++;
+      dropped++;
       j++;
       continue;
     }
@@ -81,7 +92,7 @@ function parseStartTag(text, i) {
     while (j < n && isWs(text[j])) j++;
     if (text[j] !== '=') {
       if (j >= n) return { eof: true };
-      found.droppedAttrs++;
+      dropped++;
       continue;
     }
     j++;
@@ -99,14 +110,15 @@ function parseStartTag(text, i) {
       while (m < n && !isWs(text[m]) && text[m] !== '>' && !(text[m] === '/' && text[m + 1] === '>')) m++;
       value = text.slice(j, m);
       j = m;
-      found.quotedAttrs++;
+      quoted++;
     }
-    value = value.replace(/</g, '&lt;').replace(/"/g, '&quot;');
-    if (seen.has(attrName)) {
-      found.dupAttrs++;
+    if (value.indexOf('<') !== -1 || value.indexOf('"') !== -1) value = value.replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    if (seen === null && attrs.length >= 16) seen = new Set(attrs.map((pair) => pair[0]));
+    if (seen === null ? hasAttr(attrs, attrName) : seen.has(attrName)) {
+      dup++;
       continue;
     }
-    seen.add(attrName);
+    if (seen !== null) seen.add(attrName);
     attrs.push([attrName, value]);
   }
 }
