@@ -560,3 +560,28 @@ Tool: `node tools/reach/odf-reader-audit.mjs --dir <folder of .odt/.ods/.odp> --
 Defect found: when the end of the file is lost (`losttail`, `padzero`), the ZIP directory is rebuilt from the entries that are left. In a LibreOffice package `styles.xml` is the last large entry, so it goes with the tail; the output was Repaired and said "No content loss was detected" without the part (4 reads: 3 odp, 1 ods; they hold the master page text and styles, 0.0 to 0.2 of the words the reader counts). New finding `ODF_STYLES_MISSING` (loss, Partially repaired) when `content.xml` is there, `styles.xml` is not, no other finding names it, and either the ZIP directory was rebuilt or the manifest lists it. Three tests (the first two fail on the old code). After: odp Repaired 329 with 0 reads below full recall; `odf-audit.mjs` `bad` still 4, healthy labels unchanged.
 
 Listed, not fixed: (1) 3 of 5,499 spreadsheet outputs are not well-formed for expat (a flipped byte removed from a name leaves a name that starts with `-` or a digit, `xmlns:-e`, `loext:-elor`, `office:3174type`); all Partially repaired, LibreOffice opens all three (csv export). Same family as the U+FFFD names (saxes accepts, expat does not). (2) Words the original does not hold under Partially repaired and Salvaged: bit flips and inserts that change a letter or add digits inside a cell value or text; they are labelled, the second reader counts them as invented and `nearMiss` shows 25 to 50% are one edit from an original word. (3) Damage that leaves the XML well-formed has no signal, as for flat files.
+
+
+## R7: older Word, Excel and PowerPoint salvage against a second reader (J12, legacy half)
+
+Tool: `node tools/reach/legacy-reader-audit.mjs --out=<folder> [--ext=doc,dot,xls,ppt] [--kinds=...] [--part=i/n]` reads every file of the compound-file corpus once healthy and once per damage kind (11 kinds from `tools/damage.mjs`, seed 0), writes each output, and `python3 -I tools/reach/legacy-reader-audit.py <folder> <references>` scores them with `python-docx`, `openpyxl` and `python-pptx`. References: `tools/lo-reference.sh` (`.doc` to `.txt`, `.xls` to `.xlsx`, `.ppt` to `.pptx`), 471 of 487, 733 of 737 and 193 of 220 files converted. About 3 minutes for the reads, 2 minutes for the scoring on 2 CPUs.
+
+The main measure compares a damaged read with Seam's own undamaged output of the same file, because LibreOffice's text export reads non-ASCII words differently and fuzz files differ in other ways. "Silent" means the read carries no finding that the undamaged read does not carry.
+
+| | .doc | .xls | .ppt |
+| --- | --- | --- | --- |
+| Undamaged files compared | 415 | 641 | 147 |
+| Damaged reads | 4,554 | 7,051 | 1,617 |
+| Reads that returned a file | 2,575 | 3,765 | 994 |
+| Identical to the undamaged output | 2,303 | 3,048 | 909 |
+| Fewer words than the undamaged output (silent) | 272 (57) | 717 (68) | 85 (9) |
+| Under half of the words (silent) | 97 (9) | 254 (15) | 35 (0) |
+| Words the undamaged output and LibreOffice do not hold (silent) | 204 reads (52) | 97 (35) | 28 (6) |
+| Output the second reader cannot open | 0 | 0 | 0 |
+| Reads that threw | 0 | 0 | 0 |
+
+- Of the 52 silent `.doc` reads with invented words, 41 are `bitflip` (a flipped byte changes one character of a word) and 6 are `insert`. The two largest are `insert` on `poi-document_57843.doc` (257 words) and `libreoffice-sw_qa_core_data_ww6_pass_crash-6.doc` (182). Bytes inserted in the middle of a stream shift every later sector by the same amount and nothing in a compound file says so; this stays a limit. The largest flagged cases (`DOC_CODEPAGE_GUESSED`) are `poi-document_Bug50955.doc` `insert` and `padzero` (4,093 words each) and `ww6_pass_crash-3.doc` `insert` (278).
+- The silent loss in `.xls` has a cause outside Reach's files: `readXls` ends a stream without a finding when a run of zeros reaches the end of the stream, even if the sheet has not yet seen its EOF record (`js/core/legacy/xls.js`, `next()`, branch `zero[1] >= this.length`). It accounts for `losttail` 10 of 36, `padzero` 11 of 66 and `zero4096` 6 of 147 reads with fewer words, and 14 of the 15 silent reads with under half of their words. Issue 12.
+- Undamaged `.ppt` files lose footer, header and date text of the slides (3 of the 4 undamaged files under 0.9 against LibreOffice, 4 of 140 in all). Issue 13.
+- Undamaged `.xls` against LibreOffice: 66 of 637 under 0.99, 29 under 0.9. Of the 7 worst, 4 are volatile formulas (`RAND`, `NAME`) that LibreOffice recalculates, one is a fuzz file and one is a pivot table that LibreOffice expands (10,118 words against 75). Not examined further. Undamaged `.doc` against LibreOffice: 98 of 390 under 0.9; the worst are fuzz files and words with accents that the text export splits; I did not treat them as a defect.
+- No change in `js/core/cfb/**` or `js/core/legacy/doc.js` came out of this audit.

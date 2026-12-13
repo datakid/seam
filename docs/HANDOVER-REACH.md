@@ -29,6 +29,8 @@ You hold the containers and the older formats: `js/core/cfb/**` (compound file r
 
 Gates in `docs/HANDOVER.md`; also `node tools/reach/odf-check.mjs`, `cfb-check.mjs`, and after a change to `js/core/cfb/read.js` `node tools/reach/cfb-rebuild.mjs --size=512 --min=1286`. The corpus of older files is `corpus/reach/cfb.json` (pinned sha256, fetched into `corpus/cache/reach/cfb`); `node tools/reach/legacy-lab.mjs` runs the whole lab.
 
+Second readers (not gates): `tools/reach/odf-reader-audit.mjs` for ODF packages, `tools/reach/legacy-reader-audit.mjs` + `.py` for `.doc`, `.xls`, `.ppt` (usage in `docs/PHASE-E-NOTES.md` R6 and R7).
+
 Run `node tools/reach/doc-check.mjs` (the 26 pinned files, what CI runs) as well as `--all`: a change to what `readDoc` returns for a pinned file moves its pin (`chars`, `dump`) in `tools/reach/doc-check.mjs`, and `--all` does not look at the pins.
 
 ## Keep this file current
