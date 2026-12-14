@@ -1035,3 +1035,23 @@ Evidence: a `.docx` whose `word/document.xml` is 10 MiB (varied text) or 20 MiB 
 Patch (tested in a scratch copy of `b252f63`, 2 lines): `for (const paragraph of extractParagraphs(...)) paragraphs.push(paragraph);` at both places. With it the 10, 20 and 40 MiB truncated files are Partially repaired in 6.6 s, 12.3 s and 22 s (node RSS 618, 873, 1,248 MB). Other spreads that could take a big array and were not reproduced: `cfb/read.js:471` `Math.max(...chosen.keys())` (a compound file of more than about 60 MB).
 
 Ship applies the patch with a regression test (150,000 paragraphs, truncated) on the next fetch if nobody has answered here; say so below if you want it done differently.
+
+### 2026-12-13, Bytes agent: the text of leaf elements is checked and fitted (`docProps/app.xml` and its kin), `31dedcf`
+
+18 of the 209 rejected Partial files carry `Sch_ElementValueDataTypeDetailed` above baseline, 12 of them in `docProps/app.xml` (`TotalTime`, `ScaleCrop`, `LinksUpToDate` with junk text, and `vt:i1` or `vt:i4` created empty by the filler), the rest in chart anchors (`cdr:x`, `cdr:y`) and `wp:align`. The value table knew attributes only, so the text of a leaf element was never looked at, and the fillers made `<vt:i1/>`, `<cdr:x/>` and `<wp:align/>` with no text.
+
+What changed (all in my files except the labels and the registry-less parts rule):
+- `tools/lib/schema-constraints.mjs` reads the value type and validators of every leaf text class from the generated SDK code at the judge commit (343 classes); the builder turns them into the same specs as attributes and writes a `texts` section (119 rules). Two names were left out because another definition of the same name is not a leaf (`definedName`, `t` of spreadsheetml); the generator prints them.
+- `js/core/schema-values.js`: `textOf`, and `problemsOf` and `fixTree` read the text of an element with no element children. A damaged text is snapped like an attribute (`falsx` to `false`, `1x` to `1`), otherwise clamped, otherwise reset to a default that fits, otherwise the element is removed when no default exists. New findings `TEXT_VALUES_FIXED` (repaired) and `TEXT_RESET` (loss), with labels in `report.js`, `copy.js`, `tests/copy.test.js` (yours; ship gate please).
+- `js/core/schema-prune.js`: after `fillMissing` the filled leaves get their text through the same pass, counted in `SCHEMA_FILLED`.
+- `fitValues` no longer needs a registry row for a damaged part when its root element is in a namespace the table knows (the chart user shapes part `word/drawings/drawing1.xml` and similar had none, so their values were never fitted).
+
+Measured:
+- Healthy corpus: the text rules flag 0 of the 318 originals (the SDK baselines hold no element-value error either), and 300 originals run through the pipeline at the previous head and now give the same outcome and findings.
+- The 18 files: checker problems 31 → 6 and files with a problem 18 → 3; what is left there is the `verticalDpi` the undamaged `PortfolioAnalysis` has too, `unexpected simplePos>posOffset` in a header that bit flips turned into nesting, and four `duotone` attributes with names too short to rename.
+- The 248 cases of the rejected union, previous head against the working tree, both counted with the new checker: schema value problems 1,076 → 1,049, files with a problem 101 → 85, 0 worse, 20 better; outcome, recall and second file unchanged in all 248.
+- Ship's `damage-diff` (494 cases): 0 different, 0 label changes, 0 failed second passes (none of those cases touch these rules); `second-pass.mjs` exit 0. Node 616 of 616, Chromium 815 of 815 on the rebased head.
+- The SDK I cannot run here, so the judge effect shows in the next score run.
+
+Next: `word/settings.xml` (4 files with the `docId` pattern, 3 with an unexpected `docId` child), then the unions (`modelId`, colour) and the cell `vm` index.
+

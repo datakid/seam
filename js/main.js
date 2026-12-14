@@ -2,7 +2,7 @@ import { initTheme } from './theme.js';
 import { applyCopy, buildScope, setupScope, createRenderer, summaryCounts, setupDrop } from './ui.js';
 import { copy } from './copy.js';
 import { createQueue, canAddCopy, canAddDonor, LIMITS } from './queue.js';
-import { textReport, baseName, finding } from './core/report.js';
+import { textReport, baseName } from './core/report.js';
 import { registerOffline } from './offline.js';
 
 const $ = (id) => document.getElementById(id);
@@ -149,65 +149,21 @@ drop = setupDrop(
 $('download-all').addEventListener('click', () => queue.downloadAll());
 $('clear').addEventListener('click', () => queue.clear());
 
-function demoEntries() {
-  const detected = (kind, chip, label) => ({ kind, chip, label });
-  const out = (name, mime) => ({ bytes: new ArrayBuffer(16), name, mime });
-  const repairedFindings = [
-    finding('ZIP_DIRECTORY_REBUILT', null, { n: 41 }),
-    finding('XML_CHARS_REMOVED', 'word/document.xml', { n: 3 })
-  ];
-  const partialFindings = [
-    finding('XLSX_SHEET_REMOVED', 'xl/worksheets/sheet3.xml', { name: 'Q3' }),
-    finding('ZIP_DIRECTORY_REBUILT', null, { n: 41 }),
-    finding('REL_REMOVED', 'xl/_rels/workbook.xml.rels', { n: 3 }),
-    finding('XLSX_CALCCHAIN_REMOVED', 'xl/calcChain.xml')
-  ];
-  return [
-    {
-      name: 'Quarterly report.docx',
-      size: 1200000,
-      result: {
-        outcome: 'repaired',
-        detected: detected('docx', 'DOCX', 'Word document (.docx)'),
-        findings: repairedFindings,
-        sentence: copy.sentences.repaired(repairedFindings.length),
-        output: out('Quarterly report (repaired).docx', 'application/octet-stream'),
-        extraOutput: null,
-        preview: null,
-        verified: true
-      }
-    },
-    {
-      name: 'Budget.xlsx',
-      size: 380112,
-      result: {
-        outcome: 'partial',
-        detected: detected('xlsx', 'XLSX', 'Excel workbook (.xlsx)'),
-        findings: partialFindings,
-        sentence: copy.sentences.partial,
-        output: out('Budget (repaired).xlsx', 'application/octet-stream'),
-        extraOutput: null,
-        preview: null,
-        verified: true
-      }
-    },
-    {
-      name: 'Old memo.doc',
-      size: 88000,
-      result: {
-        outcome: 'notSupported',
-        detected: detected('LEGACY_DOC', 'DOC', 'Word 97-2003 document (.doc)'),
-        findings: [],
-        sentence: copy.detection.legacy('.doc'),
-        output: null,
-        extraOutput: null,
-        preview: null,
-        verified: false
-      }
-    }
-  ];
+async function trySample() {
+  $('sample').disabled = true;
+  try {
+    const { example } = await import('./sample.js');
+    queue.add([new File([example()], 'Project notes (sample).docx')]);
+    $('results').scrollIntoView({ block: 'nearest' });
+  } catch {
+    notice.textContent = 'The sample could not be created. Try reloading the page.';
+    notice.hidden = false;
+  } finally {
+    $('sample').disabled = false;
+  }
 }
 
-if (new URLSearchParams(location.search).get('demo') === '1') queue.inject(demoEntries());
+$('sample').addEventListener('click', trySample);
+if (new URLSearchParams(location.search).get('demo') === '1') trySample();
 
 registerOffline();

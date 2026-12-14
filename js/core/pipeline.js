@@ -1,6 +1,8 @@
 import { identify, findTextModeTransfer, removeAddedCarriageReturns } from './identify.js';
 import { restoreCarriageReturns } from './crlf-restore.js';
-import { tierFor, TIER_STRUCTURAL } from './tiers.js';
+import { contentChecks, tierOf, TIER_STRUCTURAL } from './tiers.js';
+import { recoverXmlEntries } from './bit-recovery.js';
+
 import { strictRead } from './zip-read.js';
 import { recoverEntries, mergeEntries, mergeCopies } from './zip-recover.js';
 import { writeZip } from './zip-write.js';
@@ -24,7 +26,7 @@ import { restoreChartsheetDrawings } from './chartsheet-fit.js';
 import { synthesizeMain } from './main-synth.js';
 import { partInventory, buildInventory } from './inventory.js';
 import { repairNamespaces, repairDeclaration } from './ns-repair.js';
-import { offerSecond } from './ladder.js';
+import { offerSecond, strictCandidate } from './ladder.js';
 import { trimSchema } from './schema-trim.js';
 import {
   PartIndex, isXmlPath, resolveTarget, readRelationships, readContentTypes, contentTypeOf,
@@ -44,6 +46,11 @@ import { encryptedResult } from './crypt/open.js';
 import { copy } from '../copy.js';
 
 const STRUCTURAL = new Set(['NO_EOCD', 'BAD_CD', 'BAD_CD_ENTRY', 'BAD_LOCAL', 'NAME_MISMATCH', 'BAD_NAME', 'SHORT_DATA']);
+
+function evidence(ctx, verdict) {
+  const checks = contentChecks({ ...ctx, familyChecked: verdict.familyChecked });
+  return { checks, tier: tierOf(true, checks), skipped: verdict.skipped || [] };
+}
 
 function inputExtension(name) {
   const dot = name.lastIndexOf('.');
@@ -127,6 +134,7 @@ function loadEntries(ctx, bytes, identity, copies) {
     entries = merged.entries;
     if (extras.some((read, i) => read !== null && merged.used[i + 1] && !read.endsEarly)) endsEarly = false;
   }
+  entries = recoverXmlEntries(bytes, strict, entries);
   ctx.inventory.parts = partInventory(strict, entries);
   const autoShift = (strict.shift === undefined ? 0 : strict.shift) - prefix;
   ctx.strictIntact = strict.intact && prefix === 0 && autoShift === 0 && !identity.damagedStart;
@@ -150,6 +158,10 @@ function loadEntries(ctx, bytes, identity, copies) {
       ctx.changed = true;
       addFinding(ctx, 'ZIP_UNSUPPORTED_METHOD', entry.name, { method: entry.method });
       continue;
+    }
+    if (entry.bitOffset !== undefined) {
+      ctx.changed = true;
+      addFinding(ctx, 'ZIP_XML_BIT', entry.name, { offset: entry.bitOffset });
     }
     let bytes = entry.data;
     let holeBytes = 0;
@@ -644,7 +656,7 @@ async function execute(input, env, transfer) {
         extraOutput: null,
         preview: null,
         verified: true,
-        tier: tierFor(ctx, true)
+        ...evidence(ctx, verdict)
       };
     }
   }
@@ -653,7 +665,18 @@ async function execute(input, env, transfer) {
   const out = writeZip(outputParts(ctx));
   const verdict = await verifyPackage(out, env, ctx.format);
   progress('verify', 1);
-  if (!verdict.ok) return salvageOutcome(ctx, env, 'verify', verdict.failed[0].check);
+  if (!verdict.ok) {
+    try {
+      const retry = await strictCandidate(ctx, baseName(ctx.name), env, 0);
+      if (retry) {
+        addFinding(ctx, 'VERIFY_FAILED', null, { check: verdict.failed[0].check });
+        for (const path of retry.treated) addFinding(ctx, 'SIDE_SIMPLIFIED', path, {});
+        const plain = await offerSecond({ family: ctx.family, baseName: baseName(ctx.name) }, sourcesOf(ctx), env, null).catch(() => ({}));
+        return { outcome: 'partial', detected: detectedFor(ctx), findings: ctx.findings, sentence: sentenceFor('partial', ctx.findings), output: retry.output, extraOutput: plain.extraOutput || null, offers: plain.offers || null, verified: true, tier: retry.tier };
+      }
+    } catch {}
+    return salvageOutcome(ctx, env, 'verify', verdict.failed[0].check);
+  }
   progress('write', 0);
 
   const outcome = countLoss(ctx.findings) > 0 ? 'partial' : 'repaired';
@@ -665,7 +688,7 @@ async function execute(input, env, transfer) {
     preview = extra.preview;
   }
   let offers = null;
-  if (outcome === 'partial') ({ extraOutput, offers } = await offerSecond({ family: ctx.family, baseName: baseName(ctx.name), source: ctx }, sourcesOf(ctx), env, extraOutput));
+  if (outcome === 'partial') ({ extraOutput, offers } = await offerSecond({ family: ctx.family, baseName: baseName(ctx.name), source: ctx }, sourcesOf(ctx), env, extraOutput).catch(() => ({ extraOutput, offers: null })));
   progress('write', 1);
   return {
     outcome,
@@ -678,7 +701,7 @@ async function execute(input, env, transfer) {
     preview,
     inventory: buildInventory(ctx),
     verified: true,
-    tier: tierFor(ctx, true)
+    ...evidence(ctx, verdict)
   };
 }
 
@@ -690,13 +713,17 @@ export async function runPipeline(input, env) {
     const first = await execute(input, env, null);
     if (!NEEDS_HELP.has(first.outcome)) return first;
     const original = new Uint8Array(input.buffer);
-    const transfer = findTextModeTransfer(original);
-    if (!transfer) return first;
-    const reversed = removeAddedCarriageReturns(original);
-    const restored = restoreCarriageReturns(reversed);
-    const bytes = restored ? restored.bytes : reversed;
-    const second = await execute({ ...input, size: bytes.length, buffer: bytes.buffer }, env, { ...transfer, restored: restored ? restored.restored : 0 });
-    return (OUTCOME_RANK[second.outcome] || 0) > (OUTCOME_RANK[first.outcome] || 0) ? second : first;
+    try {
+      const transfer = findTextModeTransfer(original);
+      if (!transfer) return first;
+      const reversed = removeAddedCarriageReturns(original);
+      const restored = restoreCarriageReturns(reversed);
+      const bytes = restored ? restored.bytes : reversed;
+      const second = await execute({ ...input, size: bytes.length, buffer: bytes.buffer }, env, { ...transfer, restored: restored ? restored.restored : 0 });
+      return (OUTCOME_RANK[second.outcome] || 0) > (OUTCOME_RANK[first.outcome] || 0) ? second : first;
+    } catch {
+      return first;
+    }
   } catch (error) {
     console.error(error && error.stack ? error.stack : error);
     return failedResult('INTERNAL_ERROR', copy.reasons.internal);

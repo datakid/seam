@@ -166,7 +166,7 @@ test('xmlns declarations and xml:space are never touched', () => {
   const source = `<w:document xmlns:w="${W}" xmlns:r="urn:r"><w:body><w:p><w:r><w:t xml:space="preserve"> text </w:t></w:r></w:p></w:body></w:document>`;
   const { result, text } = fix(source);
   assert.equal(text, source);
-  assert.deepEqual(result, { renamed: 0, snapped: 0, defaulted: 0, removed: 0 });
+  assert.deepEqual(result, { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0 });
 });
 
 function storedZip(entries) {
@@ -269,4 +269,74 @@ test('a damaged glossary part is fitted like the part of the same name in the do
   assert.doesNotMatch(styles, /qFormat="9"/);
   assert.match(styles, /w:name="heading 1"/);
   assert.ok(codes(result).includes('ATTR_DROPPED') || codes(result).includes('ATTR_VALUES_FIXED'), JSON.stringify(codes(result)));
+});
+
+const AP = 'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties';
+const VT = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes';
+const CDR = 'http://schemas.openxmlformats.org/drawingml/2006/chartDrawing';
+
+test('the text of a leaf element is checked against the type the SDK gives it', () => {
+  const rule = (ns, local) => SCHEMA_VALUES.textOf(ns, local);
+  assert.ok(rule(AP, 'TotalTime') && rule(AP, 'ScaleCrop') && rule(VT, 'i1'));
+  assert.equal(rule(AP, 'Application'), null);
+  assert.equal(valueFits(SCHEMA_VALUES, rule(AP, 'TotalTime'), '12'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, rule(AP, 'TotalTime'), '2late.Os7'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, rule(AP, 'TotalTime'), ''), false);
+  assert.equal(valueFits(SCHEMA_VALUES, rule(VT, 'i1'), '300'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, rule(CDR, 'x'), '0.5'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, rule(CDR, 'x'), '1.5'), false);
+});
+
+test('a damaged leaf text is snapped, clamped or reset, and what is valid is not touched', () => {
+  const source = `<Properties xmlns="${AP}" xmlns:vt="${VT}"><Application>Microsoft Excel</Application><TotalTime>2late.Os7</TotalTime><ScaleCrop>fals</ScaleCrop><Pages>7</Pages><HeadingPairs><vt:vector size="1" baseType="variant"><vt:i1/></vt:vector></HeadingPairs></Properties>`;
+  const { result, text } = fix(source);
+  assert.match(text, /<Application>Microsoft Excel<\/Application>/);
+  assert.match(text, /<TotalTime>0<\/TotalTime>/);
+  assert.match(text, /<ScaleCrop>false<\/ScaleCrop>/);
+  assert.match(text, /<Pages>7<\/Pages>/);
+  assert.match(text, /<vt:i1>0<\/vt:i1>/);
+  assert.equal(result.textSnapped, 1);
+  assert.equal(result.textReset, 2);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(text)), []);
+});
+
+test('a leaf text outside its limits is clamped to the nearest one', () => {
+  const source = `<cdr:relSizeAnchor xmlns:cdr="${CDR}"><cdr:from><cdr:x>1.5</cdr:x><cdr:y>0.25</cdr:y></cdr:from></cdr:relSizeAnchor>`;
+  const { text } = fix(source);
+  assert.match(text, /<cdr:x>1<\/cdr:x>/);
+  assert.match(text, /<cdr:y>0.25<\/cdr:y>/);
+});
+
+test('problemsOf lists a leaf text that does not fit, and an element with children is not read as text', () => {
+  const bad = parseTree(`<Properties xmlns="${AP}"><TotalTime>x</TotalTime></Properties>`);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, bad).map((p) => p.kind), ['text']);
+  const holder = parseTree(`<Properties xmlns="${AP}"><TotalTime><b>x</b></TotalTime></Properties>`);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, holder), []);
+});
+
+function appPropertiesEntries() {
+  const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  const entries = docxEntries().map(([name, content]) => {
+    if (name === '[Content_Types].xml') return [name, content.replace('</Types>', '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>')];
+    if (name === '_rels/.rels') return [name, content.replace('</Relationships>', `<Relationship Id="rId9" Type="${rel}extended-properties" Target="docProps/app.xml"/></Relationships>`)];
+    return [name, content];
+  });
+  entries.push(['docProps/app.xml', `${decl}<Properties xmlns="${AP}" xmlns:vt="${VT}"><Application>Seam test</Application><TotalTime>12</TotalTime><Words>100</Words><ScaleCrop>false</ScaleCrop></Properties>`]);
+  return entries;
+}
+
+test('a damaged number or flag in the document properties is brought back to a value the format allows', async () => {
+  let zip = flipStored(storedZip(appPropertiesEntries()), 'docProps/app.xml', '<TotalTime>12<', '<TotalTime>1x<');
+  zip = flipStored(zip, 'docProps/app.xml', '<Words>100<', '<Words>9q9<');
+  zip = flipStored(zip, 'docProps/app.xml', '<ScaleCrop>false<', '<ScaleCrop>falsx<');
+  const result = await run(zip);
+  const parts = unzipSync(new Uint8Array(result.output.bytes));
+  const app = strFromU8(parts['docProps/app.xml']);
+  assert.match(app, /<TotalTime>1<\/TotalTime>/);
+  assert.match(app, /<Words>0<\/Words>/);
+  assert.match(app, /<ScaleCrop>false<\/ScaleCrop>/);
+  assert.match(app, /<Application>Seam test<\/Application>/);
+  assert.ok(codes(result).includes('TEXT_VALUES_FIXED') && codes(result).includes('TEXT_RESET'), JSON.stringify(codes(result)));
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(app)), []);
 });

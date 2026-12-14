@@ -5,6 +5,8 @@ export const SEVERITY = {
   ZIP_ENDS_EARLY: 'loss',
   ZIP_ENTRY_TRUNCATED: 'loss',
   ZIP_ENTRY_CRC: 'loss',
+  ZIP_XML_BIT: 'repaired',
+  SIDE_SIMPLIFIED: 'loss',
   ZIP_ENTRY_UNREADABLE: 'loss',
   ZIP_UNSUPPORTED_METHOD: 'loss',
   ZIP_PATH_DROPPED: 'loss',
@@ -133,7 +135,7 @@ export const SEVERITY = {
   XLSX_SHEET_RENAMED: 'noted',
   XLSX_CALCCHAIN_REMOVED: 'noted',
   XLSX_DIMENSION_REMOVED: 'noted',
-  PPTX_LAYOUT_RELINKED: 'noted',
+  PPTX_LAYOUT_RELINKED: 'loss',
   VERIFY_FAILED: 'noted'
 };
 
@@ -235,6 +237,18 @@ export function groupFindings(findings) {
   return groups;
 }
 
+export function evidenceLines(result) {
+  const lines = [];
+  const labels = { parts: 'Package parts read before repair', slides: 'Slide links retained', sheets: 'Sheet links retained' };
+  for (const row of result.inventory || []) lines.push(`${labels[row.id]}: ${row.recovered} of ${row.expected}${row.partial ? `, plus ${row.partial} incomplete or uncertain` : ''}`);
+  const checks = { references: 'Internal reference review', schemaLite: 'Supported schema rules', familyRules: 'Document structure' };
+  const states = { clean: 'passed', dirty: 'not confirmed', unavailable: 'not fully checked' };
+  for (const check of result.checks || []) lines.push(`${checks[check.id]}: ${states[check.state]}`);
+  if (result.offers?.treated?.length) lines.push(`Alternative only — dropped or replaced: ${result.offers.treated.join(', ')}`);
+  if (result.skipped?.length) lines.push(`XML over the check limit: ${result.skipped.join(', ')}`);
+  return lines;
+}
+
 export function textReport(name, size, result, now = new Date()) {
   const lines = [];
   lines.push(copy.report.title);
@@ -258,6 +272,8 @@ export function textReport(name, size, result, now = new Date()) {
   }
   if (result.output) {
     lines.push(`${copy.report.output}: ${result.output.name} — ${copy.verify.line(result)}`);
+    lines.push(...evidenceLines(result));
+    if (result.extraOutput) lines.push(`Alternative: ${result.extraOutput.name}`, result.offers?.extra === 'strict' ? copy.report.offersNoteStrict : copy.report.offersNote);
     lines.push(copy.verify.advice);
   }
   if (result.preview) {

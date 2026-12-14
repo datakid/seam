@@ -1,5 +1,5 @@
 import { copy } from './copy.js';
-import { groupFindings } from './core/report.js';
+import { groupFindings, evidenceLines } from './core/report.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -231,6 +231,12 @@ export function createRenderer(list, actions) {
     panel.textContent = '';
     panel.appendChild(el('p', 'report-file', item.name));
     panel.appendChild(el('p', 'report-summary', result.sentence));
+    const evidence = evidenceLines(result);
+    if (evidence.length) {
+      const grid = el('div', 'evidence');
+      for (const line of evidence) grid.appendChild(el('span', null, line));
+      panel.appendChild(grid);
+    }
     if (result.password) panel.appendChild(buildPasswordForm(item));
     const groups = groupFindings(result.findings);
     for (const key of ['loss', 'repaired', 'noted']) {
@@ -324,7 +330,7 @@ export function createRenderer(list, actions) {
       if (ref.built !== result) {
         buildReport(ref, item);
         ref.built = result;
-        if (result.password) {
+        if (result.password || rows.size === 1) {
           ref.report.hidden = false;
           ref.main.setAttribute('aria-expanded', 'true');
         }
@@ -338,7 +344,8 @@ export function createRenderer(list, actions) {
       ref.main.setAttribute('aria-expanded', 'false');
       ref.chip.textContent = extensionChip(item.name);
       ref.badge.className = 'badge b-neutral';
-      ref.badge.textContent = item.status === 'working' ? copy.status.working : copy.status.queued;
+      const phase = { identify: 'Identifying', zip: 'Reading archive', xml: 'Checking XML', package: 'Checking links', verify: 'Verifying', write: 'Building copy' };
+      ref.badge.textContent = item.status === 'working' ? phase[item.stage] || copy.status.working : copy.status.queued;
       ref.progress.dataset.p = String(Math.min(100, Math.round(item.pct / 5) * 5));
     }
   }
@@ -460,7 +467,7 @@ export function setupDrop(parts, onFiles) {
 
   button.addEventListener('click', () => input.click());
   zone.addEventListener('click', (event) => {
-    if (event.target === zone || event.target.classList.contains('drop-body') || event.target.classList.contains('drop-label')) input.click();
+    if (!event.target.closest('input,button')) input.click();
   });
   input.addEventListener('change', () => {
     const files = Array.from(input.files);

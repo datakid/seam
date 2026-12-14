@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { buildValues, valuesText } from './lib/schema-values-build.mjs';
-import { parseRangeConstraints } from './lib/schema-constraints.mjs';
+import { parseRangeConstraints, parseLeafTexts } from './lib/schema-constraints.mjs';
 
 const args = process.argv.slice(2);
 function option(name, fallback) {
@@ -34,11 +34,14 @@ const schemaNames = readdirSync(dir)
 const schemas = schemaNames.map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')));
 const constraintsRoot = option('constraints', null);
 let constraints = [];
+let leaves = [];
 let constraintsCommit = null;
 if (constraintsRoot) {
   const generated = join(constraintsRoot, 'generated', 'DocumentFormat.OpenXml', 'DocumentFormat.OpenXml.Generator', 'DocumentFormat.OpenXml.Generator.OpenXmlGenerator');
   const parsed = parseRangeConstraints(generated);
   constraints = schemaNames.map((name) => parsed.byFile.get(name.replace(/\.json$/, '')) || new Map());
+  const parsedLeaves = parseLeafTexts(generated);
+  leaves = schemaNames.map((name) => parsedLeaves.get(name.replace(/\.json$/, '')) || new Map());
   constraintsCommit = commitOf(constraintsRoot, option('constraints-commit', ''));
 }
 const namespaces = JSON.parse(readFileSync(join(sdk, 'data', 'namespaces.json'), 'utf8'));
@@ -47,9 +50,10 @@ const { table, stats } = buildValues({
   namespaces,
   source: constraintsCommit ? { repo: 'dotnet/Open-XML-SDK', commit, constraints: constraintsCommit, licence: 'MIT' } : { repo: 'dotnet/Open-XML-SDK', commit, licence: 'MIT' },
   constraints,
+  leaves,
   dropNamespace: (ns) => drops.some((fragment) => ns.includes(fragment))
 });
 const text = valuesText(table, out);
 writeFileSync(out, text);
-console.log(`${stats.elements} elements, ${stats.attributes} attributes, ${stats.contexts} contexts, ${stats.specs} value rules, ${stats.enums} enumerations, ${stats.patterns} patterns, ${text.length} bytes`);
+console.log(`${stats.elements} elements, ${stats.attributes} attributes, ${stats.contexts} contexts, ${stats.texts} text rules, ${stats.specs} value rules, ${stats.enums} enumerations, ${stats.patterns} patterns, ${text.length} bytes`);
 if (stats.problems.length > 0) console.log(`problems: ${stats.problems.slice(0, 8).join('; ')}${stats.problems.length > 8 ? ` and ${stats.problems.length - 8} more` : ''}`);

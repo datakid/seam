@@ -34,17 +34,20 @@ export function applyPptx(ctx) {
   if (removedMasters > 0) addFinding(ctx, 'PPTX_MASTER_REMOVED', ctx.main, { n: removedMasters });
 
   let firstLayout = null;
-  const { tree: masterRels } = relsTreeFor(ctx, validMasters[0]);
-  if (masterRels) {
+  for (const master of new Set(validMasters)) {
+    const { tree: masterRels } = relsTreeFor(ctx, master);
+    if (!masterRels) continue;
     for (const rel of readRelationships(masterRels)) {
-      if (rel.type.endsWith('/slideLayout') && !rel.external) {
-        const path = ctx.index.canonical(resolveTarget(validMasters[0], rel.target));
-        if (path) {
-          firstLayout = path;
-          break;
-        }
-      }
+      if (!rel.type.endsWith('/slideLayout') || rel.external) continue;
+      const path = ctx.index.canonical(resolveTarget(master, rel.target));
+      const layout = path && getTree(ctx, path);
+      if (!layout || localName(documentElement(layout)?.name || '') !== 'sldLayout') continue;
+      const back = relsTreeFor(ctx, path).tree;
+      if (!back || !readRelationships(back).some(r => !r.external && r.type.endsWith('/slideMaster') && ctx.index.canonical(resolveTarget(path, r.target)) === master)) continue;
+      firstLayout = path;
+      break;
     }
+    if (firstLayout) break;
   }
 
   const slideList = elementChildren(root, 'sldIdLst')[0];

@@ -5,7 +5,7 @@ export const TIER_CONTENT = 2;
 const CHECKS = [
   { id: 'references', run: (ctx) => !ctx.findings.some((f) => f.code === 'REF_DANGLING') },
   { id: 'schemaLite', run: null },
-  { id: 'familyRules', run: () => true }
+  { id: 'familyRules', run: ctx => ctx.familyChecked === true ? true : null }
 ];
 
 export function registerCheck(id, run) {
@@ -20,7 +20,15 @@ export function checkRunner(id) {
 }
 
 export function contentChecks(ctx) {
-  return CHECKS.map(({ id, run }) => ({ id, state: run === null ? 'unavailable' : run(ctx) ? 'clean' : 'dirty' }));
+  return CHECKS.map(({ id, run }) => {
+    let verdict = null;
+    try {
+      if (run) verdict = run(ctx);
+    } catch {
+      verdict = null;
+    }
+    return { id, state: verdict == null ? 'unavailable' : verdict ? 'clean' : 'dirty' };
+  });
 }
 
 export function tierOf(structuralOk, checks) {

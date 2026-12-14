@@ -92,6 +92,13 @@ test('a misplaced element that holds text is not moved when no place keeps the t
   assert.ok(text.indexOf('>a<') < text.indexOf('>b<') && text.indexOf('>b<') < text.indexOf('>c<'), text);
 });
 
+test('a required leaf element the filler adds gets a text value of its type', () => {
+  const AP = 'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties';
+  const VT = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes';
+  const { text } = prune(`<Properties xmlns="${AP}" xmlns:vt="${VT}"><HeadingPairs><vt:vector size="1" baseType="variant"/></HeadingPairs></Properties>`);
+  assert.match(text, /<vt:vector size="1" baseType="variant"><vt:(\w+)>[^<]+<\/vt:\1><\/vt:vector>/);
+});
+
 function storedZip(entries) {
   const files = {};
   for (const [name, content] of entries) files[name] = [strToU8(content), { level: 0, mtime: new Date(2026, 0, 2, 3, 4, 6) }];
