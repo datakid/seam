@@ -380,12 +380,12 @@ function setLeafText(node, value) {
 }
 
 function textRuleOf(values, node, ns, ignorable) {
-  if (ns === null || ignorable.has(ns)) return null;
+  if (ns === null) return null;
   return values.textOf(ns, localName(node.name));
 }
 
 export function fixTree(values, root, limit = 1000000) {
-  const result = { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0 };
+  const result = { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0, extensionsDropped: 0 };
   const top = documentElement(root);
   if (!top) return result;
   const startScope = scopeFor(top, new Map());
@@ -394,7 +394,8 @@ export function fixTree(values, root, limit = 1000000) {
   while (stack.length > 0 && visited++ < limit) {
     const { node, scope, ignorable } = stack.pop();
     const ns = resolve(node.name, scope, false);
-    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name), parentLocal(node));
+    const declared = ns === null ? null : values.attributesOf(ns, localName(node.name), parentLocal(node));
+    let dropped = false;
     if (declared) {
       const present = new Set();
       for (const [name] of node.attrs) {
@@ -406,9 +407,10 @@ export function fixTree(values, root, limit = 1000000) {
         if (name === 'xmlns' || name.startsWith('xmlns:')) continue;
         const owner = resolve(name, scope, true);
         if (owner === null || owner === XML_NS || owner === MC_NS || owner === XMLNS_NS) continue;
-        if (owner !== '' && (!values.known.has(owner) || ignorable.has(owner))) continue;
+        if (owner !== '' && !values.known.has(owner)) continue;
         const key = `${values.normalise(owner)}|${localName(name)}`;
         let attr = declared.get(key);
+        if (!attr && ignorable.has(owner)) continue;
         if (!attr) {
           const target = renameTarget(values, declared, owner, localName(name), present);
           if (!target) {
@@ -433,6 +435,10 @@ export function fixTree(values, root, limit = 1000000) {
           result.snapped++;
           continue;
         }
+        if (ignorable.has(ns)) {
+          dropped = true;
+          break;
+        }
         if (attr.required) {
           const clamped = clampValue(values, attr.spec, value);
           const fallback = clamped !== null ? clamped : defaultValue(values, attr.spec);
@@ -446,6 +452,11 @@ export function fixTree(values, root, limit = 1000000) {
           result.removed++;
         }
       }
+    }
+    if (dropped) {
+      removeNode(node);
+      result.extensionsDropped++;
+      continue;
     }
     const rule = textRuleOf(values, node, ns, ignorable);
     const text = rule ? leafText(node) : null;
@@ -484,14 +495,15 @@ export function problemsOf(values, root) {
   while (stack.length > 0) {
     const { node, scope, ignorable } = stack.pop();
     const ns = resolve(node.name, scope, false);
-    const declared = ns === null || ignorable.has(ns) ? null : values.attributesOf(ns, localName(node.name), parentLocal(node));
+    const declared = ns === null ? null : values.attributesOf(ns, localName(node.name), parentLocal(node));
     if (declared) {
       for (const [name, raw] of node.attrs) {
         if (name === 'xmlns' || name.startsWith('xmlns:')) continue;
         const owner = resolve(name, scope, true);
         if (owner === null || owner === XML_NS || owner === MC_NS || owner === XMLNS_NS) continue;
-        if (owner !== '' && (!values.known.has(owner) || ignorable.has(owner))) continue;
+        if (owner !== '' && !values.known.has(owner)) continue;
         const attr = declared.get(`${values.normalise(owner)}|${localName(name)}`);
+        if (!attr && ignorable.has(owner)) continue;
         if (!attr) found.push({ kind: 'undeclared', element: node.name, attr: name, value: raw });
         else if (!valueFits(values, attr.spec, decodeEntities(raw))) found.push({ kind: 'value', element: node.name, attr: name, value: raw });
       }
@@ -552,6 +564,7 @@ export async function fitValues(ctx, env) {
   let removed = 0;
   let textSnapped = 0;
   let textReset = 0;
+  let extensionsDropped = 0;
   let parts = 0;
   for (const name of names) {
     const part = ctx.parts.get(name);
@@ -563,7 +576,7 @@ export async function fitValues(ctx, env) {
     const root = tree ? documentElement(tree) : null;
     if (!root || (!row && !knownRoot(values, root))) continue;
     const result = fixTree(values, tree);
-    const total = result.renamed + result.snapped + result.defaulted + result.removed + result.textSnapped + result.textReset;
+    const total = result.renamed + result.snapped + result.defaulted + result.removed + result.textSnapped + result.textReset + result.extensionsDropped;
     if (total === 0) continue;
     touch(ctx, name);
     parts++;
@@ -573,11 +586,13 @@ export async function fitValues(ctx, env) {
     removed += result.removed;
     textSnapped += result.textSnapped;
     textReset += result.textReset;
+    extensionsDropped += result.extensionsDropped;
   }
   if (renamed > 0) addFinding(ctx, 'ATTR_NAMES_FIXED', null, { n: renamed, parts });
   if (snapped > 0) addFinding(ctx, 'ATTR_VALUES_FIXED', null, { n: snapped, parts });
   if (defaulted + removed > 0) addFinding(ctx, 'ATTR_DROPPED', null, { n: defaulted + removed, parts });
   if (textSnapped > 0) addFinding(ctx, 'TEXT_VALUES_FIXED', null, { n: textSnapped, parts });
   if (textReset > 0) addFinding(ctx, 'TEXT_RESET', null, { n: textReset, parts });
-  return { checked: true, renamed, snapped, defaulted, removed, textSnapped, textReset };
+  if (extensionsDropped > 0) addFinding(ctx, 'EXTENSION_DROPPED', null, { n: extensionsDropped, parts });
+  return { checked: true, renamed, snapped, defaulted, removed, textSnapped, textReset, extensionsDropped };
 }

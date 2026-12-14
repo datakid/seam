@@ -166,7 +166,7 @@ test('xmlns declarations and xml:space are never touched', () => {
   const source = `<w:document xmlns:w="${W}" xmlns:r="urn:r"><w:body><w:p><w:r><w:t xml:space="preserve"> text </w:t></w:r></w:p></w:body></w:document>`;
   const { result, text } = fix(source);
   assert.equal(text, source);
-  assert.deepEqual(result, { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0 });
+  assert.deepEqual(result, { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0, extensionsDropped: 0 });
 });
 
 function storedZip(entries) {
@@ -339,4 +339,31 @@ test('a damaged number or flag in the document properties is brought back to a v
   assert.match(app, /<Application>Seam test<\/Application>/);
   assert.ok(codes(result).includes('TEXT_VALUES_FIXED') && codes(result).includes('TEXT_RESET'), JSON.stringify(codes(result)));
   assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(app)), []);
+});
+
+const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
+
+function settingsWith(body) {
+  return `<w:settings xmlns:w="${W}" xmlns:mc="${MC}" xmlns:w15="${W15}" mc:Ignorable="w15">${body}</w:settings>`;
+}
+
+test('values in a known extension namespace are checked even when mc:Ignorable lists it', () => {
+  const bad = parseTree(settingsWith('<w15:docId w15:val="{5"/>'));
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, bad).map((p) => `${p.kind}:${p.element}`), ['value:w15:docId']);
+  const good = parseTree(settingsWith('<w15:docId w15:val="{5E0A7425-DEDF-4250-A25D-F8DA1474B32A}"/>'));
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, good), []);
+  const undeclared = parseTree(`<w:numbering xmlns:w="${W}" xmlns:mc="${MC}" xmlns:w15="${W15}" mc:Ignorable="w15"><w:abstractNum w:abstractNumId="0" w15:restartNumberingAfterBreak="0"/></w:numbering>`);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, undeclared), []);
+});
+
+test('an extension element whose value cannot be recovered is dropped, and a recoverable one is snapped', () => {
+  const source = settingsWith('<w:zoom w:percent="100"/><w15:docId w15:val="{5"/><w15:docId w15:val="{5E0A7425-dedf-4250-a25d-f8da1474b32a}"/><w15:docId w15:val="{5u"/>');
+  const { result, text } = fix(source);
+  assert.equal(result.extensionsDropped, 2);
+  assert.equal(result.snapped, 1);
+  assert.match(text, /<w:zoom w:percent="100"\/>/);
+  assert.equal((text.match(/<w15:docId/g) || []).length, 1);
+  assert.match(text, /w15:val="\{5E0A7425-DEDF-4250-A25D-F8DA1474B32A\}"/);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(text)), []);
 });
