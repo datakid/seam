@@ -93,7 +93,7 @@ function readCopy(bytes, prefix) {
     const recovered = recoverEntries(bytes, strict.entries);
     orphans = recovered.orphans || [];
     entries = mergeEntries(strict.entries, recovered.entries);
-    dropped.push(...recovered.dropped);
+    for (const name of recovered.dropped) dropped.push(name);
     endsEarly = recovered.endsEarly;
   }
   return { strict, entries, dropped, endsEarly, orphans };

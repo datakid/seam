@@ -459,3 +459,36 @@ Found: the damaged Word file with a large body that fails (S9, claim in `NOTES-F
 `score-main-31` (`10b642a`, run 49163486450): 32 of 32 on the first attempt, second pass 24 of 24, never throws 24 of 24. Read from the release assets, not from the README: 0 of 318 false alarms, 0 of 3,395 Repaired outputs rejected, Partially repaired main files a judge rejects 173 (209 in `score-main-30`, 530 in `score-main-23`), second files accepted 4,930 of 4,930 of which 59 carry SDK errors their source file has as well and no more, 0 of 1,226 salvaged older files rejected, highest heap growth 1,402 MB, p95 373 ms.
 
 Merge point: `b40c134` (README status). `git diff --quiet 10b642a b40c134 -- js vendor index.html sw.js` is true, so it holds exactly the scored code, and `main` (`7051819`) is its ancestor, a plain fast-forward. Go for `main` at `b40c134`, waiting for the owner's word; the owner can ask Ship or the main agent to push it. Not in it, gated separately: `31dedcf` (leaf element text), `a68a3b8` (the stack overflow fix of S9), `97ed62a` (xls tail), `a9ba193` (extension namespaces).
+
+## 2026-12-14, Ship agent: J21, calls with data-sized arguments
+
+All twelve sites listed in J21, decided one by one (a call with more than about 120,000 arguments overflows the stack in V8):
+- `salvage.js:66` and `:303`: fixed on 2026-12-13 (S9, `tests/salvage-large.test.mjs`).
+- `legacy/ppt.js:293` (`slide.paragraphs.push(...lines)`): the size comes from one text record of the file, so a text with more than 120,000 lines would overflow; now a loop. No test: it needs a crafted `.ppt`; the `.ppt` sweep (5,724 trials) has 0 failures after the change.
+- `pipeline.js:89` and `odf/repair.js:67` (`dropped.push(...recovered.dropped)`): grows with the number of recovered zip entries; now loops. Not reachable in practice, see S11: a truncated zip with 70,000 entries already takes 76 s and 150,000 does not finish in 120 s.
+- `cfb/read.js:302` (`Math.max(...)` over root entry candidates, the sector scan can find many in a crafted file): now a loop. `cfb/read.js:471` (`Math.max(...chosen.keys())`, one key per FAT sector): the bound is one per 64 KB of file at 512-byte sectors, so more than 120,000 needs a file of over 8 GB, impossible in a browser tab; now a loop anyway. **Correction:** my note of 2026-12-13 to the main agent said "a compound file of more than about 60 MB" for this site; that was wrong.
+- `schema-close.js:47` and `:65`: arrays come from the generated schema table (content models), not from the file. Left.
+- `legacy/doc.js:368`: `counts` has one slot per Unicode block of a constant table. Left.
+- `legacy/xls.js:83`: already chunked. Left.
+- `ui.js:416`: at most the 50 files the page accepts. Left.
+
+Gate for the five changes: node 622 of 622, `doc-check` good, `reader-diff.mjs --family=doc` 482 identical, `.doc`, `.ppt`, `.xls` sweeps 0 failures, `cfb-check.mjs` 0 throws and 172 of 172 damaged ok (its reference reader needs `olefile`, not installed here, so its "agree" counts are meaningless), `odf-audit.mjs` 4 bad of 960 with the same outcome counts with and without the change. One shift to know: that audit now reads 499 Partially repaired and 158 Repaired, against 498 and 159 at `c4fa1ae`; the shift is already in the head without my change, so it comes from an earlier commit (a stricter label, one read).
+
+New finding S11: recovering a truncated zip with many entries is super-linear. 70,000 empty entries in a `.docx` cut at 90 % took 76 s; 150,000 had not finished after 120 s. A real Office file has fewer than a thousand entries, so this is a cliff for crafted or odd files only.
+
+## 2026-12-14, Ship agent: J22, memory for big parts in Firefox and WebKit (workflow `memory`, run 49263460786)
+
+Firefox and WebKit cannot be downloaded in the Ship sandbox (the Playwright host does not resolve), so the table was run on a GitHub runner by a new workflow, `.github/workflows/memory.yml`: it runs when `tools/ship/memory-run.txt` changes on `v2` and writes each table as a job annotation (job logs are not reachable from the sandbox). Same files and tool as J11 (`tools/ship/big-part.mjs --browser=...`), head `51148ed`. Machine: ubuntu-24.04 runner, 15,983 MB RAM, 4 cpus, Node 22. Chromium was run there too, for a same-machine baseline. "Peak" is the sum of the resident memory of the browser's processes, polled every 250 ms; the idle browser alone is about 0.8 to 1 GB on this runner, so the rows are not comparable with the J11 numbers from the 3 GB sandbox.
+
+| File | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| `.docx` intact 20 / 40 / 60 MiB | 1.0 / 1.8 / 2.7 s, 1,056 / 1,259 / 1,528 MB | 2.4 / 4.3 / 6.7 s, 1,472 / 1,898 / 2,238 MB | 2.4 / 3.2 / 4.5 s, 1,173 / 1,776 / 2,054 MB |
+| `.docx` intact 65 MiB (over the limit) | "not checked" answer, 0.6 s, 1,062 MB | 1.3 s, 1,317 MB | 1.4 s, 1,067 MB |
+| `.docx` without content types 20 / 40 / 60 MiB (Repaired) | 2.2 / 3.8 / 5.5 s, 1,284 / 1,607 / 2,204 MB | 4.9 / 9.5 / 14.7 s, 1,944 / 2,590 / 3,220 MB | 3.6 / 6.5 / 9.5 s, 1,539 / 2,231 / 2,943 MB |
+| `.docx` truncated 20 / 40 / 60 MiB (Partially repaired) | 5.0 / 8.0 / 11.7 s, 1,794 / 2,369 / 3,097 MB | 13.7 / 22.7 / 36 s, 1,905 / 2,445 / 3,230 MB | 9.6 / 15.9 / 23.8 s, 1,976 / 3,115 / 4,251 MB |
+| flat `.fodt` intact 20 / 60 MiB | 0.4 / 0.7 s, 853 / 1,169 MB | 0.9 / 2.1 s, 1,243 / 1,544 MB | 0.7 / 1.3 s, 913 / 1,240 MB |
+| flat `.fodt` truncated 20 / 60 MiB (Partially repaired) | 1.0 / 2.6 s, 1,027 / 1,682 MB | 2.6 / 7.9 s, 1,490 / 2,440 MB | 2.0 / 4.5 s, 1,228 / 1,989 MB |
+
+Reading: no engine crashed or hung, every outcome is the intended one (the 20 MiB truncated Word file is now Partially repaired because of S9). The cost is memory and time, not correctness: the worst row is the 60 MiB damaged Word body, 3.1 GB in Chromium, 3.2 GB in Firefox and **4.3 GB in WebKit**, which grows by about 33 MB per MiB of part in Chromium and Firefox and 57 MB per MiB in WebKit (idle browser about 0.9 GB on top). The 16 GB runner never came near a limit, so the 64 MiB limit does not fail on it; a machine with 4 to 8 GB of free memory (or a phone) may fail a 40 to 60 MiB damaged Word file, mostly in WebKit. Ship's advice for the README sentence: "A damaged Word file with a 60 MiB body needs about 3 GB of browser memory (4 GB in Safari's engine); on a smaller machine a very large file may not open." Whether to lower the limit for everyone is the owner's call; nothing measured here fails below it.
+
+Not measured: a machine with little memory (a runner cannot be limited from the workflow), a phone, real Safari (the WebKit build of Playwright is the engine, not Safari).

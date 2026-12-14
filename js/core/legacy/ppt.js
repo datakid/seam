@@ -290,7 +290,7 @@ function assemble(listTexts, boxTexts) {
     for (const text of texts) {
       const lines = text.paragraphs.filter((line, i, all) => !(line === '' && all.length === 1));
       if (TITLE_TYPES.has(text.type) && slide.title === undefined && lines.length > 0) slide.title = lines.join(' ');
-      else if (lines.length > 0) slide.paragraphs.push(...lines);
+      else for (const line of lines) slide.paragraphs.push(line);
     }
   };
   take(listTexts);

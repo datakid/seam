@@ -1,0 +1,38 @@
+name: memory
+
+on:
+  push:
+    branches: [v2]
+    paths:
+      - tools/ship/memory-run.txt
+
+jobs:
+  memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit, chromium]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Machine
+        run: echo "::notice title=memory ${{ matrix.browser }} machine::$(free -m | sed -n 2p) | $(nproc) cpus | node $(node -v)"
+      - name: Word intact and without content types
+        run: |
+          : > out.txt
+          for m in 20 40 60 65; do node tools/ship/big-part.mjs --browser=${{ matrix.browser }} --family=docx --mib=$m --kinds=intact 2>&1 | tail -1 >> out.txt || true; done
+          for m in 20 40 60; do node tools/ship/big-part.mjs --browser=${{ matrix.browser }} --family=docx --mib=$m --kinds=nocontenttypes 2>&1 | tail -1 >> out.txt || true; done
+          python3 tools/ship/memory-table.py out.txt "memory ${{ matrix.browser }} word"
+      - name: Word truncated and flat OpenDocument
+        run: |
+          : > out.txt
+          for m in 20 40 60; do node tools/ship/big-part.mjs --browser=${{ matrix.browser }} --family=docx --mib=$m --kinds=truncated 2>&1 | tail -1 >> out.txt || true; done
+          for m in 20 60; do node tools/ship/big-part.mjs --browser=${{ matrix.browser }} --family=fodt --mib=$m --kinds=intact,truncated 2>&1 | tail -2 >> out.txt || true; done
+          python3 tools/ship/memory-table.py out.txt "memory ${{ matrix.browser }} damaged"
