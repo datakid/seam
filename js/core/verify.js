@@ -27,12 +27,17 @@ export async function verifyPackage(bytes, env, expected = null) {
   if (failed.length > 0) return { ok: false, tier: TIER_FAILED, failed };
 
   const index = new PartIndex(names);
+  const skipped = [];
   const texts = new Map();
   const trees = new Map();
   let wellFormed = true;
   for (const entry of read.entries) {
     if (!isXmlPath(entry.name)) continue;
-    if (entry.data.length > (env.xmlPartLimit || XML_PART_LIMIT)) continue;
+    if (entry.data.length > (env.xmlPartLimit || XML_PART_LIMIT)) {
+      if (isRelsPath(entry.name) || entry.name === '[Content_Types].xml') return { ok: false, tier: TIER_FAILED, failed: [{ check: 2, detail: entry.name }] };
+      skipped.push(entry.name);
+      continue;
+    }
     const { text } = decodeXml(entry.data);
     texts.set(entry.name, text);
     if (!(await checkWellFormed(env, text))) {
@@ -51,7 +56,10 @@ export async function verifyPackage(bytes, env, expected = null) {
   for (const name of names) {
     if (!isRelsPath(name)) continue;
     const source = sourceOfRels(name);
+    const ids = new Set();
     for (const rel of readRelationships(tree(name))) {
+      if (!rel.id || ids.has(rel.id)) return { ok: false, tier: TIER_FAILED, failed: [{ check: 3, detail: name }] };
+      ids.add(rel.id);
       if (rel.external || rel.target === 'NULL') continue;
       if (source !== null && !index.has(resolveTarget(source, rel.target))) {
         failed.push({ check: 3, detail: `${name} ${rel.target}` });
@@ -91,6 +99,7 @@ export async function verifyPackage(bytes, env, expected = null) {
     return { ok: false, tier: TIER_FAILED, failed };
   }
 
+  if (!texts.has(main)) return { ok: false, tier: TIER_FAILED, failed: [{ check: 5, detail: main }] };
   const root = documentElement(tree(main));
   if (!root) {
     failed.push({ check: 5, detail: 'root' });
@@ -121,5 +130,38 @@ export async function verifyPackage(bytes, env, expected = null) {
     });
     if (!ok) failed.push({ check: 5, detail: 'masters' });
   }
-  return { ok: failed.length === 0, tier: failed.length === 0 ? TIER_STRUCTURAL : TIER_FAILED, failed, main, family };
+  let familyChecked = skipped.length === 0;
+  if (family !== 'docx') {
+    const book = family === 'xlsx';
+    const links = index.canonical(relsPathFor(main));
+    const targets = new Map((links ? readRelationships(tree(links)) : []).map(rel => [rel.id, rel]));
+    const prefixes = relPrefixSet(root);
+    const roots = new Map();
+    const lists = book ? [['sheets', 'sheet']] : [['sldIdLst', 'sldId'], ['sldMasterIdLst', 'sldMasterId']];
+    if (localName(root.name) !== (book ? 'workbook' : 'presentation')) failed.push({ check: 5, detail: main });
+    for (const [list, item] of lists) {
+      const container = elementChildren(root, list)[0];
+      if (!container) continue;
+      for (const node of elementChildren(container, item)) {
+        const rel = targets.get(relAttr(node, prefixes));
+        const target = rel && !rel.external && index.canonical(resolveTarget(main, rel.target));
+        if (!target) {
+          failed.push({ check: 5, detail: item });
+          break;
+        }
+        const kind = rel.type?.split('/').pop();
+        const expectedRoot = book ? ({ worksheet: 'worksheet', chartsheet: 'chartsheet', dialogsheet: 'dialogsheet' })[kind] : item === 'sldId' ? 'sld' : 'sldMaster';
+        if (!expectedRoot || !texts.has(target) || texts.get(target).length > 1048576) {
+          familyChecked = false;
+          continue;
+        }
+        if (!roots.has(target)) roots.set(target, localName(documentElement(parseTree(texts.get(target)))?.name || ''));
+        if (roots.get(target) !== expectedRoot) {
+          failed.push({ check: 5, detail: target });
+          break;
+        }
+      }
+    }
+  }
+  return { ok: failed.length === 0, tier: failed.length === 0 ? TIER_STRUCTURAL : TIER_FAILED, failed, main, family, familyChecked, skipped };
 }

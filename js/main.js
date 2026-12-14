@@ -208,6 +208,21 @@ function demoEntries() {
   ];
 }
 
+async function trySample() {
+  $('sample').disabled = true;
+  try {
+    const { example } = await import('./sample.js');
+    queue.add([new File([example()], 'Project notes (sample).docx')]);
+    $('results').scrollIntoView({ block: 'nearest' });
+  } catch {
+    notice.textContent = copy.notice.sampleFailed;
+    notice.hidden = false;
+  } finally {
+    $('sample').disabled = false;
+  }
+}
+
+$('sample').addEventListener('click', trySample);
 if (new URLSearchParams(location.search).get('demo') === '1') queue.inject(demoEntries());
 
 registerOffline();

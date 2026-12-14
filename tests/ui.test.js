@@ -3,6 +3,7 @@ import { docx, xlsx, pptx } from './fixtures.js';
 import { deleteDirectory, truncate, zeroMain, hollowMain } from './corrupt.js';
 import { unzipSync } from '../vendor/fflate.module.js';
 import { agileFile } from './crypt-fixtures.js';
+import { copy } from '../js/copy.js';
 
 const encode = (text) => new TextEncoder().encode(text);
 
@@ -61,8 +62,10 @@ function badges(app) {
   return rows(app).map((row) => row.querySelector('.badge').textContent);
 }
 
+const busy = new Set(['Queued', 'Checking', ...Object.values(copy.status.phase)]);
+
 async function settled(app, count) {
-  await waitFor(() => rows(app).length === count && badges(app).every((b) => b !== 'Queued' && b !== 'Checking'), 30000, 'rows to settle');
+  await waitFor(() => rows(app).length === count && badges(app).every((b) => !busy.has(b)), 30000, 'rows to settle');
 }
 
 const PDF = encode(`%PDF-1.7\n${'x'.repeat(200)}`);
@@ -126,9 +129,9 @@ test('ui: expanding a row shows the report with grouped findings and actions', a
     const headings = Array.from(report.querySelectorAll('h2')).map((h) => h.textContent);
     assert(headings.includes('Lost') && headings.includes('Repaired'), headings.join(','));
     assert(report.textContent.includes('Passed structural and content checks.'), 'verify line');
-    assert(report.textContent.includes('The most complete file keeps as much as Seam could save.'), 'offers note');
+    assert(report.textContent.includes('The alternative is a new file with recovered text or cells.'), 'offers note');
     const buttons = Array.from(report.querySelectorAll('.btn')).map((b) => b.textContent);
-    eq(buttons, ['Download the most complete file', 'Download the file most likely to open', 'Export text (.txt)', 'Export sheets (.csv)', 'Copy report', 'Save report (.txt)', 'Add another copy', 'Use a healthy file from the same source']);
+    eq(buttons, ['Download main copy', 'Download alternative', 'Export text (.txt)', 'Export sheets (.csv)', 'Copy report', 'Save report (.txt)', 'Add another copy', 'Use a healthy file from the same source']);
     const grid = report.querySelector('.view-grid');
     assert(grid && grid.querySelector('caption').textContent !== '' && grid.querySelectorAll('td').length > 0, 'workbook preview shows a grid');
     const widths = new Set(Array.from(grid.querySelectorAll('tr')).map((tr) => tr.children.length));
@@ -267,7 +270,7 @@ test('ui: Clear empties the list, hides the results and restores the large drop 
     await waitFor(() => rows(app).length === 0, 3000, 'empty list');
     assert(app.doc.getElementById('results').hidden, 'results hidden');
     assert(!app.doc.getElementById('drop').classList.contains('compact'), 'large again');
-    eq(app.doc.getElementById('drop-label').textContent, 'Drop .docx, .xlsx or .pptx files here');
+    eq(app.doc.getElementById('drop-label').textContent, 'Drag and drop files here');
     add(app, [{ name: 'b.docx', bytes: PDF }]);
     await settled(app, 1);
   } finally {

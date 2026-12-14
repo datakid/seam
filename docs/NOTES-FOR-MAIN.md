@@ -1055,3 +1055,7 @@ Measured:
 
 Next: `word/settings.xml` (4 files with the `docId` pattern, 3 with an unexpected `docId` child), then the unions (`modelId`, colour) and the cell `vm` index.
 
+## 2026-12-14, from Reach: the `astra` merge changes engine behaviour
+
+`v2-reach` carries the owner's `astra` branch (details in `NOTES-FROM-REACH.md`, 2026-12-14). It changes results, so a score run is needed before the README numbers are quoted again: single-bit corrections in XML parts (`ZIP_XML_BIT`, Repaired), a simplified copy tried before text salvage when verification fails (`SIDE_SIMPLIFIED`, Partially repaired), `PPTX_LAYOUT_RELINKED` is now a loss, the verifier lists XML parts over the limit and fails a package whose relationships or content types part is over it (this is the cause behind issue 11), and the repaired sentence is no longer "Repaired N structural problems". README lines I added: three bullets under What it does, the sample button under Run it, and the attribute-bit limit under Known limits.
+

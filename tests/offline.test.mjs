@@ -20,7 +20,7 @@ function walk(dir, out = []) {
 }
 
 function appFiles() {
-  const files = ['index.html', 'vendor/fflate.module.js', 'brand/favicon.svg'];
+  const files = ['index.html', 'vendor/fflate.module.js', 'brand/favicon.svg', 'brand/documents.svg'];
   for (const dir of ['js', 'css', 'fonts']) files.push(...walk(dir).filter((path) => !path.endsWith('.txt')));
   return files.sort();
 }

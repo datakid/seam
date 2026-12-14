@@ -27,7 +27,8 @@ function cut(entries, name, fraction) {
 test('a presentation with a damaged layout offers a copy that keeps the slides and renews the layout', async () => {
   const result = await run('Deck.pptx', pack(cut(pptxEntries(), 'ppt/slideLayouts/slideLayout1.xml', 0.8)));
   assert.equal(result.outcome, 'partial');
-  assert.equal(result.offers, OFFER_STRICT);
+  assert.deepEqual({ ...result.offers, treated: null }, { ...OFFER_STRICT, treated: null });
+  assert.ok(result.offers.treated.length > 0);
   assert.match(result.extraOutput.name, /\(simplified\)\.pptx$/);
   const files = unzipSync(result.extraOutput.bytes);
   assert.match(strFromU8(files['ppt/slideLayouts/slideLayout1.xml']), /Title and Content/);
@@ -38,7 +39,8 @@ test('a presentation with a damaged layout offers a copy that keeps the slides a
 
 test('a damaged master is renewed with its layouts listed under fresh ids', async () => {
   const result = await run('Deck.pptx', pack(cut(pptxEntries(), 'ppt/slideMasters/slideMaster1.xml', 0.8)));
-  assert.equal(result.offers, OFFER_STRICT);
+  assert.deepEqual({ ...result.offers, treated: null }, { ...OFFER_STRICT, treated: null });
+  assert.ok(result.offers.treated.length > 0);
   const files = unzipSync(result.extraOutput.bytes);
   const master = strFromU8(files['ppt/slideMasters/slideMaster1.xml']);
   const ids = [...master.matchAll(/<p:sldLayoutId id="(\d+)" r:id="(rId\d+)"/g)];

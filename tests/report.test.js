@@ -46,7 +46,7 @@ test('report text: matches the specified layout line by line', () => {
     '- Removed the calculation chain. Excel rebuilds it on open. [xl/calcChain.xml]',
     '',
     'Output: Budget (repaired).xlsx — Passed structural checks.',
-    'Open the file and check its contents before relying on it.',
+    'Seam did not open this in Office. Check the content, layout and formulas before relying on this copy.',
     ''
   ].join('\n');
   eq(textReport('Budget.xlsx', 380112, sample, now), expected);
@@ -55,7 +55,7 @@ test('report text: matches the specified layout line by line', () => {
 test('report text: LF endings only, no trailing blank lines, UTF-8 safe', () => {
   const text = textReport('x.xlsx', 5, sample, new Date(2026, 0, 2, 3, 4));
   assert(!text.includes('\r'), 'no CR');
-  assert(text.endsWith('checks.\n') || text.endsWith('relying on it.\n'), 'single trailing newline');
+  assert(text.endsWith('checks.\n') || text.endsWith('relying on this copy.\n'), 'single trailing newline');
   assert(!text.endsWith('\n\n'), 'no blank end');
 });
 
@@ -94,8 +94,8 @@ test('finding text: truncation falls back to bytes when the size is unknown', ()
 
 test('summary sentences: one per outcome with the plural handled', () => {
   eq(sentenceFor('noProblems', []), 'No structural problems found. No changes were made.');
-  eq(sentenceFor('repaired', [1]), 'Repaired 1 structural problem. No content loss was detected.');
-  eq(sentenceFor('repaired', [1, 2, 3]), 'Repaired 3 structural problems. No content loss was detected.');
+  eq(sentenceFor('repaired', [1]), 'Created a checked copy. No content loss was detected.');
+  eq(sentenceFor('repaired', [1, 2, 3]), 'Created a checked copy. No content loss was detected.');
   eq(sentenceFor('partial', []), 'Repaired the file structure. Some content could not be recovered. See Lost below.');
   eq(sentenceFor('salvaged', []), 'The file structure could not be rebuilt. Text was recovered into a new file.');
   eq(sentenceFor('failed', [], 'No readable content was found.'), 'This file could not be repaired. No readable content was found.');

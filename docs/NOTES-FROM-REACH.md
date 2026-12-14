@@ -459,4 +459,18 @@ J7 (`5017654`): header and footer lines come back in the two raw-search branches
 
 ## 2026-12-13: J12 legacy half (`.doc`, `.xls`, `.ppt` against a second reader)
 
-Numbers in `docs/PHASE-E-NOTES.md` R7. 13,222 damaged reads of 1,203 files: 0 threw, every output opens in `python-docx`, `openpyxl` and `python-pptx`. Two defects in files that are not mine: issue 12 (`xls.js`: a zero-filled tail ends a sheet without a finding; 14 reads lose over half of their words in silence) and issue 13 (`.ppt` footer, header and date text is not written). Both are on the board as J19 and J20. No code of mine changed.
+Numbers in `docs/PHASE-E-NOTES.md` R7. 13,222 damaged reads of 1,203 files: 0 threw, every output opens in `python-docx`, `openpyxl` and `python-pptx`. Two defects in files that are not mine: issue 12 (`xls.js`: a zero-filled tail ends a sheet without a finding; 14 reads lose over half of their words in silence) and issue 13 (`.ppt` footer, header and date text is not written). Both are on the board as J23 and J24 (my first numbering, J19 and J20, clashed with the main agent's rows and was corrected on 2026-12-14). No code of mine changed.
+
+## 2026-12-14: the `astra` branch merged into `v2-reach`
+
+The owner's `astra` branch (3 commits, 2026-12-13) was built from the tree of `b40c134`, the commit before the leaf-text work (`31dedcf`), and committed on top of `f9b23ce`. A plain merge would have reverted `31dedcf` (leaf-text rules in `schema-values.js`, `schema-prune.js` and the generated table). It was merged three-way against `b40c134` instead, so only astra's own changes came in: the bit correction (`js/core/bit-recovery.js`), the verification and evidence lines (`verify.js`, `tiers.js`, `report.js`, `ui.js`), the fallback to a simplified copy and the retry guard in `pipeline.js`, the layout fallback in `formats/pptx.js`, the new interface (`index.html`, `css/studio.css`, `brand/documents.svg`, `js/sample.js`) and the copy changes.
+
+What I changed so that the repo's own rules still hold:
+- `tests/index.html` was replaced by a page that ran only the new recovery checks, which would have dropped the whole browser suite. The original page is back; the checks became `tests/bit-recovery.test.js` (browser) and `tests/bit-recovery.test.mjs` (Node).
+- Hard-coded text in `index.html`, `ui.js` and `main.js` (the on-device line, the guide, the sample button, the footer, the working labels, the sample error) moved into `js/copy.js` with `data-copy` keys, because `tests/ui.test.js` requires all copy to come from there. `copy.footer` and the new `footerLicence` replace the old footer line.
+- `?demo=1` is again the three prefilled results that the interface tests use; the sample is the Try a sample file button. Astra's `?demo=1` ran the sample, which left the interface tests without their fixture.
+- Tests updated to astra's intended behaviour: the repaired sentence ("Created a checked copy..."), the drop label, the report advice line, the two offers notes, the button labels, `OFFER_STRICT` now carries `treated`, the offline file list has `brand/documents.svg`, the GitHub link is the one allowed outside address, and the interface test waits through the new working labels. Two schema-values tests damaged a part with a single flipped bit, which astra's correction now repairs first; they use a two-bit change.
+- The README is the v2 README with three bullets for the new behaviour, the sample button and the attribute-bit limit. Astra's README described a separate working copy ("tests have been written but not executed in this workspace") and would have removed the claims tables.
+
+Open for the owner: the link in the header points to `https://github.com/datakid/seam/tree/v2`; it needs to change when `main` takes `v2`. Open for Main: README numbers after a score run, since the engine changed (see `NOTES-FOR-MAIN.md`).
+

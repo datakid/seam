@@ -47,11 +47,11 @@ const CONTENT_OK = 'Passed structural and content checks.';
 
 export const copy = {
   title: 'Seam',
-  headline: 'Repair damaged Word, Excel and PowerPoint files.',
-  privacy: 'Files are processed on this device and never uploaded.',
-  limits: 'Up to 50 files at a time, each up to 200 MB.',
+  headline: 'Repair damaged Office files',
+  privacy: 'Recover Word, Excel and PowerPoint files right in your browser.',
+  limits: 'Up to 50 files · 200 MB per file',
   drop: {
-    idle: 'Drop .docx, .xlsx or .pptx files here',
+    idle: 'Drag and drop files here',
     or: 'or',
     button: 'Choose files',
     over: 'Release to add files',
@@ -71,8 +71,8 @@ export const copy = {
     clear: 'Clear',
     download: 'Download repaired file',
     downloadSalvage: 'Download salvaged text',
-    downloadMostComplete: 'Download the most complete file',
-    downloadMostLikely: 'Download the file most likely to open',
+    downloadMostComplete: 'Download main copy',
+    downloadMostLikely: 'Download alternative',
     copyReport: 'Copy report',
     saveReport: 'Save report (.txt)',
     close: 'Close',
@@ -100,9 +100,22 @@ export const copy = {
     exportEmpty: 'Nothing to export'
   },
   copied: 'Copied',
-  status: { queued: 'Queued', working: 'Checking' },
-  link: { scope: 'What Seam can repair', scopeShort: 'What it can repair' },
-  footer: 'Open source · MIT licence · Nothing leaves your device',
+  status: {
+    queued: 'Queued',
+    working: 'Checking',
+    phase: { identify: 'Identifying', zip: 'Reading archive', xml: 'Checking XML', package: 'Checking links', verify: 'Verifying', write: 'Building copy' }
+  },
+  link: { scope: 'What Seam can repair', scopeShort: 'What it can repair', github: 'GitHub' },
+  local: 'Files stay on your device. Nothing is uploaded.',
+  guide: {
+    title: 'How it works',
+    sample: 'Try a sample file',
+    inspect: { title: 'Inspect', text: 'Seam identifies the file type and checks for damage.' },
+    repair: { title: 'Repair', text: 'It rebuilds what it can, leaving your original untouched.' },
+    review: { title: 'Review', text: 'See what changed and what was lost, then save a copy.' }
+  },
+  footer: 'Seam · Open source ·',
+  footerLicence: 'MIT licence',
   theme: { label: 'Theme', system: 'System', light: 'Light', dark: 'Dark' },
   verify: {
     ok: STRUCTURAL_OK,
@@ -110,13 +123,14 @@ export const copy = {
     line(result) {
       return result && result.tier >= 2 && result.outcome !== 'salvaged' ? CONTENT_OK : STRUCTURAL_OK;
     },
-    advice: 'Open the file and check its contents before relying on it.'
+    advice: 'Seam did not open this in Office. Check the content, layout and formulas before relying on this copy.'
   },
   notice: {
     duplicates(n) {
       return `Skipped ${n} duplicate ${plural(n, 'file', 'files')}.`;
     },
     limit: 'Only the first 50 files were added. Add the rest after these finish.',
+    sampleFailed: 'The sample could not be created. Try reloading the page.',
     copiesLimit(n) {
       return `A file can take up to ${n} extra copies.`;
     },
@@ -144,7 +158,7 @@ export const copy = {
   sentences: {
     noProblems: 'No structural problems found. No changes were made.',
     repaired(k) {
-      return `Repaired ${k} structural ${plural(k, 'problem', 'problems')}. No content loss was detected.`;
+      return `Created a checked copy. No content loss was detected.`;
     },
     partial: 'Repaired the file structure. Some content could not be recovered. See Lost below.',
     salvaged: 'The file structure could not be rebuilt. Text was recovered into a new file.',
@@ -254,8 +268,8 @@ export const copy = {
     previewTitle: 'Recovered text',
     addDonorHint: 'Styles, themes and layouts can come from a healthy file made by the same source, such as another document from the same template. Text, cells, slides and pictures are never taken from it.',
     addCopyHint: 'Have another copy of this file, such as a backup or an earlier download? A part that is damaged here may be intact there.',
-    offersNote: 'The most complete file keeps as much as Seam could save. The other file holds only the text, in a new plain file.',
-    offersNoteStrict: 'The most complete file keeps as much as Seam could save. The other file keeps your content and drops the damaged parts that only hold design and settings, so it is the one most likely to open.'
+    offersNote: 'The alternative is a new file with recovered text or cells. It does not preserve the original design.',
+    offersNoteStrict: 'The alternative drops or replaces damaged design or settings parts. Its appearance may differ.'
   },
   findings: {
     ZIP_PREFIX_DATA: (d) => `Removed ${d.bytes} bytes of extra data in front of the file.`,
@@ -270,6 +284,8 @@ export const copy = {
     ZIP_DIRECTORY_REBUILT: (d) => `Rebuilt the ZIP directory from ${d.n} recovered ${plural(d.n, 'entry', 'entries')}.`,
     ZIP_ENDS_EARLY: () => 'The file ends inside its ZIP directory, so it was cut short. Data after the cut, if any, is not in the file.',
     ZIP_ENTRY_TRUNCATED: (d) => (d.pct === null || d.pct === undefined ? `This part was cut short. ${d.bytes} bytes were recovered.` : `This part was cut short. ${d.pct}% of it was recovered.`),
+    SIDE_SIMPLIFIED: () => 'Removed or replaced a damaged design or settings part to produce a simpler copy.',
+    ZIP_XML_BIT: d => `Corrected one bit at XML byte offset ${d.offset}. The new XML passed syntax checks and matched both ZIP checksums. Check the affected content.`,
     ZIP_ENTRY_CRC: () => 'The checksum of this part does not match. It was kept and may contain damaged data.',
     ZIP_ENTRY_STORED_LENGTH: () => 'A block length inside the compressed data of this part was damaged. The content was readable and was compressed again.',
     ZIP_ENTRY_UNREADABLE: () => 'This part could not be read and was removed.',
@@ -350,7 +366,7 @@ export const copy = {
     XLSX_DRAWING_REMOVED: (d) => `Removed ${d.n} ${plural(d.n, 'drawing', 'drawings')} whose data is missing.`,
     PPTX_SLIDE_REMOVED: (d) => `Slide ${d.number} was removed because its part was unreadable.`,
     PPTX_SLIDE_IDS: (d) => `Renumbered ${d.n} slide ${plural(d.n, 'ID', 'IDs')}.`,
-    PPTX_LAYOUT_RELINKED: (d) => `Slide ${d.number} pointed to a missing layout. It now uses the first layout of the first master.`,
+    PPTX_LAYOUT_RELINKED: (d) => `Slide ${d.number} pointed to a missing layout. Seam linked it to a readable layout with a matching master. Its appearance may differ.`,
     PPTX_MASTER_REMOVED: (d) => `Removed ${d.n} slide ${plural(d.n, 'master', 'masters')} whose part is missing.`,
     PARTS_MISSING: (d) => `${d.n} linked ${plural(d.n, 'part is', 'parts are')} missing from the file. The ${plural(d.n, 'link was', 'links were')} removed.`,
     ENCRYPTED_OPENED: (d) => (d.byDefault ? 'The file was protected with the default password, so Seam opened it without asking.' : 'Opened with the password you entered.'),
@@ -401,7 +417,7 @@ export const copy = {
       {
         heading: 'Usually repairable',
         items: [
-          'Files cut short by an interrupted download, copy or save. Content before the cut is kept.',
+          'Interrupted downloads, copies or saves. Seam attempts to keep readable parts before the cut.',
           'A damaged or missing ZIP directory.',
           'Extra data in front of the file.',
           'XML with invalid characters, unclosed elements or broken escaping.',
@@ -413,6 +429,7 @@ export const copy = {
       {
         heading: 'Sometimes repairable',
         items: [
+          'Single-bit errors in small XML parts when both stored ZIP checksums agree. A checksum match is evidence, not proof of the original content.',
           'Files with damaged data in the middle. Seam keeps undamaged parts and tells you which parts were affected.',
           'Files where only text can be recovered. Seam puts the text into a new file and says so.',
           'OpenDocument files (.odt, .ods, .odp, .odg and their templates). Seam repairs the package, or puts the text into a new document when the package cannot be rebuilt. Single-file OpenDocument XML (.fodt, .fods, .fodp, .fodg) is repaired as one XML file, or its text is put into a new document.',
@@ -432,7 +449,7 @@ export const copy = {
       },
       {
         heading: 'How to read the result',
-        text: '"Passed structural checks" means the repaired file is internally consistent. "Passed structural and content checks" means every part of it also follows the rules for its elements. Neither guarantees that every element looks the way it did. Open the file and check it.'
+        text: 'Structural checks test the file structure Seam can read. Content checks also review supported XML rules and references. These checks cannot confirm the original wording, calculations, layout or whether Office will open the file without a prompt. Keep your original.'
       },
       {
         heading: 'Limits',

@@ -151,7 +151,7 @@ export async function offerSecond(ctx, sources, env, extraOutput) {
   if (extraOutput) return { extraOutput, offers: OFFER_ROLES };
   const plain = await cleanCandidate(sources, ctx.family, ctx.baseName, env);
   const strict = await strictCandidate(ctx.source, ctx.baseName, env, plain ? plain.length : 0);
-  if (strict) return { extraOutput: strict.output, offers: OFFER_STRICT };
+  if (strict) return { extraOutput: strict.output, offers: { ...OFFER_STRICT, treated: strict.treated } };
   if (!plain) return { extraOutput: null, offers: null };
   return { extraOutput: plain.output, offers: OFFER_ROLES };
 }

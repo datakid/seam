@@ -238,10 +238,10 @@ test('the same attribute damage in a part whose data is intact is not touched', 
 
 test('the repaired text of every fixture part stays identical when the fixer finds nothing to do', async () => {
   const zip = storedZip(entriesWith(withColor));
-  const damaged = flipStored(zip, 'word/document.xml', 'colored', 'colorEd');
+  const damaged = flipStored(zip, 'word/document.xml', 'colored', 'colorXd');
   const result = await run(damaged);
   assert.ok(!codes(result).some((code) => code.startsWith('ATTR_')), JSON.stringify(codes(result)));
-  assert.ok(documentOf(result).includes('colorEd'));
+  assert.ok(documentOf(result).includes('colorXd'));
   const tree = parseTree(documentOf(result));
   assert.ok(documentElement(tree));
 });
@@ -262,11 +262,11 @@ function glossaryEntries() {
 }
 
 test('a damaged glossary part is fitted like the part of the same name in the document', async () => {
-  const zip = flipStored(storedZip(glossaryEntries()), 'word/glossary/styles.xml', 'w:qFormat="1"', 'w:qFormat="9"');
+  const zip = flipStored(storedZip(glossaryEntries()), 'word/glossary/styles.xml', 'w:qFormat="1"', 'w:qFormat="7"');
   const result = await run(zip);
   const parts = unzipSync(new Uint8Array(result.output.bytes));
   const styles = strFromU8(parts['word/glossary/styles.xml']);
-  assert.doesNotMatch(styles, /qFormat="9"/);
+  assert.doesNotMatch(styles, /qFormat="7"/);
   assert.match(styles, /w:name="heading 1"/);
   assert.ok(codes(result).includes('ATTR_DROPPED') || codes(result).includes('ATTR_VALUES_FIXED'), JSON.stringify(codes(result)));
 });
