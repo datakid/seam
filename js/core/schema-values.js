@@ -182,7 +182,7 @@ function snapTo(value, choices) {
   if (head && head[0] !== value) attempts.push(head[0]);
   for (const attempt of attempts) {
     if (choices.includes(attempt)) return attempt;
-    const limit = attempt.length >= 8 ? 2 : attempt.length >= 4 ? 1 : 0;
+    const limit = attempt.length >= 24 ? 4 : attempt.length >= 8 ? 2 : attempt.length >= 4 ? 1 : 0;
     if (limit === 0) continue;
     let best = null;
     let bestDistance = limit + 1;

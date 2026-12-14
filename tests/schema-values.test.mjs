@@ -367,3 +367,29 @@ test('an extension element whose value cannot be recovered is dropped, and a rec
   assert.match(text, /w15:val="\{5E0A7425-DEDF-4250-A25D-F8DA1474B32A\}"/);
   assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(text)), []);
 });
+
+test('a template reference that only becomes readable after the names are fitted is swept as well', async () => {
+  const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  const wml = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+  const entries = docxEntries().map(([name, content]) => {
+    if (name === '[Content_Types].xml') return [name, content.replace('</Types>', `<Override PartName="/word/settings.xml" ContentType="${wml}settings+xml"/></Types>`)];
+    if (name === 'word/_rels/document.xml.rels') return [name, content.replace('</Relationships>', `<Relationship Id="rId9" Type="${rel}settings" Target="settings.xml"/></Relationships>`)];
+    return [name, content];
+  });
+  entries.push(['word/settings.xml', `${decl}<w:settings xmlns:w="${W}" xmlns:r="${rel.slice(0, -1)}"><w:zoom w:percent="100"/><w:attachedTemplate r:id="rId7"/><w:defaultTabStop w:val="720"/></w:settings>`]);
+  const zip = flipStored(storedZip(entries), 'word/settings.xml', 'attachedTemplate', 'attacbedTemplate');
+  const result = await run(zip);
+  const out = strFromU8(unzipSync(new Uint8Array(result.output.bytes))['word/settings.xml']);
+  assert.doesNotMatch(out, /attac[bh]edTemplate/);
+  assert.match(out, /<w:defaultTabStop w:val="720"\/>/);
+  const codesOf = result.findings.map((f) => f.code);
+  assert.ok(codesOf.includes('REF_REMOVED'), JSON.stringify(codesOf));
+  assert.ok(!codesOf.includes('REF_DANGLING'), JSON.stringify(codesOf));
+});
+
+test('a long enumeration name with a few damaged characters is snapped to the one name it can be', () => {
+  const spec = specOf(W, 'compatSetting', 'name').spec;
+  assert.equal(repairValue(SCHEMA_VALUES, spec, 'useWord2013Trac a9ttomHyphenation'), 'useWord2013TrackBottomHyphenation');
+  assert.equal(repairValue(SCHEMA_VALUES, spec, 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'), null);
+});

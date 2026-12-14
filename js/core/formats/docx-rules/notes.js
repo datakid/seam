@@ -57,16 +57,38 @@ export function removeDanglingNotes(ctx) {
     const known = path ? idsOf(ctx, path, spec.holder) : new Set();
     if (known === null) continue;
     for (const part of holders) sweepPart(ctx, part, spec, known);
-    if (path || !spec.settings) continue;
+    if (!spec.settings) continue;
     const settings = ctx.index.canonical(at('settings.xml'));
     const tree = settings ? getTree(ctx, settings) : null;
     const root = tree ? documentElement(tree) : null;
     if (!root) continue;
+    if (path) {
+      sweepSettings(ctx, settings, root, spec, known);
+      continue;
+    }
     const nodes = elementChildren(root, spec.settings);
     for (const node of nodes) removeNode(node);
     if (nodes.length > 0) {
       touch(ctx, settings);
       addFinding(ctx, 'DOCX_NOTE_REFS_REMOVED', settings, { n: nodes.length, kind: spec.kind });
     }
+  }
+}
+
+function sweepSettings(ctx, settings, root, spec, known) {
+  let removed = 0;
+  for (const container of elementChildren(root, spec.settings)) {
+    let here = 0;
+    for (const node of elementChildren(container, spec.holder)) {
+      if (known.has(getAttrLocal(node, 'id'))) continue;
+      removeNode(node);
+      here++;
+    }
+    if (here > 0 && elementChildren(container).length === 0) removeNode(container);
+    removed += here;
+  }
+  if (removed > 0) {
+    touch(ctx, settings);
+    addFinding(ctx, 'DOCX_NOTE_REFS_REMOVED', settings, { n: removed, kind: spec.kind });
   }
 }
