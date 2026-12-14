@@ -166,7 +166,7 @@ test('xmlns declarations and xml:space are never touched', () => {
   const source = `<w:document xmlns:w="${W}" xmlns:r="urn:r"><w:body><w:p><w:r><w:t xml:space="preserve"> text </w:t></w:r></w:p></w:body></w:document>`;
   const { result, text } = fix(source);
   assert.equal(text, source);
-  assert.deepEqual(result, { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0 });
+  assert.deepEqual(result, { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0, extensionsDropped: 0 });
 });
 
 function storedZip(entries) {
@@ -339,4 +339,57 @@ test('a damaged number or flag in the document properties is brought back to a v
   assert.match(app, /<Application>Seam test<\/Application>/);
   assert.ok(codes(result).includes('TEXT_VALUES_FIXED') && codes(result).includes('TEXT_RESET'), JSON.stringify(codes(result)));
   assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(app)), []);
+});
+
+const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
+
+function settingsWith(body) {
+  return `<w:settings xmlns:w="${W}" xmlns:mc="${MC}" xmlns:w15="${W15}" mc:Ignorable="w15">${body}</w:settings>`;
+}
+
+test('values in a known extension namespace are checked even when mc:Ignorable lists it', () => {
+  const bad = parseTree(settingsWith('<w15:docId w15:val="{5"/>'));
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, bad).map((p) => `${p.kind}:${p.element}`), ['value:w15:docId']);
+  const good = parseTree(settingsWith('<w15:docId w15:val="{5E0A7425-DEDF-4250-A25D-F8DA1474B32A}"/>'));
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, good), []);
+  const undeclared = parseTree(`<w:numbering xmlns:w="${W}" xmlns:mc="${MC}" xmlns:w15="${W15}" mc:Ignorable="w15"><w:abstractNum w:abstractNumId="0" w15:restartNumberingAfterBreak="0"/></w:numbering>`);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, undeclared), []);
+});
+
+test('an extension element whose value cannot be recovered is dropped, and a recoverable one is snapped', () => {
+  const source = settingsWith('<w:zoom w:percent="100"/><w15:docId w15:val="{5"/><w15:docId w15:val="{5E0A7425-dedf-4250-a25d-f8da1474b32a}"/><w15:docId w15:val="{5u"/>');
+  const { result, text } = fix(source);
+  assert.equal(result.extensionsDropped, 2);
+  assert.equal(result.snapped, 1);
+  assert.match(text, /<w:zoom w:percent="100"\/>/);
+  assert.equal((text.match(/<w15:docId/g) || []).length, 1);
+  assert.match(text, /w15:val="\{5E0A7425-DEDF-4250-A25D-F8DA1474B32A\}"/);
+  assert.deepEqual(problemsOf(SCHEMA_VALUES, parseTree(text)), []);
+});
+
+test('a template reference that only becomes readable after the names are fitted is swept as well', async () => {
+  const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  const wml = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+  const entries = docxEntries().map(([name, content]) => {
+    if (name === '[Content_Types].xml') return [name, content.replace('</Types>', `<Override PartName="/word/settings.xml" ContentType="${wml}settings+xml"/></Types>`)];
+    if (name === 'word/_rels/document.xml.rels') return [name, content.replace('</Relationships>', `<Relationship Id="rId9" Type="${rel}settings" Target="settings.xml"/></Relationships>`)];
+    return [name, content];
+  });
+  entries.push(['word/settings.xml', `${decl}<w:settings xmlns:w="${W}" xmlns:r="${rel.slice(0, -1)}"><w:zoom w:percent="100"/><w:attachedTemplate r:id="rId7"/><w:defaultTabStop w:val="720"/></w:settings>`]);
+  const zip = flipStored(storedZip(entries), 'word/settings.xml', 'attachedTemplate', 'attacbedTemplate');
+  const result = await run(zip);
+  const out = strFromU8(unzipSync(new Uint8Array(result.output.bytes))['word/settings.xml']);
+  assert.doesNotMatch(out, /attac[bh]edTemplate/);
+  assert.match(out, /<w:defaultTabStop w:val="720"\/>/);
+  const codesOf = result.findings.map((f) => f.code);
+  assert.ok(codesOf.includes('REF_REMOVED'), JSON.stringify(codesOf));
+  assert.ok(!codesOf.includes('REF_DANGLING'), JSON.stringify(codesOf));
+});
+
+test('a long enumeration name with a few damaged characters is snapped to the one name it can be', () => {
+  const spec = specOf(W, 'compatSetting', 'name').spec;
+  assert.equal(repairValue(SCHEMA_VALUES, spec, 'useWord2013Trac a9ttomHyphenation'), 'useWord2013TrackBottomHyphenation');
+  assert.equal(repairValue(SCHEMA_VALUES, spec, 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'), null);
 });

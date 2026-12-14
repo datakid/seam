@@ -797,6 +797,7 @@ function readWorksheet(st, globals, start, index, limit, headLost, tail, end) {
       }
     }
   }
+  if (ended === 'stream' && depth > 0) st.note('XLS_TRUNCATED');
   if (!tail && ((ended === 'eof' && closed !== end) || ended === 'limit')) {
     let count = 0;
     for (const line of cells.values()) count += line.size;

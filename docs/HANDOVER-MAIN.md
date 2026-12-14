@@ -17,6 +17,8 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 - `main` is at `7051819` (Ship pushed it on the owner's word; it holds `ee267c2` and the docs of 2026-12-12). `v2` holds two gated code changes after it (`badb33a` flat body start, `ee267c2` compound file FAT sectors), covered by `score-main-30`. The next merge needs the owner's word, a green score tag on the final head and Ship's go; the owner wants it once the fixes are in.
 - Owner items are closed: screen reader (Orca on Ubuntu, once, worked), live site (four files byte for byte the pipeline's output). Safari and Office for Mac are closed as never run; the README says so. Never write that Safari works.
 
+- The owner's branch `origin/astra` (one commit, `b8ca9e6`, visual and engine upgrades, 2026-12-13) must be in the final project. Reach checks it and `v2` and does the merge (J25); the main agent notes it and does not duplicate the check.
+
 ## My open items, in order
 
 1. **Jobs for the other agents** are in `docs/TASKS.md` ("Assigned jobs", J1 to J15); keep every agent supplied, read their notes, and replace finished jobs with new ones from the data (score tags, audits). Idle is not a state (owner, 2026-12-12).

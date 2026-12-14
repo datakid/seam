@@ -453,3 +453,9 @@ Real Chromium 159 (headless, Playwright), served from the repo, one file per fre
 Reading: no tab crashed and nothing hung up to the 64 MiB limit; the highest peak is 1.45 GB for the 60 MiB damaged Word file on a 3 GB machine. The limit stays at 64 MiB. Caveats for the README sentence: one run per row, one machine, headless Chromium; a phone or a small tab limit may fail earlier, and Firefox and WebKit were not measured.
 
 Found: the damaged Word file with a large body that fails (S9, claim in `NOTES-FOR-MAIN.md`). It is not size alone: the 20 MiB truncated file fails in Node and in the browser and the 40 and 60 MiB ones do not, because it fails when more than about 120,000 paragraphs survive the cut. Real files that large are rare (a Word body of 10 MiB is several thousand pages) but the failure is in damaged-file salvage, the product's job.
+
+## 2026-12-14, Ship agent: `score-main-31` green, go for `main` at `b40c134`
+
+`score-main-31` (`10b642a`, run 49163486450): 32 of 32 on the first attempt, second pass 24 of 24, never throws 24 of 24. Read from the release assets, not from the README: 0 of 318 false alarms, 0 of 3,395 Repaired outputs rejected, Partially repaired main files a judge rejects 173 (209 in `score-main-30`, 530 in `score-main-23`), second files accepted 4,930 of 4,930 of which 59 carry SDK errors their source file has as well and no more, 0 of 1,226 salvaged older files rejected, highest heap growth 1,402 MB, p95 373 ms.
+
+Merge point: `b40c134` (README status). `git diff --quiet 10b642a b40c134 -- js vendor index.html sw.js` is true, so it holds exactly the scored code, and `main` (`7051819`) is its ancestor, a plain fast-forward. Go for `main` at `b40c134`, waiting for the owner's word; the owner can ask Ship or the main agent to push it. Not in it, gated separately: `31dedcf` (leaf element text), `a68a3b8` (the stack overflow fix of S9), `97ed62a` (xls tail), `a9ba193` (extension namespaces).

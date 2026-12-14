@@ -63,7 +63,7 @@ function textParts(sources, test) {
 function docxParagraphs(sources) {
   const names = sources.has('word/document.xml') ? ['word/document.xml'] : textParts(sources, (n) => /^word\/.*\.xml$/i.test(n) && sources.get(n).includes('<w:t'));
   const paragraphs = [];
-  for (const name of names) paragraphs.push(...extractParagraphs(sources.get(name), DOCX_TOKEN, '<w:br'));
+  for (const name of names) for (const paragraph of extractParagraphs(sources.get(name), DOCX_TOKEN, '<w:br')) paragraphs.push(paragraph);
   return trimEmpty(paragraphs);
 }
 
@@ -300,7 +300,7 @@ export function salvage(sources, hint, base) {
     const found = docxParagraphs(sources);
     if (found.length === 0 && family !== 'docx') {
       const generic = [];
-      for (const [, text] of sources) generic.push(...extractParagraphs(text, DOCX_TOKEN, '<w:br'));
+      for (const [, text] of sources) for (const paragraph of extractParagraphs(text, DOCX_TOKEN, '<w:br')) generic.push(paragraph);
       paragraphs = trimEmpty(generic);
     } else paragraphs = found;
   }

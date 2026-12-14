@@ -69,3 +69,23 @@ test('notes rule: an intact package is never touched', async () => {
   const { result } = await run(withNotes({ footnotes: notesPart('footnote', [-1, 0, 1]), settings: SEPARATORS }));
   eq(result.outcome, 'noProblems', JSON.stringify(result.findings.map((f) => f.code)));
 });
+
+test('notes rule: separator ids that the surviving notes part lost are removed from the settings, the others stay', async () => {
+  const settings = '<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr><w:endnotePr><w:endnote w:id="-1"/></w:endnotePr>';
+  const entries = withNotes({ footnotes: notesPart('footnote', [-1, 1, 2]), settings }).map(BREAK_STYLES);
+  const { result, text } = await run(entries);
+  assert(result.output, JSON.stringify(result.findings.map((f) => f.code)));
+  const out = text('word/settings.xml');
+  assert(out.includes('<w:footnote w:id="-1"/>'), out);
+  assert(!out.includes('<w:footnote w:id="0"/>'), out);
+  assert(!out.includes('endnotePr'), out);
+  const found = result.findings.filter((f) => f.code === 'DOCX_NOTE_REFS_REMOVED' && f.part === 'word/settings.xml');
+  assert(found.some((f) => f.data.kind === 'footnote' && f.data.n === 1), JSON.stringify(found));
+});
+
+test('notes rule: a settings container left with no note ids is removed with them', async () => {
+  const entries = withNotes({ footnotes: notesPart('footnote', [1, 2]), settings: SEPARATORS }).map(BREAK_STYLES);
+  const { result, text } = await run(entries);
+  assert(result.output, JSON.stringify(result.findings.map((f) => f.code)));
+  assert(!text('word/settings.xml').includes('footnotePr'), text('word/settings.xml'));
+});

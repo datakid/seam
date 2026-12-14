@@ -628,7 +628,11 @@ async function execute(input, env, transfer) {
   await pruneParts(ctx, env, ctx.schemaTable);
   flushTrees(ctx);
   if ((ctx.changed || !ctx.strictIntact || ctx.extCorrected) && typeUntypedParts(ctx)) flushTrees(ctx);
-  if (ctx.changed) auditReferences(ctx);
+  if (ctx.changed) {
+    sweepReferences(ctx);
+    flushTrees(ctx);
+    auditReferences(ctx);
+  }
   progress('package', 1);
 
   if (!ctx.changed && ctx.strictIntact) {
