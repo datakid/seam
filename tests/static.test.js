@@ -20,7 +20,7 @@ test('index.html: no inline scripts, no inline styles, no third-party origins', 
   assert(!/<style/i.test(html), 'style element');
   assert(!/src="https?:/.test(html), 'third-party resource');
   const links = Array.from(html.matchAll(/href="(https?:[^"]*)"/g), (m) => m[1]);
-  assert(links.every((url) => url === 'https://github.com/datakid/seam/tree/v2'), `third-party origin ${links}`);
+  assert(links.every((url) => url === 'https://github.com/datakid/seam'), `third-party origin ${links}`);
   assert(html.includes('<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">'), 'favicon link');
   assert(html.includes('<title>Seam — repair damaged Office files</title>'), 'title');
 });
