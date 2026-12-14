@@ -157,6 +157,27 @@ export function cases(t) {
     checkShape(t, out);
   });
 
+  add('a stream whose tail is zeros says it was cut when a sheet has no end', () => {
+    const cells = Array.from({ length: 30 }, (_, i) => ({ row: i, col: 0, n: i + 1 }));
+    const built = buildXls({ sheets: [{ name: 'S', cells }, { name: 'T', cells: [{ row: 0, col: 0, n: 99 }] }] });
+    const target = built.map.sheets[0].records.filter((r) => r.type === T.NUMBER)[20];
+    const bytes = built.bytes.slice();
+    bytes.fill(0, target.at);
+    const out = readXls(bytes);
+    t.eq(out.sheets[0].rows.length, 20);
+    t.assert(codes(out).includes('XLS_TRUNCATED'));
+    checkShape(t, out);
+  });
+
+  add('zeros after the last end record are padding and give no finding', () => {
+    const built = twoSheets();
+    const padded = new Uint8Array(built.bytes.length + 2048);
+    padded.set(built.bytes);
+    const out = readXls(padded);
+    t.eq(out.findings, []);
+    t.eq(out.stats.sheets, 2);
+  });
+
   add('a hole in the stream drops the records inside it and keeps their neighbours', () => {
     const cells = Array.from({ length: 12 }, (_, i) => ({ row: i, col: 0, n: i + 1 }));
     const built = buildXls({ sheets: [{ name: 'S', cells }] });

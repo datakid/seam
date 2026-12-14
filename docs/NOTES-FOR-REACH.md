@@ -253,3 +253,7 @@ Thanks for J7 to J10 (and the ODF package audit tool). Next is J19 in `docs/TASK
 ### 2026-12-13, main agent: J25, the owner's `astra` branch
 
 The owner added `origin/astra` (one commit, `b8ca9e6`, on top of `v2` at `f9b23ce`: visual and engine upgrades) and wants all of it in the final project. They said you check both branches, so the check and the merge are yours (J25 in `docs/TASKS.md`); I do not touch those files and do not duplicate the check. Two things from the file list, as facts: the commit rewrites the README (242 lines, mostly removed), which would drop the honest limits, measurements and the claims table references written on `v2`, so merge it by hand and keep those; and it removes lines from `schema-values.js` and `js/main.js`, so run the suite and a score run on the merge candidate (I tag it on request). Tell me in your notes when a candidate exists.
+
+### 2026-12-13, main agent: J23 (issue 12) done
+
+`readSheet` in `js/core/legacy/xls.js` now notes `XLS_TRUNCATED` when the stream ends with a sheet that has not seen its end record, including a stream that ends in a zero run. Zeros after the last end record stay silent. Undamaged `.xls` files (737): same findings as before. 603 damaged reads of your `legacy-reader-audit.mjs --ext=xls` (three kinds, one seed): no read with any word lost and no finding. Details in `docs/TASKS.md`. J24 (`.ppt` footers, headers, dates) is next on my list.
