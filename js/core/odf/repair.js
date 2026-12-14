@@ -64,7 +64,7 @@ function readCopy(bytes, prefix) {
   if (!strict.intact) {
     const recovered = recoverEntries(bytes, strict.entries);
     entries = mergeEntries(strict.entries, recovered.entries);
-    dropped.push(...recovered.dropped);
+    for (const name of recovered.dropped) dropped.push(name);
     endsEarly = recovered.endsEarly;
   }
   return { strict, entries, dropped, endsEarly };

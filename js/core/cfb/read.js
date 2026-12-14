@@ -299,7 +299,9 @@ class Reader {
     const roots = this.rootCandidates();
     if (!roots.length) return null;
     const anchors = roots.filter((sid) => this.isRootName(this.offset(sid)));
-    const miniCount = Math.ceil(Math.max(...(anchors.length ? anchors : roots).map((sid) => this.u32(this.offset(sid) + 120))) / MINI_SIZE);
+    let largest = -Infinity;
+    for (const sid of anchors.length ? anchors : roots) largest = Math.max(largest, this.u32(this.offset(sid) + 120));
+    const miniCount = Math.ceil(largest / MINI_SIZE);
     const per = this.perSector;
     const claims = new Map();
     const loose = [];
@@ -468,7 +470,8 @@ class Reader {
     if (!pick) return null;
     this.setup({ sectorSize: pick.ss });
     const { chosen } = pick;
-    const top = chosen.size ? Math.max(...chosen.keys()) : -1;
+    let top = -1;
+    for (const key of chosen.keys()) if (key > top) top = key;
     const entryOf = (sid) => {
       const c = chosen.get(Math.floor(sid / this.perSector));
       return c ? this.u32(this.offset(c.sid) + (sid % this.perSector) * 4) : null;
