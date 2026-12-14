@@ -31,7 +31,7 @@ if (one > 0) {
   await page.setInputFiles('#file-input', file);
   let label;
   try {
-    await page.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking|Repairing|Working/.test(b.textContent); }, null, { timeout: 240000 });
+    await page.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking|Repairing|Working|Identifying|Reading archive|Verifying|Building copy/.test(b.textContent); }, null, { timeout: 240000 });
     label = await page.evaluate(() => document.querySelector('#list .item .badge').textContent);
   } catch {
     label = 'no answer in 240 s';

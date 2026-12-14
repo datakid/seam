@@ -35,7 +35,7 @@ for (const scheme of scenario === 'dark' ? ['dark'] : scenario === 'phone' ? [] 
   await page.waitForFunction(() => document.getElementById('drop-label') && document.getElementById('drop-label').textContent !== '', null, { timeout: 15000 });
   await audit(page, `${scheme} start screen`);
   await page.setInputFiles('#file-input', file);
-  await page.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking/.test(b.textContent); }, null, { timeout: 30000 });
+  await page.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking|Identifying|Reading archive|Verifying|Building copy/.test(b.textContent); }, null, { timeout: 30000 });
   await audit(page, `${scheme} result screen`);
   await context.close();
 }
@@ -45,7 +45,7 @@ const p2 = await phone.newPage();
 await p2.goto(`${server.url}/index.html`);
 await p2.waitForFunction(() => document.getElementById('drop-label') && document.getElementById('drop-label').textContent !== '', null, { timeout: 15000 });
 await p2.setInputFiles('#file-input', file);
-await p2.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking/.test(b.textContent); }, null, { timeout: 30000 });
+await p2.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking|Identifying|Reading archive|Verifying|Building copy/.test(b.textContent); }, null, { timeout: 30000 });
 await audit(p2, 'phone width result screen');
 const overflow = await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 console.log('horizontal scroll at 375 px:', overflow);

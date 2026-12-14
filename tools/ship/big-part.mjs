@@ -36,7 +36,7 @@ if (one > 0) {
   let label;
   let detail = '';
   try {
-    await page.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking|Repairing|Working/.test(b.textContent); }, null, { timeout: 270000 });
+    await page.waitForFunction(() => { const b = document.querySelector('#list .item .badge'); return b && !/Queued|Checking|Repairing|Working|Identifying|Reading archive|Verifying|Building copy/.test(b.textContent); }, null, { timeout: 270000 });
     label = await page.evaluate(() => document.querySelector('#list .item .badge').textContent);
     detail = await page.evaluate(() => document.querySelector('#list .item').textContent.replace(/\s+/g, ' ').slice(0, 230));
   } catch {

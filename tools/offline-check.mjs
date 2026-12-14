@@ -34,7 +34,7 @@ try {
   await page.setInputFiles('#file-input', file);
   await page.waitForFunction(() => {
     const badge = document.querySelector('#list .item .badge');
-    return badge && !/Queued|Checking/.test(badge.textContent);
+    return badge && !/Queued|Checking|Identifying|Reading archive|Verifying|Building copy/.test(badge.textContent);
   }, null, { timeout: 30000 });
   const label = await page.evaluate(() => document.querySelector('#list .item .badge').textContent);
   if (label !== 'Repaired') throw new Error(`offline run gave "${label}"`);
