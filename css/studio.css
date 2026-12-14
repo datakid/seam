@@ -44,7 +44,7 @@
 .guide h3{font-size:17px;letter-spacing:-.02em;margin:0;font-weight:600}
 .guide p{font-size:14px;margin:4px 0 0;color:var(--ink-2);line-height:1.55;text-wrap:pretty}
 .site-footer{font-size:13px;padding:22px 12px;border-top:1px solid var(--line)}
-.site-footer a{color:inherit;text-underline-offset:3px}
+.site-footer a{color:inherit;text-underline-offset:3px;margin-inline-start:.4em}
 .drop.compact .art,.drop.compact .limits,.wrap:has(.compact) .guide{display:none}
 .drop.compact .drop-action{margin:0}
 .drop.compact .drop-label{font-size:17px}

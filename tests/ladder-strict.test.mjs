@@ -82,3 +82,16 @@ test('the strict copy leaves the main file as it was', async () => {
   assert.ok(main['ppt/slideLayouts/slideLayout1.xml']);
   assert.doesNotMatch(strFromU8(main['ppt/slideLayouts/slideLayout1.xml']), /Click to edit Master title style/);
 });
+
+test('a package that fails its final check is replaced by the simplified copy, and both findings say so', async () => {
+  const bytes = pack(cut(pptxEntries(), 'ppt/slideLayouts/slideLayout1.xml', 0.8));
+  const failOnce = { ...nodeEnv, isWellFormed: async (text) => text.length !== 433 && nodeEnv.isWellFormed(text) };
+  const copy = bytes.slice();
+  const result = await runPipeline({ name: 'Deck.pptx', size: copy.length, buffer: copy.buffer }, failOnce);
+  const codes = result.findings.map((f) => f.code);
+  assert.equal(result.outcome, 'partial');
+  assert.ok(codes.includes('VERIFY_FAILED') && codes.includes('SIDE_SIMPLIFIED'));
+  assert.match(result.output.name, /\(simplified\)\.pptx$/);
+  assert.ok(result.extraOutput);
+  assert.equal((await run(result.output.name, result.output.bytes)).outcome, 'noProblems');
+});
