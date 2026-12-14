@@ -12,13 +12,15 @@ const one = process.argv.indexOf('--one');
 if (one > 0) {
   const file = process.argv[one + 1];
   const server = await serve({ root });
-  const browser = await launch('chromium');
+  const engine = arg('browser', 'chromium');
+  const browser = await launch(engine);
   const page = await (await browser.newContext()).newPage();
   await page.goto(`${server.url}/index.html`);
   await page.waitForFunction(() => document.getElementById('drop-label') && document.getElementById('drop-label').textContent !== '', null, { timeout: 15000 });
   const rss = () => {
     try {
-      return Number(execSync("ps -eo rss,args | grep -i -E 'chrom|headless' | grep -v grep | awk '{s+=$1} END {print s+0}'").toString().trim()) * 1024;
+      const pattern = engine === 'firefox' ? 'firefox' : engine === 'webkit' ? 'webkit|pw_run|minibrowser' : 'chrom|headless';
+      return Number(execSync(`ps -eo rss,args | grep -i -E '${pattern}' | grep -v grep | awk '{s+=$1} END {print s+0}'`).toString().trim()) * 1024;
     } catch {
       return 0;
     }
@@ -42,7 +44,7 @@ if (one > 0) {
   }
   const crashed = page.isClosed();
   clearInterval(poll);
-  console.log(JSON.stringify({ file: basename(file), label, detail, seconds: Number(((Date.now() - started) / 1000).toFixed(1)), peakBrowserMB: Math.round(peak / 1048576), pageHeapMB: Math.round(heap / 1048576), crashed }));
+  console.log(JSON.stringify({ browser: engine, file: basename(file), label, detail, seconds: Number(((Date.now() - started) / 1000).toFixed(1)), peakBrowserMB: Math.round(peak / 1048576), pageHeapMB: Math.round(heap / 1048576), crashed }));
   await browser.close().catch(() => {});
   await server.close().catch(() => {});
   process.exit(0);
@@ -81,6 +83,6 @@ if (family === 'docx') {
 }
 for (const [name, bytes] of files) {
   writeFileSync(join(dir, name), bytes);
-  const out = execFileSync('node', [fileURLToPath(import.meta.url), '--one', join(dir, name)], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  const out = execFileSync('node', [fileURLToPath(import.meta.url), '--one', join(dir, name), `--browser=${arg('browser', 'chromium')}`], { encoding: 'utf8', maxBuffer: 1 << 24 });
   console.log(out.trim().split('\n').pop());
 }
