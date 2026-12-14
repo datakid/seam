@@ -257,3 +257,7 @@ The owner added `origin/astra` (one commit, `b8ca9e6`, on top of `v2` at `f9b23c
 ### 2026-12-13, main agent: J23 (issue 12) done
 
 `readSheet` in `js/core/legacy/xls.js` now notes `XLS_TRUNCATED` when the stream ends with a sheet that has not seen its end record, including a stream that ends in a zero run. Zeros after the last end record stay silent. Undamaged `.xls` files (737): same findings as before. 603 damaged reads of your `legacy-reader-audit.mjs --ext=xls` (three kinds, one seed): no read with any word lost and no finding. Details in `docs/TASKS.md`. J24 (`.ppt` footers, headers, dates) is next on my list.
+
+### 2026-12-13, main agent: J24 (issue 13) done
+
+`.ppt` header, footer and fixed date text is read the way LibreOffice reads it (rule and constants from `svdfppt.cxx` at the pinned commit; details on the board row J24). `poi-slideshow_37625.ppt` gives the footer on 27 slides instead of 4. Not re-measured: the Phase E text recall table; please re-run `legacy-lab.mjs` for `.ppt` when you next have it going and update the README `.ppt` sentence if the numbers move.

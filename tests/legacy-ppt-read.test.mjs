@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readPpt, PPT_CODES } from '../js/core/legacy/ppt.js';
+import { footers, slideWith } from './support/ppt-build.mjs';
 import { titleMasterContainer, concat, record, atom, container, u32, chars, latin, header, persist, textBox, drawing, slideContainer, build, twoSlides } from './support/ppt-build.mjs';
 
 test('readPpt: titles, body paragraphs and text boxes come out per slide in order', () => {
@@ -213,4 +214,35 @@ test('readPpt: the title master stored as a slide container is not a slide when 
   assert.ok(text.includes('Real slide text'), text);
   assert.ok(!text.includes('Click to edit'), text);
   assert.equal(result.slides.length, 1);
+});
+
+const withFooters = (documentExtra, slides, documentAtom) => build({ list: [persist(1, 256), header(0), chars('One'), persist(2, 257), header(0), chars('Two')], slides, documentExtra, documentAtom });
+
+test('readPpt: the footer, header and fixed date of the document default are read for every slide that shows them', () => {
+  const stream = withFooters([footers(3, 0x31, ['26 August 2004', 'Top line', 'Workshop'])], [slideContainer(textBox(4, 'Body one')), slideContainer(textBox(4, 'Body two'))]);
+  const result = readPpt(stream);
+  assert.deepEqual(result.slides.map((slide) => slide.paragraphs), [['Body one', 'Top line', 'Workshop', '26 August 2004'], ['Body two', 'Top line', 'Workshop', '26 August 2004']]);
+  assert.deepEqual(result.findings, []);
+});
+
+test('readPpt: an automatic date and items that are switched off leave no text', () => {
+  const stream = withFooters([footers(3, 0x03, ['26 August 2004', 'Top line', 'Workshop'])], [slideContainer(textBox(4, 'Body one')), slideContainer(textBox(4, 'Body two'))]);
+  assert.deepEqual(readPpt(stream).slides.map((slide) => slide.paragraphs), [['Body one'], ['Body two']]);
+});
+
+test('readPpt: a slide with its own header and footer container replaces the default text and flags', () => {
+  const stream = withFooters(
+    [footers(3, 0x20, [undefined, undefined, 'Default footer'])],
+    [slideContainer(textBox(4, 'Body one')), slideWith([footers(0, 0x20, [undefined, undefined, 'Own footer'])], textBox(4, 'Body two'))]
+  );
+  assert.deepEqual(readPpt(stream).slides.map((slide) => slide.paragraphs), [['Body one', 'Default footer'], ['Body two', 'Own footer']]);
+  const off = withFooters([footers(3, 0x20, [undefined, undefined, 'Default footer'])], [slideContainer(textBox(4, 'Body one')), slideWith([footers(0, 0x00, [])], textBox(4, 'Body two'))]);
+  assert.deepEqual(readPpt(off).slides.map((slide) => slide.paragraphs), [['Body one', 'Default footer'], ['Body two']]);
+});
+
+test('readPpt: the title slide shows no footer when the presentation omits it there', () => {
+  const documentAtom = new Uint8Array(40);
+  documentAtom[37] = 1;
+  const stream = withFooters([footers(3, 0x20, [undefined, undefined, 'Workshop'])], [slideContainer(textBox(4, 'Body one')), slideContainer(textBox(4, 'Body two'))], documentAtom);
+  assert.deepEqual(readPpt(stream).slides.map((slide) => slide.paragraphs), [['Body one'], ['Body two']]);
 });

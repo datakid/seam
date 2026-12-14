@@ -47,8 +47,8 @@ export const titleMasterContainer = (...boxes) => {
   return container(1006, [atom(1007, slideAtom), drawing(...boxes)]);
 };
 
-export function build({ list, slides, order, directory = true }) {
-  const document = container(1000, [atom(1001, new Uint8Array(40)), container(4080, list, 0), container(4080, [persist(9, 9), header(0), chars('MASTER TEXT')], 1), container(4080, [persist(8, 8), header(2), chars('NOTES TEXT')], 2)]);
+export function build({ list, slides, order, directory = true, documentExtra = [], documentAtom = new Uint8Array(40) }) {
+  const document = container(1000, [atom(1001, documentAtom), ...documentExtra, container(4080, list, 0), container(4080, [persist(9, 9), header(0), chars('MASTER TEXT')], 1), container(4080, [persist(8, 8), header(2), chars('NOTES TEXT')], 2)]);
   const parts = [document];
   const offsets = new Map();
   let at = document.length;
@@ -74,3 +74,16 @@ export const twoSlides = () =>
     list: [persist(1, 256), header(0), chars('First title'), header(1), chars('Point A\rPoint B\rPoint C'), persist(2, 257), header(6), chars('Second title'), header(5), chars('Subtitle')],
     slides: [slideContainer(textBox(4, 'Box on one')), slideContainer(textBox(4, 'Box on two'))]
   });
+
+export const cstring = (instance, text) => {
+  const out = new Uint8Array(text.length * 2);
+  for (let i = 0; i < text.length; i++) {
+    out[i * 2] = text.charCodeAt(i) & 0xff;
+    out[i * 2 + 1] = text.charCodeAt(i) >> 8;
+  }
+  return atom(4026, out, instance);
+};
+
+export const footers = (instance, flags, strings) => container(4057, [atom(4058, u32(((flags << 16) >>> 0))), ...strings.map((text, index) => (text === undefined ? new Uint8Array(0) : cstring(index, text)))], instance);
+
+export const slideWith = (extra, ...boxes) => container(1006, [atom(1007, new Uint8Array(24)), ...extra, drawing(...boxes)]);

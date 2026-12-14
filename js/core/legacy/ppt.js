@@ -4,6 +4,10 @@ const RT = {
   slideAtom: 1007,
   slidePersist: 1011,
   slideListWithText: 4080,
+  headersFooters: 4057,
+  headersFootersAtom: 4058,
+  cString: 4026,
+  documentAtom: 1001,
   textHeader: 3999,
   textChars: 4000,
   textBytes: 4008,
@@ -208,6 +212,46 @@ function collectTexts(reader, start, end, onText) {
   });
 }
 
+const SHOW_DATE = 0x01;
+const SHOW_TODAY = 0x02;
+const SHOW_HEADER = 0x10;
+const SHOW_FOOTER = 0x20;
+const TITLE_SLIDE_LAYOUT = 0;
+
+function footerOf(reader, record) {
+  const found = { atom: null, strings: [] };
+  reader.siblings(record.data, record.end, (child) => {
+    if (child.type === RT.headersFootersAtom && child.end - child.data >= 4) found.atom = u32(reader.bytes, child.data);
+    else if (child.type === RT.cString && child.instance < 4) {
+      const text = new TextDecoder('utf-16le').decode(reader.bytes.subarray(child.data, child.end - ((child.end - child.data) % 2)));
+      found.strings[child.instance] = text.replace(/\0.*$/s, '').trim();
+    }
+  });
+  return found;
+}
+
+function layoutOf(reader, record) {
+  let layout = -1;
+  reader.siblings(record.data, record.end, (child) => {
+    if (layout === -1 && child.type === RT.slideAtom && child.end - child.data >= 4) layout = u32(reader.bytes, child.data);
+  });
+  return layout;
+}
+
+function footerLines(document, container) {
+  const base = document && document.footer ? document.footer : { atom: 0, strings: [] };
+  const own = container.footer || { atom: null, strings: [] };
+  const atom = own.atom !== null ? own.atom : base.atom || 0;
+  const strings = [0, 1, 2].map((i) => (own.strings[i] !== undefined ? own.strings[i] : base.strings[i] || ''));
+  const flags = atom >>> 16;
+  if (document && document.omitTitle && container.layout === TITLE_SLIDE_LAYOUT) return [];
+  const lines = [];
+  if (flags & SHOW_HEADER) lines.push(strings[1]);
+  if (flags & SHOW_FOOTER) lines.push(strings[2]);
+  if (flags & SHOW_DATE && !(flags & SHOW_TODAY)) lines.push(strings[0]);
+  return lines.filter((line) => line !== '');
+}
+
 function isTitleMaster(reader, record) {
   let layout = -1;
   reader.siblings(record.data, record.end, (child) => {
@@ -320,10 +364,12 @@ function read(reader, findings, stats) {
     if (record.type === RT.cryptSession) reader.encrypted = true;
     else if (record.type === RT.document && record.ver === 0xf) {
       sawDocument = true;
-      const document = { start: record.start, listed: [] };
+      const document = { start: record.start, listed: [], footer: null, omitTitle: false };
       documents.push(document);
       reader.siblings(record.data, record.end, (child) => {
         if (child.type === RT.slideListWithText && child.ver === 0xf && child.instance === 0) fromSlideList(reader, child, document.listed);
+        else if (child.type === RT.headersFooters && child.ver === 0xf && child.instance === 3) document.footer = footerOf(reader, child);
+        else if (child.type === RT.documentAtom && child.end - child.data > 37) document.omitTitle = reader.bytes[child.data + 37] !== 0;
       });
     } else if (record.type === RT.slide && record.ver === 0xf) {
       if (!isTitleMaster(reader, record)) containers.push({ record, texts: null });
@@ -352,13 +398,24 @@ function read(reader, findings, stats) {
   const newest = containers.filter((container) => latest.has(container.record.start));
   const live = newest.length > 0 ? newest : containers;
 
-  for (const container of live) container.texts = slideTexts(reader, container.record);
+  for (const container of live) {
+    container.texts = slideTexts(reader, container.record);
+    container.layout = layoutOf(reader, container.record);
+    container.footer = null;
+    reader.siblings(container.record.data, container.record.end, (child) => {
+      if (child.type === RT.headersFooters && child.ver === 0xf) container.footer = footerOf(reader, child);
+    });
+  }
+  const finish = (slide, container) => {
+    if (container) slide.paragraphs.push(...footerLines(current, container));
+    return slide;
+  };
 
   const slides = [];
   if (listed.length === 0) {
     if (live.length > 0) {
       findings.push({ code: 'PPT_SLIDE_LIST_MISSING', n: live.length });
-      for (const container of live) slides.push(assemble([], container.texts));
+      for (const container of live) slides.push(finish(assemble([], container.texts), container));
     }
   } else {
     const byOffset = new Map(live.map((container) => [container.record.start, container]));
@@ -368,19 +425,19 @@ function read(reader, findings, stats) {
     if (usable) {
       listed.forEach((entry, i) => {
         used.add(mapped[i]);
-        slides.push(assemble(entry.texts, mapped[i].texts));
+        slides.push(finish(assemble(entry.texts, mapped[i].texts), mapped[i]));
       });
     } else {
       if (live.length > 0) findings.push({ code: 'PPT_SLIDES_PAIRED_BY_ORDER' });
       listed.forEach((entry, i) => {
         const container = live[i] || null;
         if (container) used.add(container);
-        slides.push(assemble(entry.texts, container ? container.texts : []));
+        slides.push(finish(assemble(entry.texts, container ? container.texts : []), container));
       });
       const extra = live.filter((container) => !used.has(container));
       if (extra.length > 0) {
         findings.push({ code: 'PPT_SLIDES_ADDED', n: extra.length });
-        for (const container of extra) slides.push(assemble([], container.texts));
+        for (const container of extra) slides.push(finish(assemble([], container.texts), container));
       }
     }
   }
