@@ -369,6 +369,7 @@ export const copy = {
     PPTX_SLIDE_REMOVED: (d) => `Slide ${d.number} was removed because its part was unreadable.`,
     PPTX_SLIDE_IDS: (d) => `Renumbered ${d.n} slide ${plural(d.n, 'ID', 'IDs')}.`,
     PPTX_LAYOUT_RELINKED: (d) => `Slide ${d.number} pointed to a missing layout. Seam linked it to a readable layout with a matching master. Its appearance may differ.`,
+    PPTX_SLIDE_BODY_ADDED: (d) => `${d.n} ${plural(d.n, 'slide', 'slides')} had no content left. Seam added an empty slide body so the file opens.`,
     PPTX_MASTER_REMOVED: (d) => `Removed ${d.n} slide ${plural(d.n, 'master', 'masters')} whose part is missing.`,
     PARTS_MISSING: (d) => `${d.n} linked ${plural(d.n, 'part is', 'parts are')} missing from the file. The ${plural(d.n, 'link was', 'links were')} removed.`,
     ENCRYPTED_OPENED: (d) => (d.byDefault ? 'The file was protected with the default password, so Seam opened it without asking.' : 'Opened with the password you entered.'),

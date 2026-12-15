@@ -262,6 +262,17 @@ test('pptx: a slide whose layout is missing is relinked to the first layout of t
   await verified(result, 'pptx');
 });
 
+test('pptx: a slide with no body left gets an empty one, and a slide that has one is left alone', async () => {
+  const entries = change(change(pptxEntries(), 'ppt/slides/slide2.xml', (t) => t.replace(/<p:cSld>[\s\S]*<\/p:cSld>/, '')), 'ppt/presentation.xml', (t) => t.replace('id="257"', 'id="256"'));
+  const result = await run('a.pptx', pack(entries));
+  const added = result.findings.filter((f) => f.code === 'PPTX_SLIDE_BODY_ADDED');
+  assert(added.length === 1 && added[0].data.n === 1, JSON.stringify(codes(result)));
+  const fixed = await textOf(result, 'ppt/slides/slide2.xml');
+  assert(/<p:sld[^>]*><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""\/><p:cNvGrpSpPr\/><p:nvPr\/><\/p:nvGrpSpPr><p:grpSpPr\/><\/p:spTree><\/p:cSld><\/p:sld>/.test(fixed), fixed);
+  assert((await textOf(result, 'ppt/slides/slide1.xml')).includes('Slide 1'), 'the other slides keep their text');
+  await verified(result, 'pptx');
+});
+
 test('pptx: removing a slide part removes its entry and reports its number', async () => {
   const entries = drop(pptxEntries(), 'ppt/slides/slide2.xml');
   const result = await run('a.pptx', pack(entries));
