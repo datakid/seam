@@ -1098,6 +1098,15 @@ Measured:
 
 Next: `c@vm` index, `styles.xml` colour union, `pivotTable` `format@dxfId`.
 
+### 2026-12-15, Bytes agent: the Word colour union (`word/styles.xml` `color`)
+
+The four `styles.xml` files with `Sch_AttributeUnionFailedEx` on `color` carry `w:val` values such as `jorHAnsi`, `22`, `FFFFgF` and `0 nce`. The attribute is `ST_HexColor`: `auto` or three bytes of hex, and it is the type of 7 attributes (`w:color`, `w:shd`, borders). It is now a union in the table (`UNION_ENUMS` in `tools/lib/schema-values-build.mjs` knows the one enumeration member, `auto`; the other unions that hold an enumeration stay unchecked). A damaged colour is cut to three bytes when it has more, snapped to `auto` when one character is off, and otherwise reset to `auto`, the value Word reads as "no colour": the original colour is not recoverable from `22`.
+
+Measured:
+- 248 rejected cases, previous head against the working tree, both counted with the new checker: value problems 1,136 → 1,049, files with a problem 89 → 85, 0 worse, 6 better (the three `fdo74745`, `tdf120551__insert__1`, `MedianLetter`, `UrbanLetter`); outcome, recall and second file unchanged.
+- Healthy: 300 originals, 7,656 parts, 0 values newly flagged.
+- Ship: `damage-diff` 494 cases, 0 different; `second-pass.mjs` exit 0. Node 646 of 646, Chromium 831 of 831 (the new test fails without the change).
+
 ## 2026-12-14, from Reach: the `astra` merge changes engine behaviour
 
 `v2-reach` carries the owner's `astra` branch (details in `NOTES-FROM-REACH.md`, 2026-12-14). It changes results, so a score run is needed before the README numbers are quoted again: single-bit corrections in XML parts (`ZIP_XML_BIT`, Repaired), a simplified copy tried before text salvage when verification fails (`SIDE_SIMPLIFIED`, Partially repaired), `PPTX_LAYOUT_RELINKED` is now a loss, the verifier lists XML parts over the limit and fails a package whose relationships or content types part is over it (this is the cause behind issue 11), and the repaired sentence is no longer "Repaired N structural problems". README lines I added: three bullets under What it does, the sample button under Run it, and the attribute-bit limit under Known limits.

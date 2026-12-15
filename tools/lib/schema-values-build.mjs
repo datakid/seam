@@ -30,6 +30,7 @@ const UNION_NUMBERS = {
   'w:ST_SignedDecimalNumberMax-1': 'int',
   'w:ST_SignedDecimalNumberMax-2': 'int'
 };
+const UNION_ENUMS = { 'w:ST_HexColorAuto': ['auto'] };
 const REAL_TYPES = { DoubleValue: 'dbl', DecimalValue: 'dec', SingleValue: 'sgl' };
 const BOOLEAN_TYPES = { BooleanValue: 'b', OnOffValue: 'b', TrueFalseValue: 'b', TrueFalseBlankValue: 'bb' };
 
@@ -259,6 +260,10 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
       } else if (v.Name === 'StringValidator') {
         const a = argsOf(v);
         if (a.Pattern !== undefined && Object.keys(a).length === 1) member = ['s', null, null, patternId(a.Pattern)];
+        else if (a.Length !== undefined && Object.keys(a).length === 1 && /Hex/.test(v.Type || '')) member = ['hex', Number(a.Length)];
+      } else if (v.Name === 'EnumValidator') {
+        const names = UNION_ENUMS[v.Type];
+        if (names) member = ['e', enumId(names)];
       }
       if (!member) return ['o'];
       const key = JSON.stringify(member);
