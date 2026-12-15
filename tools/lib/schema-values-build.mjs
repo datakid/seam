@@ -19,6 +19,17 @@ const INTEGER_RANGES = {
   Int64Value: 'i64',
   IntegerValue: 'int'
 };
+const UNION_NUMBERS = {
+  'xsd:int': 'i32',
+  'xsd:unsignedInt': 'u32',
+  'xsd:integer': 'int',
+  'w:ST_DecimalNumber': 'int',
+  'w:ST_UnsignedDecimalNumber': 'u64',
+  'w:ST_NonNegativeDecimalNumber': 'int',
+  'w:ST_UnsignedDecimalNumberMin1': 'int',
+  'w:ST_SignedDecimalNumberMax-1': 'int',
+  'w:ST_SignedDecimalNumberMax-2': 'int'
+};
 const REAL_TYPES = { DoubleValue: 'dbl', DecimalValue: 'dec', SingleValue: 'sgl' };
 const BOOLEAN_TYPES = { BooleanValue: 'b', OnOffValue: 'b', TrueFalseValue: 'b', TrueFalseBlankValue: 'bb' };
 
@@ -234,10 +245,35 @@ export function buildValues({ schemas, namespaces, source, dropNamespace = () =>
     return specIndex.get(key);
   };
 
+  function unionSpec(members) {
+    const specs = [];
+    const seen = new Set();
+    for (const v of members) {
+      let member = null;
+      if (v.Name === 'NumberValidator') {
+        const numeric = UNION_NUMBERS[v.Type];
+        if (numeric) {
+          const range = facetRange([v], true);
+          member = range ? [numeric, range] : [numeric];
+        }
+      } else if (v.Name === 'StringValidator') {
+        const a = argsOf(v);
+        if (a.Pattern !== undefined && Object.keys(a).length === 1) member = ['s', null, null, patternId(a.Pattern)];
+      }
+      if (!member) return ['o'];
+      const key = JSON.stringify(member);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      specs.push(member);
+    }
+    return specs.length === 0 ? ['o'] : ['u', ...specs];
+  }
+
   function specOf(attribute, fileIndex, semantic) {
     const base = String(attribute.Type || '').replace(/<.*$/, '');
     const checks = (attribute.Validators || []).filter((v) => ['StringValidator', 'NumberValidator', 'EnumValidator'].includes(v.Name));
-    if (checks.some((v) => v.UnionId !== undefined) || attribute.Type.startsWith('ListValue')) return ['o'];
+    if (attribute.Type.startsWith('ListValue')) return ['o'];
+    if ((attribute.Validators || []).some((v) => v.UnionId !== undefined)) return unionSpec(attribute.Validators.filter((v) => v.UnionId !== undefined));
     if (base === 'EnumValue') {
       const match = /^EnumValue<(.*)>$/.exec(attribute.Type);
       const name = match ? match[1].slice(match[1].lastIndexOf('.') + 1) : null;
