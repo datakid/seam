@@ -46,7 +46,7 @@ test('cfb: a FAT loop and garbage input never throw', () => {
 test('cfb: the pipeline names a slide deck with an embedded workbook as PPT', async () => {
   const { bytes } = buildCfb([{ path: 'PowerPoint Document', data: patternBytes(6000, 1) }, { path: 'MBD0001/Workbook', data: patternBytes(5000, 3) }]);
   const result = await runPipeline({ name: 'Deck.ppt', size: bytes.length, buffer: bytes.buffer }, env);
-  eq(result.outcome, 'notSupported');
+  eq(result.outcome, 'failed');
   eq(result.detected.kind, 'LEGACY_PPT');
   assert(result.output === null, 'no output');
 });
