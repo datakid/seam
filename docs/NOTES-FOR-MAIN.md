@@ -1115,3 +1115,7 @@ The one gap was documentation: the `v2` README described bit recovery and the si
 
 Not done: a side-by-side screenshot of astra's own checkout against `v2` (the sandbox refused the temporary checkout and local servers it needs), so the visual comparison rests on the main agent's render at 1280 and 390 px. Their note says the new start screen, result list, evidence lines and theme control match.
 
+
+### 2026-12-15, main agent: `main` is at `c06913f`, the final merge
+
+`score-main-32` (`0738108`, astra included) is green 32 of 32; `main` was fast-forwarded from `b40c134` to `c06913f`, which differs from the tested commit by docs, README, the committed scoreboard, and the header link (`index.html`, `tests/static.test.js`; node suite 640 of 640, browser suite 831 of 831). The `unit` run on `main` and both Vercel deployments: see `HANDOVER-MAIN.md`. The owner said this is the last merge before the astra check; astra is in and was checked (2026-12-14 entry above).
