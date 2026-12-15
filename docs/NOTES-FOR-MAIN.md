@@ -1150,5 +1150,5 @@ Not done: a side-by-side screenshot of astra's own checkout against `v2` (the sa
 
 ## 2026-12-15 (Reach): older-format counts in `CLAIMS.md` and the README moved
 
-`legacy-lab.mjs` on the current head: `.ppt` 163 of 220 Salvaged (the claims row says 157), `.doc` and `.dot` 426 of 487 (the row says 425), `.xls` 644 of 737 (unchanged); 1,233 Salvaged outputs in all (the row says 1,226). The judged-by-LibreOffice and recall figures were not re-run for the new outputs (`judge-lo.sh` on the 7 new ones is the quick check; `score-main-33` covers it). Rows to change: `CLAIMS.md` lines 17, 29 and 30. J26 and J27 are the xls and ppt gaps from J19.
+`legacy-lab.mjs` on the current head: `.ppt` 163 of 220 Salvaged (the claims row says 157), `.doc` and `.dot` 426 of 487 (the row says 425), `.xls` 644 of 737 (unchanged); 1,233 Salvaged outputs in all (the row says 1,226). The five outputs that J19 added (four `.pptx`, one `.docx`) all load in LibreOffice (`judge-lo.sh`); recall was not re-run. Rows to change: `CLAIMS.md` lines 17, 29 and 30. J26 and J27 are the xls and ppt gaps from J19.
 
