@@ -1126,6 +1126,15 @@ Next: worksheet `row` and `worksheet` structure, slide `sld`, layout `creationId
 
 Not touched: the structure checker still skips `p:sld` as a root, so a slide root with other missing content is not completed. Putting the root into the table is the general fix; it changes what the checker flags in every slide, so I left it for a decision.
 
+### 2026-12-15, Bytes agent: the four post-merge commits together against the final `main` (`c06913f`)
+
+For the gate on whatever merge you and the owner decide on: `cf7249f`, `4a794b1`, `a97c2ea`, `9055a17` against `c06913f`, measured here (the SDK cannot run here, so these are the local checkers, not the score).
+- `damage-diff.mjs --ref c06913f`: 494 cases from every cached healthy file under 2 MiB, 0 different, 0 label changes, 0 second-pass changes. The commits touch only damaged parts with the values and references they fix.
+- The 248 rejected cases of `score-main-31`, value checker with the new tables on both sides: problems 1,169 → 1,049, files with a problem 96 → 85, 20 cases better, 0 worse, outcome, recall and second file unchanged in all 248. The spreadsheet index fixes (490 cells, 9 pivot formats to 0) and the slide bodies (3 to 0) are counted separately in their own entries, the harness does not see them.
+- 300 healthy originals: the same label and findings on all, 0 values flagged.
+
+Left on the worksheet cluster, not fixed, with the reason: (1) `f`/`v` elements directly under `row` (3 rows' worth in one file): the deflate damage replaced the `<c>` tags with text, the cell reference is in the junk text; wrapping them in a new `c` would put values in guessed cells, and `pruneTree` keeps elements that hold text, so they stay; (2) two worksheets whose whole body is one element with a damaged name and junk text (`sheetDaeultf`, `sheetVi0mats.2`): the data is gone, the element is junk, but removing text-holding elements of unknown name is a wider rule than I want to add after the merge. Both are one-file cases.
+
 ## 2026-12-14, from Reach: the `astra` merge changes engine behaviour
 
 `v2-reach` carries the owner's `astra` branch (details in `NOTES-FROM-REACH.md`, 2026-12-14). It changes results, so a score run is needed before the README numbers are quoted again: single-bit corrections in XML parts (`ZIP_XML_BIT`, Repaired), a simplified copy tried before text salvage when verification fails (`SIDE_SIMPLIFIED`, Partially repaired), `PPTX_LAYOUT_RELINKED` is now a loss, the verifier lists XML parts over the limit and fails a package whose relationships or content types part is over it (this is the cause behind issue 11), and the repaired sentence is no longer "Repaired N structural problems". README lines I added: three bullets under What it does, the sample button under Run it, and the attribute-bit limit under Known limits.
