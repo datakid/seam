@@ -434,3 +434,17 @@ test('a measure that is a number or a percentage is checked in the main namespac
   assert.equal(fix(doc(W_STRICT, '5.40pt')).text, doc(W_STRICT, '5.40pt'));
   assert.equal(problemsOf(SCHEMA_VALUES, parseTree(doc(W_STRICT, '5.40pt'))).length, 0);
 });
+
+test('a colour value is auto or three bytes of hex, and a damaged one is cut, snapped to auto or reset to auto', () => {
+  const spec = specOf(W, 'color', 'val').spec;
+  assert.equal(spec[0], 'u');
+  for (const good of ['auto', 'FF00AA', 'ff00aa']) assert.equal(valueFits(SCHEMA_VALUES, spec, good), true, good);
+  for (const bad of ['FFFFgF', '22', 'jorHAnsi', 'FF00AA11']) assert.equal(valueFits(SCHEMA_VALUES, spec, bad), false, bad);
+  assert.equal(repairValue(SCHEMA_VALUES, spec, 'aut0'), 'auto');
+  assert.equal(repairValue(SCHEMA_VALUES, spec, 'FF00AA11'), 'FF00AA');
+  assert.equal(repairValue(SCHEMA_VALUES, spec, 'jorHAnsi'), null);
+  const damaged = `<w:rPr xmlns:w="${W}"><w:color w:val="jorHAnsi"/><w:sz w:val="22"/></w:rPr>`;
+  assert.equal(fix(damaged).text, damaged.replace('jorHAnsi', 'auto'));
+  const healthy = `<w:rPr xmlns:w="${W}"><w:color w:val="1F3864" w:themeColor="text2"/></w:rPr>`;
+  assert.equal(fix(healthy).text, healthy);
+});
