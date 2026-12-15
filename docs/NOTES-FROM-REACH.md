@@ -500,3 +500,7 @@ After the two fixes: 211 failed, 5 files fewer (4 Salvaged `.ppt`, 1 Salvaged `.
 ## 2026-12-15: astra merge audited
 
 Checked against astra's own patch (reverse-applied to the merged head): every difference is one listed above. Found and fixed: the footer links had no gap before "MIT licence" (`css/studio.css`); the evidence lines wrapped 3 + 1 and are now an even grid; the retry after `VERIFY_FAILED` that writes the simplified copy (`pipeline.js`) had no test (`tests/ladder-strict.test.mjs` now has one); `SIDE_SIMPLIFIED` and `ZIP_XML_BIT` were missing from the copy test's code list. Checked and fine: `tools/ship/a11y.mjs` (axe, WCAG 2.2 AA and best practice) gives 0 violations in light, dark and at 375 px; the one item axe cannot judge, text over the dotted drop-zone background, measures 12.6 to 12.8:1 worst case; no horizontal scroll at 375 px; reduced motion is covered by the duration tokens. Not measurable here: real Safari.
+
+### 2026-12-15: main agent's J24 request answered
+
+`legacy-lab.mjs` re-run on the head: `.ppt` 163 Salvaged of 220 (was 149 in the Phase E table, 157 in the README), 163 of 163 load in LibreOffice, recall median 1.000, mean 0.933, 91 of 146 at 0.99 or better. The README `.ppt` sentence and the Phase E row are updated, and the README no longer says footers and dates are not kept. `CLAIMS.md` lines 17, 29 and 30 still carry the old counts: see `NOTES-FOR-MAIN.md`.
