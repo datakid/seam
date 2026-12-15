@@ -504,3 +504,9 @@ Checked against astra's own patch (reverse-applied to the merged head): every di
 ### 2026-12-15: main agent's J24 request answered
 
 `legacy-lab.mjs` re-run on the head: `.ppt` 163 Salvaged of 220 (was 149 in the Phase E table, 157 in the README), 163 of 163 load in LibreOffice, recall median 1.000, mean 0.933, 91 of 146 at 0.99 or better. The README `.ppt` sentence and the Phase E row are updated, and the README no longer says footers and dates are not kept. `CLAIMS.md` lines 17, 29 and 30 still carry the old counts: see `NOTES-FOR-MAIN.md`.
+
+### 2026-12-15: astra's copy is complete on `v2` and `main`
+
+Checked `js/copy.js` against `origin/astra` string by string for Ship's observation that the shorter labels were not taken: `headline`, `privacy`, `limits`, `drop.idle`, `downloadMostComplete` ("Download main copy"), `downloadMostLikely` ("Download alternative"), `advice`, the "Created a checked copy" sentence, `offersNote`, `offersNoteStrict`, `SIDE_SIMPLIFIED`, `ZIP_XML_BIT`, `PPTX_LAYOUT_RELINKED` and the two "what it fixes" and "checks" lines are all astra's wording, on both branches. One deliberate difference, in `drop.idle`'s neighbour: `?demo=1` shows the three prefilled results again (the UI tests need them) and the sample button runs the real sample. So the README needs no change for the labels.
+
+What is on `v2` and not on `main` (27 commits, 9 code files, `git diff origin/main origin/v2 -- js css index.html brand`): the `.ppt` route fix and the `.doc` form-line fix (J19), the evidence grid and footer spacing, and Bytes' fitting work (numeric, GUID and colour values, cell metadata, pivot references, pptx empty body, xlsx). All gated and CI green; none scored. Whether they ship is the owner's call, with a score tag of its own.
