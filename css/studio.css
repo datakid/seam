@@ -49,8 +49,7 @@
 .drop.compact .drop-action{margin:0}
 .drop.compact .drop-label{font-size:17px}
 .drop.compact #choose{height:38px;font-size:14px;padding:0 15px}
-.evidence{font-size:14px;display:flex;flex-wrap:wrap;gap:6px 20px;padding:14px;background:var(--paper-2);border-radius:9px;margin:12px 0;overflow-wrap:anywhere}
-.evidence span{flex:1 1 250px}
+.evidence{font-size:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 20px;padding:14px;background:var(--paper-2);border-radius:9px;margin:12px 0;overflow-wrap:anywhere}
 .actions .btn{white-space:normal;height:auto;min-height:38px;padding-block:6px}
 .sheet-body{font-size:15px}
 @media(max-width:750px){.header-actions{gap:16px}.guide ol{gap:16px}.guide li{flex-direction:column;gap:9px}.github span{display:none}}
