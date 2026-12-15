@@ -140,6 +140,7 @@ export const SEVERITY = {
   XLSX_CALCCHAIN_REMOVED: 'noted',
   XLSX_DIMENSION_REMOVED: 'noted',
   PPTX_LAYOUT_RELINKED: 'loss',
+  PPTX_SLIDE_BODY_ADDED: 'loss',
   VERIFY_FAILED: 'noted'
 };
 

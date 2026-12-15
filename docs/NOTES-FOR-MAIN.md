@@ -1118,6 +1118,14 @@ The cost is real but small: a cell that lost its metadata is a plain value after
 
 Next: worksheet `row` and `worksheet` structure, slide `sld`, layout `creationId`.
 
+### 2026-12-15, Bytes agent: a slide with no body left, and the layout `creationId` cluster
+
+- **Slide `sld` (3 files, `Sch_IncompleteContentExpectingComplex`).** The truncated or garbled slide keeps its root and loses `cSld`. `completeSchema` could not add it: `p:sld` has two definitions in the SDK data (the slide and the custom-show list entry), so the structure table leaves it out and treats it as reached only through a parent, which a document root never has. Rather than change the table, `js/core/formats/pptx.js` (your file, as agreed on 2026-12-09) adds an empty `cSld/spTree` to a slide that has none (`addSlideBody`, loss finding `PPTX_SLIDE_BODY_ADDED`, report label, copy text, copy test list). Measured on the 47 presentation cases of the 248 rejected set: 3 outputs change (slides without a body 3 → 0), 44 are identical; 300 healthy originals give the same label and findings. The text of the lost slide is not recovered; the finding says the slide is empty.
+- **Layout `creationId` (3 files).** Already closed: the three cases have no value problem in the current output (the ignorable-namespace fitting of `a9ba193`; `score-main-32` ran on `0738108`, which does not hold it).
+- Gate for these commits on `v2` after the final merge: node 647 of 647, Chromium 835 of 835, `damage-diff` 494 cases 0 different, `second-pass.mjs` exit 0.
+
+Not touched: the structure checker still skips `p:sld` as a root, so a slide root with other missing content is not completed. Putting the root into the table is the general fix; it changes what the checker flags in every slide, so I left it for a decision.
+
 ## 2026-12-14, from Reach: the `astra` merge changes engine behaviour
 
 `v2-reach` carries the owner's `astra` branch (details in `NOTES-FROM-REACH.md`, 2026-12-14). It changes results, so a score run is needed before the README numbers are quoted again: single-bit corrections in XML parts (`ZIP_XML_BIT`, Repaired), a simplified copy tried before text salvage when verification fails (`SIDE_SIMPLIFIED`, Partially repaired), `PPTX_LAYOUT_RELINKED` is now a loss, the verifier lists XML parts over the limit and fails a package whose relationships or content types part is over it (this is the cause behind issue 11), and the repaired sentence is no longer "Repaired N structural problems". README lines I added: three bullets under What it does, the sample button under Run it, and the attribute-bit limit under Known limits.

@@ -1,6 +1,20 @@
 import { getTree, touch, addFinding, relsTreeFor, relPrefixSet, relAttr, resolveTarget, readRelationships, addRelationship } from '../package.js';
-import { documentElement, localName, descendants, elementChildren, removeNode, setAttr, getAttr } from '../xml-repair.js';
+import { documentElement, localName, descendants, elementChildren, removeNode, setAttr, getAttr, createElement, prefixOf } from '../xml-repair.js';
 import { REL_BASE } from '../constants.js';
+
+function addSlideBody(ctx, slide) {
+  const tree = getTree(ctx, slide.path);
+  const root = tree ? documentElement(tree) : null;
+  if (!root || localName(root.name) !== 'sld' || elementChildren(root, 'cSld').length > 0) return false;
+  const prefix = prefixOf(root.name);
+  const name = (local) => (prefix ? `${prefix}:${local}` : local);
+  const group = createElement(name('nvGrpSpPr'), [], [createElement(name('cNvPr'), [['id', '1'], ['name', '']]), createElement(name('cNvGrpSpPr')), createElement(name('nvPr'))]);
+  const body = createElement(name('cSld'), [], [createElement(name('spTree'), [], [group, createElement(name('grpSpPr'))])]);
+  body.parent = root;
+  root.children.unshift(body);
+  touch(ctx, slide.path);
+  return true;
+}
 
 export function applyPptx(ctx) {
   const tree = getTree(ctx, ctx.main);
@@ -93,6 +107,9 @@ export function applyPptx(ctx) {
       addFinding(ctx, 'PPTX_LAYOUT_RELINKED', slide.path, { number: slide.number });
     }
   }
+  let emptied = 0;
+  for (const slide of slides) if (addSlideBody(ctx, slide)) emptied++;
+  if (emptied > 0) addFinding(ctx, 'PPTX_SLIDE_BODY_ADDED', ctx.main, { n: emptied });
   ctx.slideCount = slides.length;
   ctx.inventory.slides = { expected: slideNodes.length, recovered: slides.length };
   return {};
