@@ -117,3 +117,15 @@ test('legacy ppt: a PowerPoint 95 presentation is named as such and not read as 
   assert(result.findings.some((f) => f.code === 'PPT_VERSION_95'), 'finding');
   assert(result.sentence.includes('PowerPoint 95'), 'sentence');
 });
+
+test('legacy ppt: a presentation that holds an embedded workbook is read as a presentation', async () => {
+  const withWorkbook = buildCfb([
+    { path: 'PowerPoint Document', data: twoSlides() },
+    { path: 'ObjectPool/_1234/Workbook', data: new Uint8Array(700).fill(7) }
+  ]).bytes;
+  const result = await run('Deck with chart.ppt', withWorkbook);
+  eq(result.outcome, 'salvaged');
+  eq(result.detected.kind, 'LEGACY_PPT');
+  eq(result.output.name, 'Deck with chart (salvaged text).pptx');
+  assert(parts(result)['ppt/slides/slide1.xml'].includes('First title'), 'slide text');
+});

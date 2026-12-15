@@ -588,6 +588,8 @@ function printableNarrow(b) {
   return (b >= 0x20 && b < 0x7f) || b === 0x09 || b === 0x0d || b === 0x0b || b === 0x0c || (b >= 0xa0 && b <= 0xff) || b === 0x91 || b === 0x92 || b === 0x93 || b === 0x94 || b === 0x96 || b === 0x97 || b === 0x85 || b === 0x95;
 }
 
+const LEADERS = /([_.=*\-])\1{2,}/g;
+
 function looksLikeText(text) {
   let letters = 0;
   let spaces = 0;
@@ -596,7 +598,10 @@ function looksLikeText(text) {
     if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c >= 0xc0) letters++;
     else if (c === 0x20) spaces++;
   }
-  return letters >= text.length * 0.5 && spaces >= text.length * 0.04;
+  if (letters >= text.length * 0.5 && spaces >= text.length * 0.04) return true;
+  let leaders = 0;
+  for (const m of text.matchAll(LEADERS)) leaders += m[0].length;
+  return leaders > 0 && letters >= 12 && letters >= (text.length - leaders - spaces) * 0.5 && spaces >= text.length * 0.04;
 }
 
 const be32 = (bytes, at) => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;

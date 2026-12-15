@@ -587,3 +587,18 @@ test('doc route: without an input and environment the file is still named and no
   assert.equal(result.outcome, 'notSupported');
   assert.equal(result.detected.kind, 'LEGACY_DOC');
 });
+
+test('doc: a scan keeps form lines made of labels and underscore leaders, and still drops a run of leaders alone', () => {
+  const ascii = (text) => new TextEncoder().encode(text);
+  const built = buildDocStreams({ text: 'x\r', noClx: true, fcMin: 0, fcMac: 0, wordLength: 0x4000 });
+  built.word.fill(0, 0x40);
+  const form = `${' '.repeat(40)}Todays Date __________  Date Needed________${' '.repeat(30)}\rTeachers Name____________________________${' '.repeat(20)}\r\rCopy Quantity_____________________________\r`;
+  built.word.set(ascii(form), 0x1000);
+  built.word.set(ascii(`${'_'.repeat(60)}${' '.repeat(10)}${'-'.repeat(40)}${' '.repeat(10)}`), 0x2000);
+  const r = readDoc(streamsFor(built));
+  assert.equal(r.status, 'ok');
+  assert.equal(r.stats.mode, 'scan');
+  assert.ok(r.paragraphs.some((p) => p.includes('Teachers Name____')));
+  assert.ok(r.paragraphs.some((p) => p.includes('Todays Date __________')));
+  assert.ok(!r.paragraphs.some((p) => /^[_\s-]+$/.test(p) && p.trim() !== ''));
+});

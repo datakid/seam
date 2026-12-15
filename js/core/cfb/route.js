@@ -4,6 +4,7 @@ import { repairOdf } from '../odf/repair.js';
 import { repairFlatOdf } from '../odf/flat.js';
 import { xlsResult } from '../legacy/xls-route.js';
 import { salvageDoc } from './legacy.js';
+import { pptResult } from '../legacy/ppt-result.js';
 
 const MINE = new Set(['LEGACY_DOC', 'LEGACY_XLS', 'LEGACY_PPT', 'CFB_UNKNOWN']);
 
@@ -30,5 +31,9 @@ export async function reachResult(identity, bytes, input = null, env = null, tra
   const resolved = legacyIdentity(identity, cfb);
   if (resolved.kind === 'LEGACY_DOC' && input && env) return salvageDoc(resolved, cfb, input, env);
   if (resolved.kind === 'LEGACY_XLS' && input && env) return xlsResult(resolved, cfb, input, env);
+  if (resolved.kind === 'LEGACY_PPT' && input && env) {
+    const deck = await pptResult(input, bytes, env);
+    if (deck) return deck;
+  }
   return notSupportedResult(resolved);
 }

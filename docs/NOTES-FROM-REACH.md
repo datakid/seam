@@ -474,3 +474,25 @@ What I changed so that the repo's own rules still hold:
 
 Open for the owner: the link in the header points to `https://github.com/datakid/seam/tree/v2`; it needs to change when `main` takes `v2`. Open for Main: README numbers after a score run, since the engine changed (see `NOTES-FOR-MAIN.md`).
 
+## 2026-12-15: J19 older files that fail, classified
+
+`runPipeline` on every `.doc`, `.dot`, `.xls` and `.ppt` in `corpus/reach/cfb.json` (1,565 files in the cache): 216 came back Failed or Not supported. Each was crossed with what LibreOffice extracts from the same file (`legref`).
+
+| Group | Files | Cause | Status |
+|---|---|---|---|
+| LibreOffice also finds no text | 156 (`.doc` 48, `.ppt` 35, `.xls` 73) | The file holds no text: chart-only or empty workbooks, slides with pictures only, Word files with an empty body | Not a gap; "Failed" is the right label |
+| LibreOffice could not convert it either | 27 (`.doc` 6, `.ppt` 17, `.xls` 4) | Damaged beyond both readers | Not a gap |
+| Presentation that holds an embedded workbook | 4 `.ppt` (1,069 to 1,625 words in LibreOffice) | `identify()` sees the name "Workbook" inside the file and says Excel; the route then resolved it as a presentation but never called the `.ppt` reader | **Fixed**: `js/core/cfb/route.js` calls `pptResult` for a resolved `.ppt`; all four come out Salvaged (17 to 29 slides) |
+| Word form whose text is lines of labels and underscores | 1 `.doc` (`ofz47205-1`, 209 words) | The text scan rejected a run when letters were under half of all characters; leader lines (`____`, `----`) and indentation made it so | **Fixed**: a run with leader lines is accepted when letters are at least half of what is left after spaces and leaders (and at least 12 letters); a run of leaders alone is still dropped |
+| Word file whose directory has no `WordDocument` entry | 2 `.doc` (`docnode ofz515655013`, `ofz566727923`, 39 words) | The name is gone from the directory. Naming a stream by its content was tried in R4 and dropped, because it made wrong guesses | Limit |
+| Word file with the container destroyed and the length field garbage | 1 `.doc` (`ww8 ofz46457-1`, 28 words) | DIFAT broken, chains loop, `ccpText` 536,872,452 | Limit |
+| `.xls` stream that does not start with a BOF | 8 (`POIHSSFFuzzer`, 11 to 659 words in LibreOffice) | The first BOF is later in the stream (offsets 229 and 2,176 in the two I looked at) or the stream is empty | Gap in `xls.js`, row J26 for Main |
+| `.xls` XOR-obfuscated (FILEPASS) | 1 (`poi-spreadsheet_60284`, 399 words) | LibreOffice opens it with the default password | By design: encrypted |
+| `.xls` whose Workbook entry is shorter than its content | 1 (`poi-spreadsheet_61300`, 2,050 words) | The directory size is 22,218; the records walk to 40,602 and there are no BOUNDSHEET records. LibreOffice's text may come from the embedded workbook | Limit, not understood |
+| `.ppt` PowerPoint 95 | 2 (`PPT95` 1,350 words, `PowerPoint_7` 58) | A different format with no `PowerPoint Document` stream | Gap, row J27 for Main (a new reader, not a fix) |
+| `.ppt` PowerPoint 4.0 | 2 (`pp40only` 1,963 words, `PowerPoint_4` 13) | No `PowerPoint Document` stream at all | Gap, row J27 |
+| `.ppt` encrypted | 5 | `PPT_ENCRYPTED` | By design |
+| Other files where LibreOffice finds under 20 words, or that are listed in no row above | about 15 | Mixed fuzz files and test files | Not looked at one by one |
+
+After the two fixes: 211 failed, 5 files fewer (4 Salvaged `.ppt`, 1 Salvaged `.doc`). No other file changed outcome. Checks: Node suite, `legacy-doc-sweep --trials=200` (30,600 trials, 0 failures), `doc-check`. One new test each (`tests/legacy-doc.test.mjs`, `tests/legacy-ppt-result.test.js`); the `.doc` one fails on the old reader.
+
