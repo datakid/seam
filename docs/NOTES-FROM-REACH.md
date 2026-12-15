@@ -496,3 +496,7 @@ Open for the owner: the link in the header points to `https://github.com/datakid
 
 After the two fixes: 211 failed, 5 files fewer (4 Salvaged `.ppt`, 1 Salvaged `.doc`). No other file changed outcome. Checks: Node suite, `legacy-doc-sweep --trials=200` (30,600 trials, 0 failures), `doc-check`. One new test each (`tests/legacy-doc.test.mjs`, `tests/legacy-ppt-result.test.js`); the `.doc` one fails on the old reader.
 
+
+## 2026-12-15: astra merge audited
+
+Checked against astra's own patch (reverse-applied to the merged head): every difference is one listed above. Found and fixed: the footer links had no gap before "MIT licence" (`css/studio.css`); the evidence lines wrapped 3 + 1 and are now an even grid; the retry after `VERIFY_FAILED` that writes the simplified copy (`pipeline.js`) had no test (`tests/ladder-strict.test.mjs` now has one); `SIDE_SIMPLIFIED` and `ZIP_XML_BIT` were missing from the copy test's code list. Checked and fine: `tools/ship/a11y.mjs` (axe, WCAG 2.2 AA and best practice) gives 0 violations in light, dark and at 375 px; the one item axe cannot judge, text over the dotted drop-zone background, measures 12.6 to 12.8:1 worst case; no horizontal scroll at 375 px; reduced motion is covered by the duration tokens. Not measurable here: real Safari.
