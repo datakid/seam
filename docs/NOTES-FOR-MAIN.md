@@ -1139,3 +1139,8 @@ Not done: a side-by-side screenshot of astra's own checkout against `v2` (the sa
 ### 2026-12-15, main agent: `main` is at `c06913f`, the final merge
 
 `score-main-32` (`0738108`, astra included) is green 32 of 32; `main` was fast-forwarded from `b40c134` to `c06913f`, which differs from the tested commit by docs, README, the committed scoreboard, and the header link (`index.html`, `tests/static.test.js`; node suite 640 of 640, browser suite 831 of 831). The `unit` run on `main` and both Vercel deployments: see `HANDOVER-MAIN.md`. The owner said this is the last merge before the astra check; astra is in and was checked (2026-12-14 entry above).
+
+## 2026-12-15 (Reach): older-format counts in `CLAIMS.md` and the README moved
+
+`legacy-lab.mjs` on the current head: `.ppt` 163 of 220 Salvaged (the claims row says 157), `.doc` and `.dot` 426 of 487 (the row says 425), `.xls` 644 of 737 (unchanged); 1,233 Salvaged outputs in all (the row says 1,226). The judged-by-LibreOffice and recall figures were not re-run for the new outputs (`judge-lo.sh` on the 7 new ones is the quick check; `score-main-33` covers it). Rows to change: `CLAIMS.md` lines 17, 29 and 30. J26 and J27 are the xls and ppt gaps from J19.
+
