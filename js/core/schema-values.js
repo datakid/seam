@@ -169,6 +169,7 @@ export function valueFits(values, spec, value) {
   if (code === 'bb') return value === '' || BOOLEANS.has(value);
   if (code === 'hex') return HEX.test(value) && (spec[1] === undefined || value.length === spec[1] * 2);
   if (code === 'e') return values.enums[spec[1]].includes(value);
+  if (code === 'u') return spec.slice(1).some((member) => valueFits(values, member, value));
   return true;
 }
 
@@ -202,6 +203,13 @@ function snapTo(value, choices) {
 
 export function repairValue(values, spec, value) {
   const code = spec[0];
+  if (code === 'u') {
+    for (const member of spec.slice(1)) {
+      const fixed = repairValue(values, member, value);
+      if (fixed !== null) return fixed;
+    }
+    return null;
+  }
   if (code === 'e') return snapTo(value, values.enums[spec[1]]);
   if (code === 'b' || code === 'bb') return snapTo(value, BOOLEAN_CHOICES);
   if (INTEGER_CODES.has(code) || REAL_CODES.has(code)) {
@@ -232,6 +240,13 @@ export function repairValue(values, spec, value) {
 
 export function clampValue(values, spec, value) {
   const code = spec[0];
+  if (code === 'u') {
+    for (const member of spec.slice(1)) {
+      const clamped = clampValue(values, member, value);
+      if (clamped !== null) return clamped;
+    }
+    return null;
+  }
   const integer = INTEGER_CODES.has(code);
   if (!integer && !REAL_CODES.has(code)) return null;
   const text = value.trim();
@@ -261,8 +276,10 @@ function guidTemplate(values, spec) {
 
 function repairGuid(values, spec, value) {
   const template = guidTemplate(values, spec);
-  const text = value.trim();
-  if (!template || text.length !== template.length) return null;
+  let text = value.trim();
+  if (!template) return null;
+  if (text.length > template.length && valueFits(values, spec, text.slice(0, template.length))) text = text.slice(0, template.length);
+  if (text.length !== template.length) return null;
   let changed = 0;
   let made = '';
   for (let i = 0; i < template.length; i += 1) {
@@ -284,6 +301,18 @@ function repairGuid(values, spec, value) {
   return null;
 }
 
+function mintGuid(values, spec, serial) {
+  if (spec[0] !== 'u') return null;
+  for (const member of spec.slice(1)) {
+    if (member[0] !== 's') continue;
+    const template = guidTemplate(values, member);
+    if (!template) continue;
+    const made = template.replace(/0{12}(?=\}?$)/, String(serial).padStart(12, '0'));
+    if (valueFits(values, member, made)) return made;
+  }
+  return null;
+}
+
 function boundsOf(spec) {
   const found = [];
   for (const range of [spec[1], spec[2]]) {
@@ -297,6 +326,13 @@ function boundsOf(spec) {
 
 export function defaultValue(values, spec) {
   const code = spec[0];
+  if (code === 'u') {
+    for (const member of spec.slice(1)) {
+      const fallback = defaultValue(values, member);
+      if (fallback !== null) return fallback;
+    }
+    return null;
+  }
   if (code === 'e') return values.enums[spec[1]][0];
   if (code === 'b' || code === 'bb') return 'false';
   if (INTEGER_CODES.has(code) || REAL_CODES.has(code)) {
@@ -322,6 +358,10 @@ function scopeFor(node, parent) {
     }
   }
   return scope;
+}
+
+function strictUnion(values, spec, ns, owner) {
+  return spec[0] === 'u' && (values.aliases.has(ns) || values.aliases.has(owner));
 }
 
 function resolve(name, scope, isAttribute) {
@@ -386,6 +426,7 @@ function textRuleOf(values, node, ns, ignorable) {
 
 export function fixTree(values, root, limit = 1000000) {
   const result = { renamed: 0, snapped: 0, defaulted: 0, removed: 0, textSnapped: 0, textReset: 0, extensionsDropped: 0 };
+  let minted = 0;
   const top = documentElement(root);
   if (!top) return result;
   const startScope = scopeFor(top, new Map());
@@ -428,7 +469,7 @@ export function fixTree(values, root, limit = 1000000) {
           attr = target;
         }
         const value = decodeEntities(raw);
-        if (valueFits(values, attr.spec, value)) continue;
+        if (strictUnion(values, attr.spec, ns, owner) || valueFits(values, attr.spec, value)) continue;
         const fixed = repairValue(values, attr.spec, value);
         if (fixed !== null) {
           setAttr(node, pair[0], fixed);
@@ -441,7 +482,9 @@ export function fixTree(values, root, limit = 1000000) {
         }
         if (attr.required) {
           const clamped = clampValue(values, attr.spec, value);
-          const fallback = clamped !== null ? clamped : defaultValue(values, attr.spec);
+          const fresh = clamped === null ? mintGuid(values, attr.spec, minted + 1) : null;
+          if (fresh !== null) minted++;
+          const fallback = clamped !== null ? clamped : fresh !== null ? fresh : defaultValue(values, attr.spec);
           if (fallback !== null) {
             setAttr(node, pair[0], fallback);
             result.defaulted++;
@@ -505,7 +548,7 @@ export function problemsOf(values, root) {
         const attr = declared.get(`${values.normalise(owner)}|${localName(name)}`);
         if (!attr && ignorable.has(owner)) continue;
         if (!attr) found.push({ kind: 'undeclared', element: node.name, attr: name, value: raw });
-        else if (!valueFits(values, attr.spec, decodeEntities(raw))) found.push({ kind: 'value', element: node.name, attr: name, value: raw });
+        else if (!strictUnion(values, attr.spec, ns, owner) && !valueFits(values, attr.spec, decodeEntities(raw))) found.push({ kind: 'value', element: node.name, attr: name, value: raw });
       }
     }
     const rule = textRuleOf(values, node, ns, ignorable);

@@ -393,3 +393,44 @@ test('a long enumeration name with a few damaged characters is snapped to the on
   assert.equal(repairValue(SCHEMA_VALUES, spec, 'useWord2013Trac a9ttomHyphenation'), 'useWord2013TrackBottomHyphenation');
   assert.equal(repairValue(SCHEMA_VALUES, spec, 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'), null);
 });
+
+const DGM = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+const W_STRICT = 'http://purl.oclc.org/ooxml/wordprocessingml/main';
+
+test('an attribute that takes a number or a GUID is checked against both forms', () => {
+  const spec = specOf(DGM, 'pt', 'modelId').spec;
+  assert.equal(spec[0], 'u');
+  assert.equal(valueFits(SCHEMA_VALUES, spec, '{43C7E613-8B0F-4725-9E7E-A67C0AF6778D}'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, spec, '12'), true);
+  assert.equal(valueFits(SCHEMA_VALUES, spec, '{43C7E613-8B0F-4725-9E7E7A67C0AF6778D}'), false);
+  assert.equal(valueFits(SCHEMA_VALUES, spec, 'abc'), false);
+});
+
+test('a damaged GUID inside a union is repaired by one dash or one junk character, and a number keeps its digits', () => {
+  const spec = specOf(DGM, 'pt', 'modelId').spec;
+  assert.equal(repairValue(SCHEMA_VALUES, spec, '{43C7E613-8B0F-4725-9E7E7A67C0AF6778D}'), '{43C7E613-8B0F-4725-9E7E-A67C0AF6778D}');
+  assert.equal(repairValue(SCHEMA_VALUES, spec, '{18E54FD5-A680-43EE-9170-A437FFF855E9}n'), '{18E54FD5-A680-43EE-9170-A437FFF855E9}');
+  assert.equal(repairValue(SCHEMA_VALUES, spec, '{F15BAEF5-EAC5-4DF6-BE98d='), null);
+  assert.equal(repairValue(SCHEMA_VALUES, spec, '12x'), '12');
+});
+
+test('a point or connection id that cannot be recovered gets a fresh unique id, and an optional one is removed', () => {
+  const { result, text } = fix(`<dgm:dataModel xmlns:dgm="${DGM}"><dgm:ptLst><dgm:pt modelId="{F15BAEF5-EAC5-4DF6-BE98d=" cxnId="{zz"/><dgm:pt modelId="{3B00CC18-81Four &lt;Relationships" /><dgm:pt modelId="{43C7E613-8B0F-4725-9E7E-A67C0AF6778D}"/></dgm:ptLst></dgm:dataModel>`);
+  const ids = [...text.matchAll(/modelId="([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(ids.length, 3);
+  assert.equal(new Set(ids).size, 3);
+  for (const id of ids) assert.equal(valueFits(SCHEMA_VALUES, specOf(DGM, 'pt', 'modelId').spec, id), true, id);
+  assert.equal(ids[2], '{43C7E613-8B0F-4725-9E7E-A67C0AF6778D}');
+  assert.doesNotMatch(text, /cxnId/);
+  assert.equal(result.defaulted, 2);
+  assert.equal(problemsOf(SCHEMA_VALUES, parseTree(text)).length, 0);
+});
+
+test('a measure that is a number or a percentage is checked in the main namespace and left alone in the strict one', () => {
+  const doc = (ns, w) => `<w:tblPr xmlns:w="${ns}"><w:tblW w:w="${w}" w:type="dxa"/></w:tblPr>`;
+  assert.equal(fix(doc(W, '720x')).text, doc(W, '720'));
+  assert.equal(fix(doc(W, '50%')).text, doc(W, '50%'));
+  assert.equal(fix(doc(W, '5.40pt')).text, `<w:tblPr xmlns:w="${W}"><w:tblW w:type="dxa"/></w:tblPr>`);
+  assert.equal(fix(doc(W_STRICT, '5.40pt')).text, doc(W_STRICT, '5.40pt'));
+  assert.equal(problemsOf(SCHEMA_VALUES, parseTree(doc(W_STRICT, '5.40pt'))).length, 0);
+});

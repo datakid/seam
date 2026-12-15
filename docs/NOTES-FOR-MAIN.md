@@ -1081,6 +1081,23 @@ Left alone: the structure matcher also skips ignorable known namespaces, so a se
 
 Next: single values (`ppt/diagrams` `modelId` union, `c@vm` index, `styles.xml` colour union, `pivotTable` `format@dxfId`).
 
+### 2026-12-15, Bytes agent: attributes that take a number or a GUID are checked and fitted (SmartArt `modelId`)
+
+`ppt/diagrams/data*.xml` held the biggest group of single-value errors: `modelId`, `srcId`, `destId`, `cxnId` take a number or a GUID, and the table stored every such union as "not checked". The SDK data has 31 union attributes; 7 distinct unions are made only of integer and pattern members (SmartArt ids, the Word measure `w:w`/`w:x`, the ink `ref`, `w:id`), and they are now typed (`u` code, `unionSpec` in `tools/lib/schema-values-build.mjs`; a union with an enumeration member or a free string member stays unchecked, as before). Runtime in `js/core/schema-values.js`:
+- `valueFits`, `repairValue`, `clampValue`, `defaultValue` try each member; `repairGuid` also cuts junk after a complete GUID (`{...}n`), as before it snaps one or two wrong characters (a lost dash, a shifted dash).
+- A required id that cannot be recovered gets a fresh unique GUID (`{00000000-0000-0000-0000-000000000001}` and up, per part) instead of the same default twice; an optional one (`cxnId`, `parTransId`) is removed. Both are the existing `ATTR_DROPPED` loss finding.
+- Unions are not checked in the Strict namespaces: Strict allows measures such as `5.40pt` that the transitional types the SDK data carries do not, and one healthy original (`libreoffice-strict-smartart`) holds them.
+
+Measured:
+- The 9 SmartArt cases: value problems 29 → 0 (what is left in those files is the structure error of text inside `a:t`, not a value). Element counts in the output equal the previous head's; the lost elements come from the damage (111 → 83 and so on, same before).
+- 248 rejected cases, previous head against the working tree, both counted with the new checker: 1,082 → 1,049, files with a problem 92 → 85, 0 worse, 14 better (the SmartArt cases plus `autotext-dotm`, `floattable-compat14`, `tdf120551`, `oxml-sdk-1`, `MedianFax`); outcome, recall and second file unchanged in all 248.
+- Healthy: 300 originals, 7,656 XML parts, 0 values newly flagged by the unions.
+- Ship: `damage-diff` 494 cases, 0 different, 0 label changes; `second-pass.mjs` exit 0. Node 645 of 645, Chromium 831 of 831 (the four new tests fail without their change).
+- Dangling SmartArt references in those cases: 15 / 61 / 30 / 12 / 22 / 24 / 24 before, equal or one lower after (a repaired id now matches its reference); a lost point still leaves its connections dangling, as before.
+- I cannot run the SDK here; the judge effect shows in the next score run.
+
+Next: `c@vm` index, `styles.xml` colour union, `pivotTable` `format@dxfId`.
+
 ## 2026-12-14, from Reach: the `astra` merge changes engine behaviour
 
 `v2-reach` carries the owner's `astra` branch (details in `NOTES-FROM-REACH.md`, 2026-12-14). It changes results, so a score run is needed before the README numbers are quoted again: single-bit corrections in XML parts (`ZIP_XML_BIT`, Repaired), a simplified copy tried before text salvage when verification fails (`SIDE_SIMPLIFIED`, Partially repaired), `PPTX_LAYOUT_RELINKED` is now a loss, the verifier lists XML parts over the limit and fails a package whose relationships or content types part is over it (this is the cause behind issue 11), and the repaired sentence is no longer "Repaired N structural problems". README lines I added: three bullets under What it does, the sample button under Run it, and the attribute-bit limit under Known limits.
