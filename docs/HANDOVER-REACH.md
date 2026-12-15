@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-09: `main` (`3d3b650`, deployed) holds the Reach fixes up to 2026-12-08. `v2` is ahead of it with the Ship agent's copy fix for issue 9 (`4b097dc`) and, once integrated, the compound file and `.doc` scan fixes of 2026-12-09, which need the Ship agent's gate before `main`. Read `docs/HANDOVER.md` first.
+State as of 2026-12-15: `main` (`c06913f`, deployed) is the final merge with the owner's `astra` branch, scored as `score-main-32`. `v2` is ahead of it by about 30 commits, all gated and green on CI and none scored: Reach's J19 fixes (a `.ppt` that holds an embedded workbook, `.doc` form lines), the evidence grid and footer spacing, Bytes' value fitting, and the docs. Whether they ship is the owner's call, with a score tag of its own. No issue is open on GitHub (9, 10, 11, 12 and 13 are closed, each with its fix and a re-check in the comment). Read `docs/HANDOVER.md` first.
 
 ## Role and files
 
@@ -43,13 +43,14 @@ Goal: Seam v2 is live from `main`; Reach keeps its readers honest with the sweep
 
 Where things stand:
 
-- `main` (`3d3b650`, deployed) holds all app code of `v2`, the Reach `.doc` and detection fixes among it, after the Ship agent's go on `score-main-23` (32 of 32 jobs green). Issue 10 is closed.
-- Issue 9 (main agent's copy): unreadable older files are told Seam only repairs `.docx`, `.xlsx` and `.pptx`. Not Reach's file.
+- `main` holds the final merge; see the state line above. The Reach rows on `docs/TASKS.md` are all done (J7 to J10, J12, J19, J25, J26); J26 closed as a limit with its measurement. J27 (PowerPoint 95 and 4.0, four files) is the main agent's call.
+- The older-format counts on the head of 2026-12-15 (`legacy-lab.mjs`): `.doc` and `.dot` 426 of 487 Salvaged, `.xls` 644 of 737, `.ppt` 163 of 220, 1,233 outputs in all, the `.ppt` ones all load in LibreOffice. `docs/CLAIMS.md` lines 17, 29 and 30 still carry the older counts (`NOTES-FOR-MAIN.md`).
 
 Open work, in order:
 
-1. `.doc` head damage still gives invented content in 12 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md` ("Left"), the largest is `poi-document_Bug50955.doc` (two saves with the same time; the cause is in the notes).
-2. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced.
+1. Nothing is assigned. The board has no free row for Reach; ask the Ship agent for rows, or take one of Bytes' open ones (J3 to J6, J16 to J18) if Bytes agrees. J18 is measured: 9 of 1,536 damaged Word reads keep 1 to 15 markup-like words, and a fix would drop real text in a document about XML.
+2. `.doc` head damage still gives invented content in 12 of 850 reads (`node tools/reach/legacy-damage.mjs --seeds=2`); the causes are listed in `docs/PHASE-E-NOTES.md` ("Left"), the largest is `poi-document_Bug50955.doc` (two saves with the same time).
+3. Known limits, documented in `docs/PHASE-E-NOTES.md`: an uppercase Cyrillic letter whose high byte is zeroed can read as punctuation; custom footnote marks and Word's own numbering are not reproduced; a compound file whose directory is destroyed is "Unknown file" (naming streams by content was measured and dropped, R4); 4 compound files still rebuild wrongly.
 
 Rules that still apply: never push to `main`, never a tag, never a force push except `--force-with-lease=v2-reach:origin/v2-reach` on the own branch; no code comments in generated code. Access: attach `datakid/seam` to the session with push access; `git` and `gh` then work with no token in any file. Before any push to `v2`, run the gates listed in `docs/HANDOVER.md`, plus the 200-trial `.doc` sweep after any change to `lostRanges`, `readPieces` or `halfZeroed`.
 
