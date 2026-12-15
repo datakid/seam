@@ -13,11 +13,9 @@ Written 2026-12-10 when the owner stopped the session. Read this first, then `do
 
 ## State at handover
 
-- Updated 2026-12-12 by the main agent. `score-main-30` (`ee267c2`, run 49016637442, first attempt) is green, 32 of 32, second pass 390 of 390 clean: 0 false alarms on 318; Repaired outputs rejected 0 of 3,395; Partially repaired main files rejected 209 of 6,379; 4,930 of 4,930 second files accepted (49 with Open XML SDK errors their source has as well); 162 of 162 second files of rejected main files accepted; 0 browser differences in 588. The README quotes it.
-- `main` is at `7051819` (Ship pushed it on the owner's word; it holds `ee267c2` and the docs of 2026-12-12). `v2` holds two gated code changes after it (`badb33a` flat body start, `ee267c2` compound file FAT sectors), covered by `score-main-30`. The next merge needs the owner's word, a green score tag on the final head and Ship's go; the owner wants it once the fixes are in.
-- Owner items are closed: screen reader (Orca on Ubuntu, once, worked), live site (four files byte for byte the pipeline's output). Safari and Office for Mac are closed as never run; the README says so. Never write that Safari works.
-
-- The owner's branch `origin/astra` (one commit, `b8ca9e6`, visual and engine upgrades, 2026-12-13) must be in the final project. Reach checks it and `v2` and does the merge (J25); the main agent notes it and does not duplicate the check.
+- Updated 2026-12-15 by the main agent. `score-main-32` (`0738108`, run 49396662016, first attempt) is green, 32 of 32: 0 false alarms on 318; Repaired outputs rejected 0 of 3,394; Partially repaired main files rejected 147 of 6,381 (173 in `score-main-31`); second files 4,933 of 4,934 accepted (58 inherited); 115 of 116 second files of rejected main files accepted; 0 browser differences in 588; second pass 390 of 390 clean; 0 of 1,228 salvaged older files rejected; slowest 21 s, highest heap growth 1.46 GB. It includes the owner's `astra` branch (Reach merged it three-way into `v2`, `3e594a6`; checked by the main agent 2026-12-14). The README quotes it; `results/SCOREBOARD.md` is this scoreboard.
+- The owner said this is the last merge before the astra check; astra is checked and in. After the merge `main` is the final project; the header link already points at the repository.
+- Known limits: Safari never run, Office for Mac untested (README says so).
 
 ## My open items, in order
 

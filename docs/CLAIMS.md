@@ -7,15 +7,15 @@ Written by the main agent on 2026-12-12 (job J14). Every claim of the README tha
 | Files are processed on the device and never uploaded; no network calls | `tests/static.test.js` (no network APIs, the CSP), `sw.js` handles same-origin GET only (`tests/offline.test.mjs`) | supported |
 | Up to 50 files at a time, each up to 200 MB | `js/copy.js` `limits`, queue code; Ship's 195 MB run (`tools/ship/big-file.mjs`, `NOTES-FROM-SHIP.md` 2026-12-09) | supported for 195 MB; larger parts: see the memory line below |
 | Works offline after the first visit when served over HTTPS | `tests/offline.test.mjs` (the worker caches the app files and every fetch is same-origin); not run in a real browser offline | supported in tests; not tried with the network cut in a browser |
-| Verifies every output; Repaired only after the structural checks | `js/core/verify.js`, `pipeline.js`; `Repaired outputs rejected 0 of 3,395` in `score-main-30` | supported |
+| Verifies every output; Repaired only after the structural checks | `js/core/verify.js`, `pipeline.js`; `Repaired outputs rejected 0 of 3,395` in `score-main-32` | supported |
 | The original file is never changed | The app reads the file and writes new downloads; no write path to the input | supported by design, no test of its own |
 | No file contents are stored; only the theme is in localStorage | `tests/storage.test.mjs` (added 2026-12-12: no `localStorage`, `sessionStorage` or `indexedDB` outside the two theme files, and their keys are the theme key); the service worker caches the app's own files only (`tests/offline.test.mjs`) | supported |
-| 0 false alarms on 318 healthy files | `score-main-30` | supported |
-| 0 of 3,395 Repaired outputs rejected by a judge (19 more fail like their original) | `score-main-30` | supported |
-| 209 of 6,379 Partially repaired main files rejected; 4,930 second files accepted (49 with errors their source has too) | `score-main-30` | supported |
-| 0 of 588 cases that differ between Chromium, Firefox and WebKit | `score-main-30` `browsers.txt` | supported (engines, not Safari) |
-| 0 of 1,226 salvaged older files rejected | `score-main-30` | supported |
-| 909 of 954 `crlf` cases Repaired at recall 0.99 or better | `score-main-30` | supported |
+| 0 false alarms on 318 healthy files | `score-main-32` | supported |
+| 0 of 3,395 Repaired outputs rejected by a judge (19 more fail like their original) | `score-main-32` | supported |
+| 209 of 6,379 Partially repaired main files rejected; 4,930 second files accepted (49 with errors their source has too) | `score-main-32` | supported |
+| 0 of 588 cases that differ between Chromium, Firefox and WebKit | `score-main-32` `browsers.txt` | supported (engines, not Safari) |
+| 0 of 1,226 salvaged older files rejected | `score-main-32` | supported |
+| 909 of 954 `crlf` cases Repaired at recall 0.99 or better | `score-main-32` | supported |
 | axe-core 0 violations | `tools/ship/a11y.mjs` (5 runs: start screen and a repaired result in light and dark, and the result at 375 px; confirmed by Ship 2026-12-13), not in CI | **reworded**: the README said "20 states" with no source |
 | A screen reader tried once (Orca) | owner, 2026-12-12 | owner report |
 | Opened in Microsoft Office on Windows, 9 files | owner, 2026-12-06 (`tools/office-kit.mjs`) | owner report |
