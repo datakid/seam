@@ -31,6 +31,12 @@ function holdsText(node) {
   return false;
 }
 
+const TEXT_FREE_PARENTS = new Set(['worksheet']);
+
+function strayText(node) {
+  return node.parent !== null && TEXT_FREE_PARENTS.has(localName(node.parent.name)) && !node.children.some((child) => child.type === 'el');
+}
+
 function namespaceOf(node) {
   const prefix = prefixOf(node.name);
   const wanted = prefix ? `xmlns:${prefix}` : 'xmlns';
@@ -111,7 +117,7 @@ export function pruneTree(table, values, tree) {
           }
           continue;
         }
-        if (holdsText(finding.child)) continue;
+        if (holdsText(finding.child) && !strayText(finding.child)) continue;
         removeNode(finding.child);
         result.removed++;
         progressed = true;

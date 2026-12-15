@@ -86,6 +86,21 @@ test('an element in no namespace that cannot be named is removed when it holds n
   assert.equal(result.removed, 1);
 });
 
+test('a worksheet whose body became one element of a damaged name with junk text gets an empty sheet data instead', () => {
+  const sheet = (inner) => `<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>${inner}</worksheet>`;
+  const { result, text } = prune(sheet('<sheetDaeultf>troocro eodbgroocr=ttoh\uFFFD=;W</sheetDaeultf>'));
+  assert.equal(text, sheet('<sheetData/>'));
+  assert.equal(result.removed, 1);
+  assert.equal(result.filled, 1);
+});
+
+test('text under a worksheet child that can hold it is not touched, and a worksheet with its body is left alone', () => {
+  const keep = `<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>words</t></is></c></row></sheetData></worksheet>`;
+  assert.equal(prune(keep).text, keep);
+  const inner = `<worksheet xmlns="${S}"><sheetData><row r="1"><c r="A1"/><bogusText>keep me</bogusText></row></sheetData></worksheet>`;
+  assert.ok(prune(inner).text.includes('<bogusText>keep me</bogusText>'));
+});
+
 test('a misplaced element that holds text is not moved when no place keeps the text in order', () => {
   const source = `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>a</w:t><w:p><w:r><w:t>b</w:t></w:r></w:p><w:t>c</w:t></w:r></w:p></w:body></w:document>`;
   const { text } = prune(source);
