@@ -1107,6 +1107,17 @@ Measured:
 - Healthy: 300 originals, 7,656 parts, 0 values newly flagged.
 - Ship: `damage-diff` 494 cases, 0 different; `second-pass.mjs` exit 0. Node 646 of 646, Chromium 831 of 831 (the new test fails without the change).
 
+### 2026-12-15, Bytes agent: `c@vm` and pivot `format@dxfId` indexes that point at nothing
+
+Both are `Sem_MissingIndexedElement`: 6 files for `c` (five of them `Pivot3`, whose `xl/metadata.xml` lost its `valueMetadata` blocks while the cells kept `vm="1"` to `vm="116"`) and 4 for the pivot table `format` (`dxfId` past the `dxfs` list of `styles.xml`). Both go into the index scan that already clears style, font and table format references (`scanStyleIndexes` in `js/core/formats/xlsx.js`):
+- `c@vm` and `c@cm` are one-based indexes into `valueMetadata` and `cellMetadata` of the metadata part (the undamaged `Pivot3` has 116 blocks and `vm` up to 116). A value past the block count is removed; with no metadata relationship the count is 0; with a metadata part that cannot be read nothing is touched. New loss finding `XLSX_METADATA_INDEX_CLEARED` (report label, copy text, copy test list).
+- Pivot `format@dxfId` past the `dxfs` count is removed, with the existing `XLSX_STYLE_INDEX_CLEARED`, as `cfRule@dxfId` already is.
+
+Measured, the 69 spreadsheet cases of the 248 rejected set, previous head against the working tree: 11 outputs change, the rest are identical; cells with a `vm` past the metadata 490 → 0, pivot formats past the `dxfs` list 9 → 0; outcomes unchanged. Healthy: 300 originals give the same label and findings, 0 flagged. Ship: `damage-diff` 494 cases, 0 different; `second-pass.mjs` exit 0. Node 646 of 646, Chromium 833 of 833 (the two new tests fail without the change).
+The cost is real but small: a cell that lost its metadata is a plain value afterwards (the loss finding says so); the file keeps every value and formula.
+
+Next: worksheet `row` and `worksheet` structure, slide `sld`, layout `creationId`.
+
 ## 2026-12-14, from Reach: the `astra` merge changes engine behaviour
 
 `v2-reach` carries the owner's `astra` branch (details in `NOTES-FROM-REACH.md`, 2026-12-14). It changes results, so a score run is needed before the README numbers are quoted again: single-bit corrections in XML parts (`ZIP_XML_BIT`, Repaired), a simplified copy tried before text salvage when verification fails (`SIDE_SIMPLIFIED`, Partially repaired), `PPTX_LAYOUT_RELINKED` is now a loss, the verifier lists XML parts over the limit and fails a package whose relationships or content types part is over it (this is the cause behind issue 11), and the repaired sentence is no longer "Repaired N structural problems". README lines I added: three bullets under What it does, the sample button under Run it, and the attribute-bit limit under Known limits.

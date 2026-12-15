@@ -301,11 +301,31 @@ const TABLE_FORMAT_RULES = [
   ['table', 'totalsRowBorderDxfId']
 ];
 
+const PIVOT_FORMAT_RULES = [['format', 'dxfId']];
+
+const VALUE_METADATA_RULES = [['c', 'vm']];
+
+const CELL_METADATA_RULES = [['c', 'cm']];
+
 const XF_RULES = [
   ['fontId', 'fonts'],
   ['fillId', 'fills'],
   ['borderId', 'borders']
 ];
+
+function metadataLimits(ctx, rels) {
+  const rel = rels.find((r) => r.type.endsWith('/sheetMetadata') && !r.external);
+  if (!rel) return { value: 0, cell: 0 };
+  const path = ctx.index.canonical(resolveTarget(ctx.main, rel.target));
+  const tree = getTree(ctx, path);
+  const root = tree ? documentElement(tree) : null;
+  if (!root) return { value: null, cell: null };
+  const size = (list) => {
+    const node = elementChildren(root, list)[0];
+    return node ? elementChildren(node, 'bk').length : 0;
+  };
+  return { value: size('valueMetadata'), cell: size('cellMetadata') };
+}
 
 function styleLimits(ctx, rels) {
   const stylesRel = rels.find((r) => r.type.endsWith('/styles') && !r.external);
@@ -316,9 +336,12 @@ function styleLimits(ctx, rels) {
     const node = root ? elementChildren(root, list)[0] : null;
     return node ? elementChildren(node, child).length : null;
   };
+  const metadata = metadataLimits(ctx, rels);
   return {
     path,
     root,
+    valueMetadata: metadata.value,
+    cellMetadata: metadata.cell,
     cellXfs: size('cellXfs', 'xf') || 0,
     dxfs: size('dxfs', 'dxf') || 0,
     fonts: size('fonts', 'font'),
@@ -385,13 +408,19 @@ function scanStyleIndexes(ctx, rels, apply) {
   for (const name of ctx.parts.keys()) {
     const sheet = /(^|\/)worksheets\/[^/]+\.xml$/i.test(name);
     const table = /(^|\/)tables\/[^/]+\.xml$/i.test(name);
-    if (!sheet && !table) continue;
+    const pivot = /(^|\/)pivotTables\/[^/]+\.xml$/i.test(name);
+    if (!sheet && !table && !pivot) continue;
     const part = ctx.parts.get(name);
     if (typeof part.text !== 'string') continue;
     let text = part.text;
     let styles = 0;
     let formats = 0;
-    if (sheet) {
+    let metadata = 0;
+    if (pivot) {
+      const cleared = clearAttributes(text, PIVOT_FORMAT_RULES, limits.dxfs);
+      formats = cleared.cleared;
+      text = cleared.edited;
+    } else if (sheet) {
       const cells = clearAttributes(text, SHEET_STYLE_RULES, limits.cellXfs);
       const conditional = clearAttributes(cells.edited, SHEET_FORMAT_RULES, limits.dxfs);
       styles = cells.cleared;
@@ -400,16 +429,23 @@ function scanStyleIndexes(ctx, rels, apply) {
       const phonetic = removePhoneticFonts(text, limits.fonts !== null ? limits.fonts : 0);
       formats += phonetic.removed;
       text = phonetic.edited;
+      for (const [rules, count] of [[VALUE_METADATA_RULES, limits.valueMetadata], [CELL_METADATA_RULES, limits.cellMetadata]]) {
+        if (count === null) continue;
+        const cleared = clearAttributes(text, rules, count + 1);
+        metadata += cleared.cleared;
+        text = cleared.edited;
+      }
     } else {
       const columns = clearAttributes(text, TABLE_FORMAT_RULES, limits.dxfs);
       formats = columns.cleared;
       text = columns.edited;
     }
-    total += styles + formats;
-    if (!apply || styles + formats === 0) continue;
+    total += styles + formats + metadata;
+    if (!apply || styles + formats + metadata === 0) continue;
     setText(ctx, name, text);
     if (styles > 0) addFinding(ctx, 'XLSX_STYLE_CLEARED', name, { n: styles });
     if (formats > 0) addFinding(ctx, 'XLSX_STYLE_INDEX_CLEARED', name, { n: formats });
+    if (metadata > 0) addFinding(ctx, 'XLSX_METADATA_INDEX_CLEARED', name, { n: metadata });
   }
   return total;
 }
