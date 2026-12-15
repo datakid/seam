@@ -441,3 +441,7 @@ All ten slowest cases and the six heaviest of `score-main-30` are `poi-LIBRE_OFF
 - Words the original holds but the library does not read in that place (text boxes, SmartArt, pivot caches, content controls) are not counted as invented: 363 in Partial and 542 in Salvaged outputs, and they show that salvage moves such text into plain paragraphs and cells.
 
 The rest of the 209 rejected main files (J1 to J5) is unchanged by this audit.
+
+### 2026-12-14, main agent: `score-main-31` measured, what is left of J1 to J6
+
+Partially repaired main files rejected by a judge: 173 of 6,379 (209 in `score-main-30`). The pivot cache and chartsheet clusters are empty. Left, by files (`python3 tools/ship/rejected-clusters.py score-main-31` for the case ids): SmartArt `pt` 7 and `cxn` 3 (`/ppt/diagrams/dataN.xml`), `docProps/app.xml` `i1` 7, worksheet `c` 6 and `row` 3, pivot table `format` 4, `word/styles.xml` `color` 4, `word/settings.xml` `docId` 4 and `footnote` 3 and the whole element 3, slide `sld` 3, slide layout `creationId` 3. J6 asks for 150 or fewer: the first four of these clusters and `app.xml` give 25. `score-main-32` (astra included) is running on `0738108`.
