@@ -90,6 +90,37 @@ test('xlsx rules: a pivot table whose cache is gone is removed with its relation
   assert(removed && removed.data.n === 1, 'one pivot table reported');
 });
 
+function withBrokenMetadata() {
+  let entries = withOrphanPivot();
+  entries.push(['xl/pivotCache/pivotCacheDefinition1.xml', `${DECL}<pivotCacheDefinition xmlns="${S}"/>`]);
+  entries = edit(entries, '[Content_Types].xml', (t) => t.replace('</Types>', `<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="${SML}pivotCacheDefinition+xml"/><Override PartName="/xl/metadata.xml" ContentType="${SML}sheetMetadata+xml"/></Types>`));
+  entries = edit(entries, 'xl/pivotTables/pivotTable1.xml', (t) => t.replace('cacheId="1"/>', 'cacheId="1"><formats count="2"><format action="formatting" dxfId="5"><pivotArea/></format><format action="formatting"><pivotArea/></format></formats></pivotTableDefinition>'));
+  entries = edit(entries, 'xl/_rels/workbook.xml.rels', (t) => t.replace('</Relationships>', `<Relationship Id="rId8" Type="${R}/sheetMetadata" Target="metadata.xml"/></Relationships>`));
+  entries.push(['xl/metadata.xml', `${DECL}<metadata xmlns="${S}"><valueMetadata count="2"><bk><rc t="1" v="0"/></bk><bk><rc t="1" v="1"/></bk></valueMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`]);
+  return edit(entries, 'xl/worksheets/sheet1.xml', (t) => t.replace('<c r="A2"><v>10</v></c>', '<c r="A2" vm="2" cm="1"><v>10</v></c>').replace('<c r="B2"><v>20</v></c>', '<c r="B2" vm="3" cm="2"><v>20</v></c>'));
+}
+
+test('xlsx rules: cell metadata indexes past the metadata part and pivot formats past the format list are cleared, the ones inside are kept', async () => {
+  const result = await run('book.xlsx', pack(withBrokenMetadata()));
+  const out = files(result);
+  assert(out['xl/worksheets/sheet1.xml'].includes('<c r="A2" vm="2" cm="1">'), 'indexes inside the lists kept');
+  assert(out['xl/worksheets/sheet1.xml'].includes('<c r="B2"><v>20</v></c>'), 'indexes past the lists removed');
+  assert(!out['xl/pivotTables/pivotTable1.xml'].includes('dxfId'), 'pivot format reference removed');
+  const metadata = result.findings.filter((f) => f.code === 'XLSX_METADATA_INDEX_CLEARED');
+  assert(metadata.length === 1 && metadata[0].data.n === 2 && metadata[0].part === 'xl/worksheets/sheet1.xml', JSON.stringify(metadata));
+  const formats = result.findings.filter((f) => f.code === 'XLSX_STYLE_INDEX_CLEARED' && f.part === 'xl/pivotTables/pivotTable1.xml');
+  assert(formats.length === 1 && formats[0].data.n === 1, 'one pivot format reported');
+  const second = await run('book.xlsx', new Uint8Array(result.output.bytes));
+  eq(second.outcome, 'noProblems');
+});
+
+test('xlsx rules: a cell metadata index is cleared when the workbook has no metadata part at all', async () => {
+  const entries = withDanglingRelationship(edit(xlsxEntries(), 'xl/worksheets/sheet1.xml', (t) => t.replace('<c r="A2"><v>10</v></c>', '<c r="A2" vm="1"><v>10</v></c>')));
+  const result = await run('book.xlsx', pack(entries));
+  assert(files(result)['xl/worksheets/sheet1.xml'].includes('<c r="A2"><v>10</v></c>'), 'index removed');
+  assert(result.findings.some((f) => f.code === 'XLSX_METADATA_INDEX_CLEARED'), 'reported');
+});
+
 test('xlsx rules: a pivot table with its cache present is kept', async () => {
   let entries = withOrphanPivot();
   entries.push(['xl/pivotCache/pivotCacheDefinition1.xml', `${DECL}<pivotCacheDefinition xmlns="${S}"/>`]);
