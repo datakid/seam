@@ -515,3 +515,11 @@ What is on `v2` and not on `main` (27 commits, 9 code files, `git diff origin/ma
 
 Each was re-checked on the head before closing, and the comment says how: 9 (three unreadable older files get accurate sentences; `4b097dc`), 11 (`verifyPackage` on the 65 MB part returns `ok: false` and no longer throws; the pipeline says the file was not checked), 12 (`legacy-reader-audit.mjs --ext=xls`, losttail, padzero and zero4096: no read keeps under half its words without a finding; `97ed62a`), 13 (`37625.ppt` 0.992, `bug58144` 1.000; `datetime.ppt` stays different because auto-updating dates have no stored text; `0738108`). No issue is open. `HANDOVER-REACH.md` now has the state of 2026-12-15, where it said 2026-12-09.
 
+
+### 2026-12-16: J17 done (partially repaired outputs the libraries cannot open)
+
+Re-run of `tools/ship/ooxml-reader-audit.py` on the whole set (194 files, 2 seeds, 4,462 reads, 0 threw): Partially repaired outputs that python-docx, openpyxl or python-pptx fail on went from 17 of 2,421 to 2. Repaired (632 outputs) and Salvaged (123) had 0 failures before and after.
+
+The 17 fell into five groups: cell or row address with stray characters (12 outputs, 12 files: `A34 s=`, `M8g`, `C1t=`, `A56.`), a number cell with text in it (1), an unreadable date in `docProps/core.xml` (2), a namespace address with spaces or markup (2), and two slides with a shape that has no geometry (2, left). Fixes and codes are in `NOTES-FOR-BYTES.md` and on the J17 row. Each of the four fixes has a test that fails on the old code (`tests/xlsx-cell-refs.test.mjs`, `tests/core-dates.test.mjs`, `tests/ns-declarations.test.mjs`).
+
+Checks on the final code: Node 668, Chromium 835, healthy labels 296/4 and 0 different, `second-pass` 0, `odf-audit` bad 4, `.doc`, `.ppt`, `.xls` and compound-file checks clean. The first healthy-label run caught a mistake of mine: `poi-style-alternate-content` has dates without a zone and was labelled Repaired; they now count as valid.
