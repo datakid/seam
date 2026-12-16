@@ -1,6 +1,6 @@
 # Seam scoreboard
 
-Run `score-main-32-44` on 2026-12-14, commit 0738108. Browser: 159.0.8154.6. LibreOffice: LibreOffice 24.2.7.2 420(Build:2).
+Run `score-main-33-45` on 2026-12-16, commit 60ccb76. Browser: 159.0.8154.6. LibreOffice: LibreOffice 24.2.7.2 420(Build:2).
 Healthy files: 318. Damaged cases: 12402.
 
 ## 1. Healthy files: false alarms
@@ -61,8 +61,8 @@ Per tier of the output Seam produced: how many outputs, how many each judge acce
 | Tier | Meaning | Outputs | LibreOffice loads | Open XML SDK opens | SDK median errors |
 |---|---|---|---|---|---|
 | 0 | Fails structural checks | 0 | n/a | n/a | n/a |
-| 1 | Structural checks | 1529 | 1497/1499 | 1526/1529 | 2 |
-| 2 | Structural and content checks | 8539 | 8467/8470 | 8483/8539 | 0 |
+| 1 | Structural checks | 1527 | 1495/1497 | 1524/1527 | 2 |
+| 2 | Structural and content checks | 8541 | 8469/8472 | 8485/8541 | 0 |
 
 ## 2c. Open XML SDK messages by element
 
@@ -75,7 +75,7 @@ Counted over the first 40 messages the SDK reported for each output. Element is 
 | style | 1377 | 90 | Sch_UnexpectedElementContentExpectingComplex | docx 1263, xlsx 78, pptx 36 |
 | pPr | 1219 | 203 | Sch_UnexpectedElementContentExpectingComplex | docx 1125, pptx 5, xlsx 89 |
 | xf | 990 | 27 | Sch_UndeclaredAttribute | xlsx 952, docx 38 |
-| color | 841 | 46 | Sch_AttributeValueDataTypeDetailed | xlsx 657, pptx 82, docx 102 |
+| color | 741 | 39 | Sch_AttributeValueDataTypeDetailed | xlsx 657, pptx 82, docx 2 |
 | pageSetup | 645 | 281 | Sem_AttributeValueDataTypeDetailed | xlsx 570, docx 37, pptx 38 |
 | scrgbClr | 630 | 35 | Sch_AttributeValueDataTypeDetailed | docx 612, xlsx 18 |
 | tcPr | 628 | 34 | Sch_UnexpectedElementContentExpectingComplex | docx 608, xlsx 19, pptx 1 |
@@ -83,7 +83,6 @@ Counted over the first 40 messages the SDK reported for each output. Element is 
 | settings | 576 | 576 | Sch_InvalidElementContentExpectingComplex | docx 533, pptx 18, xlsx 25 |
 | duotone | 404 | 101 | Sch_UndeclaredAttribute | pptx 120, docx 264, xlsx 20 |
 | xmlColumnPr | 377 | 24 | Sem_MissingReferenceElement | xlsx 377 |
-| c | 265 | 9 | Sem_MissingIndexedElement | xlsx 265 |
 | pgMar | 245 | 35 | Sch_AttributeValueDataTypeDetailed | docx 238, xlsx 7 |
 | axId | 212 | 53 | Sch_AttributeValueDataTypeDetailed | pptx 192, docx 12, xlsx 8 |
 | spcPct | 210 | 35 | Sch_AttributeValueDataTypeDetailed | docx 204, xlsx 6 |
@@ -95,6 +94,7 @@ Counted over the first 40 messages the SDK reported for each output. Element is 
 | crossAx | 106 | 53 | Sch_AttributeValueDataTypeDetailed | pptx 96, docx 6, xlsx 4 |
 | sdtPr | 93 | 31 | Sch_InvalidElementContentExpectingComplex | docx 84, pptx 9 |
 | pPrChange | 91 | 59 | Sch_IncompleteContentExpectingComplex | docx 85, pptx 2, xlsx 4 |
+| row | 87 | 24 | Sem_AttributeValueDataTypeDetailed | xlsx 79, docx 4, pptx 4 |
 
 ## 2d. Phase exit gates
 
@@ -131,7 +131,7 @@ Phase C: Repaired outputs that every judge accepts, by family, and the median Op
 |---|---|---|---|---|---|
 | docx | 1145 | 1145 | 100% | 2636 | 0 |
 | pptx | 1116 | 1116 | 100% | 3179 | 0 |
-| xlsx | 1133 | 1133 | 100% | 2668 | 0 |
+| xlsx | 1133 | 1133 | 100% | 2670 | 0 |
 
 ## 3. Over-labels
 
@@ -161,13 +161,13 @@ Outputs labelled Repaired that the Open XML SDK cannot open, with the same messa
 | poi-58760__insert__2 | insert | poi-58760 | ZIP_PREFIX_DATA |
 | poi-52348__concat__2 | concat | poi-58760 | ZIP_PREFIX_DATA |
 
-Outputs labelled Partially repaired that a judge rejects (tracked, not gated): 147.
+Outputs labelled Partially repaired that a judge rejects (tracked, not gated): 121.
 
 ## 3b. Second offer for Partial results
 
 Partial results: 6381. With a second, clean text file offered: 4934. Judged: 4934; accepted by every judge that ran: 4933, of which 58 carry Open XML SDK errors that their source file has as well, and no more.
 
-Partial results whose main file a judge rejects and that have a second file: 116. Of those, the second file is accepted: 115; rejected too: 1.
+Partial results whose main file a judge rejects and that have a second file: 98. Of those, the second file is accepted: 97; rejected too: 1.
 
 Median text recall, main file 1, second file 1; second file at least as complete as the main file: 4612 of 4934. Tracked, not gated.
 
@@ -179,7 +179,7 @@ Second files a judge rejects: 1.
 
 ## 3c. Phase E: OpenDocument and older binary files
 
-Cases: 1444. Labels: doc:salvaged 425, doc:unrecoverable 62, ppt:salvaged 159, ppt:unrecoverable 61, xls:salvaged 644, xls:unrecoverable 93.
+Cases: 1444. Labels: doc:salvaged 426, doc:unrecoverable 61, ppt:salvaged 163, ppt:unrecoverable 57, xls:salvaged 644, xls:unrecoverable 93.
 
 | Kind | Cases | Healthy | Median text recall |
 |---|---|---|---|
@@ -189,11 +189,11 @@ Cases: 1444. Labels: doc:salvaged 425, doc:unrecoverable 62, ppt:salvaged 159, p
 
 OpenDocument: healthy false alarms 0 of 0 (gate 0); Repaired outputs LibreOffice rejects 0 of 0 (gate 0); Partially repaired outputs LibreOffice rejects 0 (tracked, not gated).
 
-Older binary files: salvaged outputs 1228, judged 1228; salvaged outputs a judge rejects 0 (gate 0).
+Older binary files: salvaged outputs 1233, judged 1233; salvaged outputs a judge rejects 0 (gate 0).
 
 ## 4. Time and memory
 
-Median 78 ms, 95th percentile 394 ms, slowest 20842 ms. Highest heap growth 1461.1 MB. Method: js-heap-sampled (Chromium performance.memory, sampled at stage boundaries).
+Median 73 ms, 95th percentile 367 ms, slowest 20732 ms. Highest heap growth 1387.5 MB. Method: js-heap-sampled (Chromium performance.memory, sampled at stage boundaries).
 
 ## 5. Browsers
 

@@ -520,3 +520,9 @@ Local gate on `60ccb76` before the run: node 649 of 649, Chromium 835 of 835, 30
 Gain, as the Bytes request expected: Partially repaired main files a judge rejects **121** (147 in `score-main-32`, 173 in `-31`, 530 in `-23`); of the Partial results whose main file is rejected and that have a second file, 98 (116 before), the second file accepted for 97. Time and memory: median 73 ms, p95 367 ms, highest heap growth 1,387 MB (1,402 in `-31`), slowest 20.7 s.
 
 Merge point: `dd485ca` (one docs commit after the scored `60ccb76`; `git diff --quiet 60ccb76 dd485ca -- js vendor index.html sw.js css brand` is true), and `main` (`c06913f`) is an ancestor, a plain fast-forward. The owner decides; nobody pushes `main` without the owner's word naming the commit.
+
+## 2026-12-16, Ship agent: the last open item done, README and scoreboard carry `score-main-33`
+
+`main` was already at `dd485ca` when the owner's word to push it arrived (somebody had fast-forwarded it; `unit` on `main` and both Vercel statuses green). Ship then updated `README.md` (the run and commit, 1,233 salvaged older outputs, 98 and 97 for the second file, 121 Partially repaired main files still rejected, heap 1.39 GB) and the committed `results/SCOREBOARD.md` from the `score-main-33` release asset, checked against a diff of the two scoreboards: every other figure in the README sentence is unchanged. Node suite 668 of 668. Docs only; the code on `main` is the scored code of `60ccb76`.
+
+Nothing is open. Safari and Office for Mac stay closed as never run.
