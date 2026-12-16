@@ -59,12 +59,13 @@ export function prefixOf(name) {
   return at === -1 ? '' : name.slice(0, at);
 }
 
-function parseStartTag(text, i) {
+function parseStartTag(text, i, collect) {
   const n = text.length;
   let j = i + 1;
   while (j < n && !isWs(text[j]) && text[j] !== '/' && text[j] !== '>') j++;
   const name = text.slice(i + 1, j);
-  const attrs = [];
+  const attrs = collect ? [] : null;
+  const names = collect ? null : [];
   let seen = null;
   let dup = 0;
   let quoted = 0;
@@ -98,28 +99,31 @@ function parseStartTag(text, i) {
     j++;
     while (j < n && isWs(text[j])) j++;
     if (j >= n) return { eof: true };
-    let value;
+    let value = null;
     const q = text[j];
     if (q === '"' || q === "'") {
       const close = text.indexOf(q, j + 1);
       if (close === -1) return { eof: true };
-      value = text.slice(j + 1, close);
+      if (collect) value = text.slice(j + 1, close);
       j = close + 1;
     } else {
       let m = j;
       while (m < n && !isWs(text[m]) && text[m] !== '>' && !(text[m] === '/' && text[m + 1] === '>')) m++;
-      value = text.slice(j, m);
+      if (collect) value = text.slice(j, m);
       j = m;
       quoted++;
     }
-    if (value.indexOf('<') !== -1 || value.indexOf('"') !== -1) value = value.replace(/</g, '&lt;').replace(/"/g, '&quot;');
-    if (seen === null && attrs.length >= 16) seen = new Set(attrs.map((pair) => pair[0]));
-    if (seen === null ? hasAttr(attrs, attrName) : seen.has(attrName)) {
+    if (collect && (value.indexOf('<') !== -1 || value.indexOf('"') !== -1)) value = value.replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const count = collect ? attrs.length : names.length;
+    if (seen === null && count >= 16) seen = new Set(collect ? attrs.map((pair) => pair[0]) : names);
+    const repeated = seen !== null ? seen.has(attrName) : collect ? hasAttr(attrs, attrName) : names.includes(attrName);
+    if (repeated) {
       dup++;
       continue;
     }
     if (seen !== null) seen.add(attrName);
-    attrs.push([attrName, value]);
+    if (collect) attrs.push([attrName, value]);
+    else names.push(attrName);
   }
 }
 
@@ -160,9 +164,19 @@ export function scan(text, collect = true) {
   };
   let ended = false;
 
+  function closeTop() {
+    const name = popOpen();
+    emitted++;
+    if (collect) tokens.push({ t: 'close', name });
+  }
+
   function openText(raw) {
     if (raw === '') return;
-    const last = collect ? tokens[tokens.length - 1] : null;
+    if (!collect) {
+      emitted++;
+      return;
+    }
+    const last = tokens[tokens.length - 1];
     if (last && last.t === 'text') last.raw += raw;
     else push({ t: 'text', raw });
   }
@@ -283,10 +297,10 @@ export function scan(text, collect = true) {
         continue;
       }
       while (stack.length - 1 > at) {
-        push({ t: 'close', name: popOpen() });
+        closeTop();
         stats.autoClosed++;
       }
-      push({ t: 'close', name: popOpen() });
+      closeTop();
       if (stack.length === 0) {
         if (!onlyTrivia(text, i)) stats.trailingContent = 1;
         i = n;
@@ -295,7 +309,7 @@ export function scan(text, collect = true) {
     }
 
     if (isNameStart(text[i + 1])) {
-      const tag = parseStartTag(text, i);
+      const tag = parseStartTag(text, i, collect);
       if (tag.eof) {
         cut = i;
         i = n;
@@ -310,7 +324,8 @@ export function scan(text, collect = true) {
       stats.dupAttrs += tag.found.dupAttrs;
       stats.quotedAttrs += tag.found.quotedAttrs;
       stats.droppedAttrs += tag.found.droppedAttrs;
-      push({ t: 'open', name: tag.name, attrs: tag.attrs, self: tag.self });
+      if (collect) tokens.push({ t: 'open', name: tag.name, attrs: tag.attrs, self: tag.self });
+      emitted++;
       rootSeen = true;
       if (!tag.self) pushOpen(tag.name);
       else if (stack.length === 0) {
@@ -331,7 +346,7 @@ export function scan(text, collect = true) {
 
   watch();
   const unclosed = stack.length;
-  while (stack.length > 0) push({ t: 'close', name: popOpen() });
+  while (stack.length > 0) closeTop();
 
   return {
     tokens,

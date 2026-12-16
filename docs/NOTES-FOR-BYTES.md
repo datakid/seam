@@ -457,3 +457,13 @@ All edits are additive, each has a test that fails on the old code, and every ga
 Not fixed, and why: two slides where the cut closed a `p:sp` whose `spPr` has no geometry (`libreoffice-group-shadow` dropblock 1, `poi-ececapstonespring2012` bitflip 0). The XML is schema valid; python-pptx raises `NotImplementedError` only when `shape_type` is read. A rectangle added there would be invented content.
 
 The 9 of 1,536 Word reads with markup-like words (J18) are unchanged and still yours.
+
+### 2026-12-16, Reach: J16 partly done (speed and memory of the big sheet case), edits in your files
+
+Same output, measured: `scan` old against new on 17,880 corpus parts (healthy and five damage kinds, collecting and not) 0 differences; `repairNamespaces` old against new on 8,244 parts 0; `damage-diff` 975 cases 0 different, 0 labels, 0 second-pass failures; Node 668, Chromium 835, healthy labels 296/4, `second-pass` 0, `odf-audit` bad 4.
+
+- `js/core/xml-repair.js`: `parseStartTag(text, i, collect)` and `scan(text, false)` skip attribute pairs, token objects and text slices when nobody reads them (`looksWellFormed` is called 7 times on the 18 MB sheet of the worst case). The statistics are counted the same way; `closeTop` replaces the three `push({ t: 'close' })` calls.
+- `js/core/ns-repair.js`: `repairNamespaces` finds the tags that hold `xmlns` with `indexOf` instead of calling a function for every tag of the part.
+- `js/core/pipeline.js`: `ctx.trees.clear()` after the package stage is flushed (`getTree` parses again if a later stage asks, which only the second candidate does for small parts).
+
+Result: 22.9 s and 2.19 GB RSS to 18.2 s and 1.73 GB on `poi-LIBRE_OFFICE-116306-0` bitflip 0. The row's target (12 s, 700 MB) is not met; the live heap peaks at 744 MB inside the package stage, which is the trees. Where to go next is on the J16 row.
