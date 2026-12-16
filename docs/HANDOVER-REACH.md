@@ -1,6 +1,6 @@
 # Handover: the Reach agent
 
-State as of 2026-12-15: `main` (`c06913f`, deployed) is the final merge with the owner's `astra` branch, scored as `score-main-32`. `v2` is ahead of it by about 30 commits, all gated and green on CI and none scored: Reach's J19 fixes (a `.ppt` that holds an embedded workbook, `.doc` form lines), the evidence grid and footer spacing, Bytes' value fitting, and the docs. Whether they ship is the owner's call, with a score tag of its own. No issue is open on GitHub (9, 10, 11, 12 and 13 are closed, each with its fix and a re-check in the comment). Read `docs/HANDOVER.md` first.
+State as of 2026-12-16: `main` holds the scored code of `score-main-33` (`dd485ca`, plus Ship's docs and a revert of J17, `e1029c5`). `v2` is ahead of it by two unscored code commits of Reach: J17 (`fb6041c`: cell and row addresses, number cells, core dates, namespace values; 17 of 2,421 Partially repaired outputs the libraries could not open, now 2) and J16 in part (`40c447d`, `c652ea9`: the big sheet case 18.7 s and 1,982 MB to 14 s and 1,290 MB in Chromium, same output). To ship them: revert the revert on `main` first, run a score tag, and let Ship check that the diff of `js tests tools vendor index.html sw.js css brand` against the scored commit is what is meant. No issue is open on GitHub. Open on the board: J3 and J4 (need the Open XML SDK judge of a score run; not reproducible here), J16 (12 s and 700 MB not fully met), J18 (Bytes' call), J27 (Main's call). Read `docs/HANDOVER.md` first.
 
 ## Role and files
 
