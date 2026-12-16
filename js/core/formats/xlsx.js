@@ -43,134 +43,50 @@ function countInvalidSharedRefs(text, total) {
   return bad;
 }
 
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
-
-function valueRange(tokens, from) {
-  let depth = 1;
-  let vOpen = -1;
-  let vClose = -1;
-  let vSelf = -1;
-  for (let j = from + 1; j < tokens.length && depth > 0; j++) {
-    const u = tokens[j];
-    if (u.t === 'open' && !u.self) {
-      depth++;
-      if (depth === 2 && localName(u.name) === 'v') vOpen = j;
-    } else if (u.t === 'open' && u.self) {
-      if (depth === 1 && localName(u.name) === 'v') vSelf = j;
-    } else if (u.t === 'close') {
-      depth--;
-      if (depth === 1 && vOpen !== -1 && vClose === -1 && localName(u.name) === 'v') vClose = j;
-    }
-  }
-  return { vOpen, vClose, vSelf };
-}
-
-function valueText(tokens, vOpen, vClose) {
-  let value = '';
-  for (let k = vOpen + 1; k < vClose; k++) if (tokens[k].t === 'text') value += tokens[k].raw;
-  return decodeEntities(value).trim();
-}
-
-const MAX_COLUMN = 16384;
-const MAX_ROW = 1048576;
-
-function columnNumber(letters) {
-  let n = 0;
-  for (const ch of letters.toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64;
-  return n;
-}
-
-function hasInvalidReferences(text) {
-  return /\sr="(?![A-Z]{1,3}[0-9]+")(?![0-9]+")/.test(text);
-}
-
-function fitReference(token, local, position, result) {
-  const index = token.attrs.findIndex((a) => a[0] === 'r');
-  const isRow = local === 'row';
-  if (isRow) position.col = 0;
-  if (index === -1) {
-    if (isRow) position.row++;
-    else position.col++;
-    return;
-  }
-  const raw = decodeEntities(token.attrs[index][1]);
-  if (isRow) {
-    if (/^[0-9]+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= MAX_ROW) {
-      position.row = Number(raw);
-      return;
-    }
-    const lead = /^[0-9]+/.exec(raw);
-    if (lead && Number(lead[0]) > position.row && Number(lead[0]) <= MAX_ROW) {
-      token.attrs[index][1] = lead[0];
-      position.row = Number(lead[0]);
-      result.refsFitted++;
-    } else {
-      token.attrs.splice(index, 1);
-      position.row++;
-      result.refsDropped++;
-    }
-    return;
-  }
-  const whole = /^([A-Z]{1,3})([0-9]+)$/.exec(raw);
-  if (whole && columnNumber(whole[1]) <= MAX_COLUMN && Number(whole[2]) >= 1 && Number(whole[2]) <= MAX_ROW) {
-    position.col = columnNumber(whole[1]);
-    return;
-  }
-  const lead = /^([A-Za-z]{1,3})([0-9]+)/.exec(raw);
-  if (lead) {
-    const column = columnNumber(lead[1]);
-    const row = Number(lead[2]);
-    if (column <= MAX_COLUMN && column > position.col && (position.row === 0 || row === position.row)) {
-      token.attrs[index][1] = `${lead[1].toUpperCase()}${lead[2]}`;
-      position.col = column;
-      result.refsFitted++;
-      return;
-    }
-  }
-  token.attrs.splice(index, 1);
-  position.col++;
-  result.refsDropped++;
-}
-
 function editSheet(tokens, total, defined, prefixes, removeDimension) {
   const skip = new Uint8Array(tokens.length);
-  const result = { cleared: 0, drawings: 0, dimension: false, refsFitted: 0, refsDropped: 0, values: 0 };
-  const position = { row: 0, col: 0 };
+  const result = { cleared: 0, drawings: 0, dimension: false };
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.t !== 'open') continue;
     const local = localName(t.name);
-    if (local === 'row' || local === 'c') fitReference(t, local, position, result);
     if (local === 'c' && !t.self) {
       const typeAttr = t.attrs.find((a) => a[0] === 't');
-      const type = typeAttr ? decodeEntities(typeAttr[1]) : 'n';
-      if (type === 's' || type === 'n') {
-        const { vOpen, vClose, vSelf } = valueRange(tokens, i);
+      if (typeAttr && decodeEntities(typeAttr[1]) === 's') {
+        let depth = 1;
+        let vOpen = -1;
+        let vClose = -1;
+        let vSelf = -1;
+        for (let j = i + 1; j < tokens.length && depth > 0; j++) {
+          const u = tokens[j];
+          if (u.t === 'open' && !u.self) {
+            depth++;
+            if (depth === 2 && localName(u.name) === 'v') vOpen = j;
+          } else if (u.t === 'open' && u.self) {
+            if (depth === 1 && localName(u.name) === 'v') vSelf = j;
+          } else if (u.t === 'close') {
+            depth--;
+            if (depth === 1 && vOpen !== -1 && vClose === -1 && localName(u.name) === 'v') vClose = j;
+          }
+        }
         let invalid = false;
-        if (type === 's') {
-          if (vSelf !== -1) {
-            invalid = true;
-            skip[vSelf] = 1;
-          } else if (vOpen !== -1 && vClose !== -1) {
-            const value = valueText(tokens, vOpen, vClose);
-            if (!/^\d+$/.test(value) || Number(value) >= total) {
-              invalid = true;
-              for (let k = vOpen; k <= vClose; k++) skip[k] = 1;
-            }
-          } else {
-            invalid = true;
-          }
-          if (invalid) {
-            t.attrs = t.attrs.filter((a) => a[0] !== 't');
-            result.cleared++;
-          }
+        if (vSelf !== -1) {
+          invalid = true;
+          skip[vSelf] = 1;
         } else if (vOpen !== -1 && vClose !== -1) {
-          const nested = tokens.slice(vOpen + 1, vClose).some((u) => u.t === 'open');
-          const value = valueText(tokens, vOpen, vClose);
-          if (nested || (value !== '' && !NUMBER.test(value))) {
+          let value = '';
+          for (let k = vOpen + 1; k < vClose; k++) if (tokens[k].t === 'text') value += tokens[k].raw;
+          value = decodeEntities(value).trim();
+          if (!/^\d+$/.test(value) || Number(value) >= total) {
+            invalid = true;
             for (let k = vOpen; k <= vClose; k++) skip[k] = 1;
-            result.values++;
           }
+        } else {
+          invalid = true;
+        }
+        if (invalid) {
+          t.attrs = t.attrs.filter((a) => a[0] !== 't');
+          result.cleared++;
         }
       }
     } else if (local === 'dimension' && removeDimension) {
@@ -308,24 +224,20 @@ export function applyXlsx(ctx) {
     const text = part.text;
     if (typeof text !== 'string') continue;
     const bad = text.includes('t="s"') ? countInvalidSharedRefs(text, total) : 0;
-    const badRefs = hasInvalidReferences(text);
     const repaired = part.repairedXml || part.state === 'partial' || part.state === 'crcMismatch';
     const removeDimension = repaired || bad > 0;
     const hasDimension = text.includes('dimension');
     const hasDrawing = /<(?:[A-Za-z0-9]+:)?(?:legacyD|d)rawing[\s/>]/.test(text);
-    if (bad === 0 && !badRefs && !hasDrawing && !(removeDimension && hasDimension)) continue;
+    if (bad === 0 && !hasDrawing && !(removeDimension && hasDimension)) continue;
     const scanned = scan(text);
     const sheetRoot = scanned.tokens.find((t) => t.t === 'open');
     const sheetPrefixes = relPrefixSet(sheetRoot ? { attrs: sheetRoot.attrs } : null);
     const defined = definedRelIds(ctx, entry.path);
     const edit = editSheet(scanned.tokens, total, defined, sheetPrefixes, removeDimension);
-    if (edit.cleared === 0 && edit.drawings === 0 && !edit.dimension && edit.refsFitted === 0 && edit.refsDropped === 0 && edit.values === 0) continue;
+    if (edit.cleared === 0 && edit.drawings === 0 && !edit.dimension) continue;
     setText(ctx, entry.path, serializeTokens(edit.tokens));
     if (edit.cleared > 0) addFinding(ctx, 'XLSX_CELL_CLEARED', entry.path, { n: edit.cleared });
     if (edit.drawings > 0) addFinding(ctx, 'XLSX_DRAWING_REMOVED', entry.path, { n: edit.drawings });
-    if (edit.refsFitted > 0) addFinding(ctx, 'XLSX_CELL_REF_FITTED', entry.path, { n: edit.refsFitted });
-    if (edit.refsDropped > 0) addFinding(ctx, 'XLSX_CELL_REF_DROPPED', entry.path, { n: edit.refsDropped });
-    if (edit.values > 0) addFinding(ctx, 'XLSX_VALUE_CLEARED', entry.path, { n: edit.values });
     if (edit.dimension) addFinding(ctx, 'XLSX_DIMENSION_REMOVED', entry.path);
   }
   return {};

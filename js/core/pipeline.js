@@ -16,7 +16,6 @@ import { identifyContent } from './orphan-kinds.js';
 import { sweepReferences, auditReferences } from './ref-sweep.js';
 import { completeSchema } from './schema-close.js';
 import { fitRoots } from './root-fit.js';
-import { fitCoreDates } from './core-dates.js';
 import { fitValues } from './schema-values.js';
 import { pruneParts } from './schema-prune.js';
 import { loadSchemaTable, PART_LIMIT } from './schema-check.js';
@@ -26,7 +25,7 @@ import { rebuildRels, relinkPivotCaches } from './rels-rebuild.js';
 import { restoreChartsheetDrawings } from './chartsheet-fit.js';
 import { synthesizeMain } from './main-synth.js';
 import { partInventory, buildInventory } from './inventory.js';
-import { repairNamespaces, repairDeclaration, cleanDeclarations } from './ns-repair.js';
+import { repairNamespaces, repairDeclaration } from './ns-repair.js';
 import { offerSecond, strictCandidate } from './ladder.js';
 import { trimSchema } from './schema-trim.js';
 import {
@@ -309,11 +308,6 @@ async function processXml(ctx, part, env) {
     part.raw = text;
     part.repairedXml = true;
     text = repaired.text;
-    const hygiene = cleanDeclarations(text);
-    if (hygiene.count > 0) {
-      text = hygiene.text;
-      found.push(['XML_NAMESPACE_FIXED', { n: hygiene.count }]);
-    }
     changed = true;
     const s = repaired.stats;
     const counted = s.autoClosed + s.strayClosed + s.dupAttrs + s.quotedAttrs + s.droppedAttrs + s.escaped + s.trailingContent + (repaired.truncated ? 0 : s.dropped);
@@ -631,7 +625,6 @@ async function execute(input, env, transfer) {
   ctx.schemaTable = await loadSchemaTable(env);
   trimSchema(ctx, ctx.schemaTable);
   await fitValues(ctx, env);
-  fitCoreDates(ctx);
   await pruneParts(ctx, env, ctx.schemaTable);
   flushTrees(ctx);
   if ((ctx.changed || !ctx.strictIntact || ctx.extCorrected) && typeUntypedParts(ctx)) flushTrees(ctx);

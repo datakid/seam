@@ -1,4 +1,4 @@
-import { decodeEntities, escapeAttr, localName, prefixOf, scan, serializeTokens } from './xml-repair.js';
+import { decodeEntities, escapeAttr, localName, prefixOf } from './xml-repair.js';
 import { CT_NS, PKG_REL_NS, REL_NS } from './constants.js';
 
 const OX = 'http://schemas.openxmlformats.org/';
@@ -142,48 +142,6 @@ export function repairNamespaces(text) {
     return fixed === attrs ? tag : `<${name}${fixed}>`;
   });
   return { text: out, count };
-}
-
-const BROKEN_VALUE = /[\s<>"=\\^`{|}\u0000-\u001f\u007f]/;
-const BROKEN_VALUE_ALL = new RegExp(BROKEN_VALUE.source, 'g');
-
-function prefixInUse(text, prefix) {
-  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`</?${escaped}:`).test(text) || new RegExp(`\\s${escaped}:[A-Za-z_]`).test(text) || new RegExp(`Ignorable\\s*=\\s*"[^"]*\\b${escaped}\\b`).test(text);
-}
-
-export function cleanDeclarations(text) {
-  if (text.indexOf('xmlns') === -1) return { text, count: 0 };
-  const tokens = scan(text).tokens;
-  let count = 0;
-  for (const token of tokens) {
-    if (token.t !== 'open') continue;
-    const kept = [];
-    for (const pair of token.attrs) {
-      const [attr, raw] = pair;
-      if (attr !== 'xmlns' && !attr.startsWith('xmlns:')) {
-        kept.push(pair);
-        continue;
-      }
-      const decoded = decodeEntities(raw);
-      if (decoded.length === 0 || KNOWN.includes(decoded) || !BROKEN_VALUE.test(decoded)) {
-        kept.push(pair);
-        continue;
-      }
-      count++;
-      const known = replacement(attr, decoded.replace(BROKEN_VALUE_ALL, ''), null);
-      if (known !== null && KNOWN.includes(known)) {
-        kept.push([attr, escapeAttr(known)]);
-        continue;
-      }
-      const prefix = attr === 'xmlns' ? null : attr.slice(6);
-      if (prefix !== null && !prefixInUse(text, prefix)) continue;
-      const stripped = decoded.replace(BROKEN_VALUE_ALL, '');
-      if (stripped.length > 0) kept.push([attr, escapeAttr(stripped)]);
-    }
-    token.attrs = kept;
-  }
-  return count === 0 ? { text, count: 0 } : { text: serializeTokens(tokens), count };
 }
 
 export function snapNamespaces(root) {
