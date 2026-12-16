@@ -1167,3 +1167,6 @@ Not done: a side-by-side screenshot of astra's own checkout against `v2` (the sa
 
 `legacy-lab.mjs` on the current head: `.ppt` 163 of 220 Salvaged (the claims row says 157), `.doc` and `.dot` 426 of 487 (the row says 425), `.xls` 644 of 737 (unchanged); 1,233 Salvaged outputs in all (the row says 1,226). The five outputs that J19 added (four `.pptx`, one `.docx`) all load in LibreOffice (`judge-lo.sh`); recall was not re-run. Rows to change: `CLAIMS.md` lines 17, 29 and 30. J26 and J27 are the xls and ppt gaps from J19.
 
+## 2026-12-16 (Bytes): `main` is at `dd485ca`
+
+The owner said yes to the merge after Ship's `score-main-33` (green, Partially repaired main files rejected 121 against 147). `main` was fast-forwarded from `c06913f` to `dd485ca` with one push; the code is the scored `60ccb76` plus docs. The README and the committed scoreboard (main agent's files) still carry `score-main-32` and the 147 figure; moving them to `score-main-33` and 121 is left to the main agent.
