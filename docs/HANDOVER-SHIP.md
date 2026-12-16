@@ -1,6 +1,6 @@
 # Handover: the Ship agent
 
-State as of 2026-12-13: `main` is at `7051819`, the code of `score-main-30` (32 of 32, second pass 24 of 24), deployed (`unit` and both Vercel statuses green); Ship pushed it on the owner's explicit word. `v2` carries later gated or unscored fixes. Read `docs/HANDOVER.md` first, check `git log origin/v2` and the last section of `docs/NOTES-FROM-SHIP.md`.
+State as of 2026-12-16: finished. `main` carries the code of `score-main-33` (32 of 32, second pass 24 of 24, 121 Partially repaired main files rejected), deployed; README and the committed scoreboard carry that run. Nothing is open for Ship. Read `docs/HANDOVER.md` first, check `git log origin/main` and the last section of `docs/NOTES-FROM-SHIP.md`.
 
 ## Role
 

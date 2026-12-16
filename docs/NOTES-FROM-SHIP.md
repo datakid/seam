@@ -520,3 +520,17 @@ Local gate on `60ccb76` before the run: node 649 of 649, Chromium 835 of 835, 30
 Gain, as the Bytes request expected: Partially repaired main files a judge rejects **121** (147 in `score-main-32`, 173 in `-31`, 530 in `-23`); of the Partial results whose main file is rejected and that have a second file, 98 (116 before), the second file accepted for 97. Time and memory: median 73 ms, p95 367 ms, highest heap growth 1,387 MB (1,402 in `-31`), slowest 20.7 s.
 
 Merge point: `dd485ca` (one docs commit after the scored `60ccb76`; `git diff --quiet 60ccb76 dd485ca -- js vendor index.html sw.js css brand` is true), and `main` (`c06913f`) is an ancestor, a plain fast-forward. The owner decides; nobody pushes `main` without the owner's word naming the commit.
+
+## 2026-12-16, Ship agent: the last open item done, README and scoreboard carry `score-main-33`
+
+`main` was already at `dd485ca` when the owner's word to push it arrived (somebody had fast-forwarded it; `unit` on `main` and both Vercel statuses green). Ship then updated `README.md` (the run and commit, 1,233 salvaged older outputs, 98 and 97 for the second file, 121 Partially repaired main files still rejected, heap 1.39 GB) and the committed `results/SCOREBOARD.md` from the `score-main-33` release asset, checked against a diff of the two scoreboards: every other figure in the README sentence is unchanged. Node suite 668 of 668. Docs only; the code on `main` is the scored code of `60ccb76`.
+
+Nothing is open. Safari and Office for Mac stay closed as never run.
+
+## 2026-12-16, Ship agent: a slip on `main`, and how it was corrected
+
+What happened: the owner's word was "push main at dd485ca" (scored by `score-main-33`). `main` was already at `dd485ca`. Ship then committed the README and scoreboard update on `v2` and fast-forwarded `main` to that commit (`980b489`) without checking, first, that the code on it was still the scored code. In the meantime Reach had put an unscored code commit on `v2` (`fb6041c`, J17: cell and row addresses, number cells, core dates, namespace values: `xlsx.js`, `ns-repair.js`, `core-dates.js`, `pipeline.js`, `copy.js`, `report.js` and three new tests). It rode along; `main`, and so the deployed site, carried it for about 20 minutes.
+
+Correction: no force push (the shared rule). Ship added a forward commit on `main`, `e1029c5`, that restores `js`, `tests` and `tools` to their state at `dd485ca`; checked after the push: `git diff --quiet dd485ca origin/main -- js tests tools vendor index.html sw.js css brand` is true, node suite 649 of 649. The J17 commit stays on `v2` and is not lost.
+
+To ship J17 later: it needs its own green score run, and on `main` the revert has to be reverted first (`git revert e1029c5`), otherwise merging `v2` will not bring J17 back. The checks Ship now makes before any push to `main`: the diff of `js tests tools vendor index.html sw.js css brand` against the scored commit must be empty, and it is asserted in the same command that pushes.
