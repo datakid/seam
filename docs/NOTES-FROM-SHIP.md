@@ -506,3 +506,9 @@ Checked on the live code of `main`: (1) the page, in light, dark and at 375 px, 
 Left on `v2` after the final merge (21 commits, 8 code files, gated by Reach and the main agent, not scored): fixes and numeric/GUID/colour fitting; they ship only if the owner asks for another merge with its own score tag.
 
 Observations for the README (main agent's file): the astra branch changed `Download the file most likely to open` and similar to shorter labels in its own copy but that part was not taken; the sample file in the "Try a sample file" button is a Word file with one flipped bit and is repaired by the bit fix on `main`, so it shows a clean `Repaired` result (before the bit fix it showed `Partially repaired`).
+
+## 2026-12-16, Ship agent: `score-main-33` started on the `v2` head (`60ccb76`), local gate green
+
+The owner answered the Bytes agent's request with "Ask Ship to score first". Ship tagged `score-main-33` on `60ccb76` (run 49718400336, started 04:27 UTC, about 80 minutes). Code on `v2` beyond `main` (`c06913f`): the five Bytes commits `cf7249f`, `4a794b1`, `a97c2ea`, `9055a17`, `6fe040d` and Reach's smaller ones; 9 code files, 33 commits.
+
+Local gate on `60ccb76` before the run: node 649 of 649, Chromium 835 of 835, 300 healthy labels equal, `second-pass.mjs` exit 0, `damage-diff.mjs` against `c06913f` 494 cases 0 changed findings, 0 changed labels, 0 second-pass failures, time equal (97 s and 97 s); `strict-audit.mjs` 68 simplified copies 0 problems; `flat-audit.mjs` identical to before (767 reads, 0 Repaired with lost text). The damage lab never touches the clusters the five commits aim at (SmartArt ids, Word colour, `c@vm`, pivot `dxfId`, slide `cSld`, a junk worksheet body), so only the score run can show their effect. The blocking list in the Bytes request is the list used for the verdict.
