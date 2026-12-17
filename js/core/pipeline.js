@@ -640,6 +640,7 @@ async function execute(input, env, transfer) {
     flushTrees(ctx);
     auditReferences(ctx);
   }
+  ctx.trees.clear();
   progress('package', 1);
 
   if (!ctx.changed && ctx.strictIntact) {

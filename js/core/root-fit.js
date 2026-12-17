@@ -1,4 +1,4 @@
-import { documentElement, localName, prefixOf, getAttr, setAttr } from './xml-repair.js';
+import { documentElement, localName, prefixOf, getAttr, setAttr, parseTree } from './xml-repair.js';
 import { distance } from './ns-repair.js';
 import { PARTS, rowOfPath } from './registry.js';
 import { getTree, touch, addFinding, isRelsPath, isXmlPath } from './package.js';
@@ -80,6 +80,14 @@ export function fitRoot(root, expected, intact = false) {
   return fixed;
 }
 
+const BIG_PART = 1000000;
+const HEAD_LENGTH = 16384;
+
+function rootNeedsNoFix(text, expected, intact) {
+  const root = documentElement(parseTree(text.slice(0, HEAD_LENGTH)));
+  return root !== null && fitRoot(root, expected, intact) === 0;
+}
+
 export function fitRoots(ctx) {
   let total = 0;
   for (const name of ctx.index.names()) {
@@ -87,6 +95,9 @@ export function fitRoots(ctx) {
     const row = rowOfPath(name);
     if (!row || !row.root) continue;
     const intact = !partDamaged(ctx, name);
+    const part = ctx.parts.get(name);
+    const text = part ? part.text : null;
+    if (typeof text === 'string' && text.length > BIG_PART && !ctx.trees.has(name) && rootNeedsNoFix(text, row.root, intact)) continue;
     const tree = getTree(ctx, name);
     const root = tree ? documentElement(tree) : null;
     if (!root) continue;

@@ -122,15 +122,30 @@ function replacement(name, decoded, rootName) {
   return stripped.length > 0 ? stripped : null;
 }
 
+const FIRST_TAG = /<([A-Za-z_][^\s/>]*)((?:\s[^<>]*)?)>/;
+
 export function repairNamespaces(text) {
   if (text.indexOf('xmlns') === -1) return { text, count: 0 };
+  const firstTag = FIRST_TAG.exec(text);
+  const rootAt = firstTag === null ? -1 : firstTag.index;
+  const pieces = [];
   let count = 0;
-  let first = true;
-  const out = text.replace(START_TAG, (tag, name, attrs) => {
-    const isRoot = first;
-    first = false;
-    if (attrs.indexOf('xmlns') === -1) return tag;
-    const rootName = isRoot ? localName(name) : null;
+  let cursor = 0;
+  let at = text.indexOf('xmlns');
+  while (at !== -1) {
+    const start = text.lastIndexOf('<', at);
+    let tag = null;
+    if (start >= cursor) {
+      START_TAG.lastIndex = start;
+      tag = START_TAG.exec(text);
+      if (tag !== null && (tag.index !== start || start + tag[0].length <= at)) tag = null;
+    }
+    if (tag === null) {
+      at = text.indexOf('xmlns', at + 5);
+      continue;
+    }
+    const [whole, name, attrs] = tag;
+    const rootName = start === rootAt ? localName(name) : null;
     const fixed = attrs.replace(DECLARATION, (match, space, attr, doubleQuoted, singleQuoted) => {
       const raw = doubleQuoted !== undefined ? doubleQuoted : singleQuoted;
       const decoded = decodeEntities(raw);
@@ -139,9 +154,15 @@ export function repairNamespaces(text) {
       const value = replacement(attr, decoded, rootName);
       return value === null ? '' : `${space}${attr}="${escapeAttr(value)}"`;
     });
-    return fixed === attrs ? tag : `<${name}${fixed}>`;
-  });
-  return { text: out, count };
+    if (fixed !== attrs) {
+      pieces.push(text.slice(cursor, start), `<${name}${fixed}>`);
+      cursor = start + whole.length;
+    }
+    at = text.indexOf('xmlns', start + whole.length);
+  }
+  if (count === 0) return { text, count: 0 };
+  pieces.push(text.slice(cursor));
+  return { text: pieces.join(''), count };
 }
 
 const BROKEN_VALUE = /[\s<>"=\\^`{|}\u0000-\u001f\u007f]/;
@@ -152,8 +173,18 @@ function prefixInUse(text, prefix) {
   return new RegExp(`</?${escaped}:`).test(text) || new RegExp(`\\s${escaped}:[A-Za-z_]`).test(text) || new RegExp(`Ignorable\\s*=\\s*"[^"]*\\b${escaped}\\b`).test(text);
 }
 
+const ANY_DECLARATION = /xmlns(?::[^\s=]+)?\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+
+function hasBrokenDeclaration(text) {
+  for (const found of text.matchAll(ANY_DECLARATION)) {
+    const decoded = decodeEntities(found[1] !== undefined ? found[1] : found[2]);
+    if (decoded.length > 0 && !KNOWN.includes(decoded) && BROKEN_VALUE.test(decoded)) return true;
+  }
+  return false;
+}
+
 export function cleanDeclarations(text) {
-  if (text.indexOf('xmlns') === -1) return { text, count: 0 };
+  if (text.indexOf('xmlns') === -1 || !hasBrokenDeclaration(text)) return { text, count: 0 };
   const tokens = scan(text).tokens;
   let count = 0;
   for (const token of tokens) {
