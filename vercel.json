@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "test -s js/main.js && grep -Fq 'src=\"js/main.js\"' index.html && mkdir -p seam-static && cp -R index.html brand css fonts js vendor sw.js LICENSE seam-static/",
+  "outputDirectory": "seam-static",
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
+    }
+  ]
+}
