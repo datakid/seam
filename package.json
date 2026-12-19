@@ -1,26 +1,28 @@
 {
-  "name": "seam-dev",
+  "name": "react-vite-tailwind",
   "private": true,
-  "description": "Development and CI tooling for Seam. Nothing here ships with the app.",
-  "license": "MIT",
+  "version": "0.0.0",
   "type": "module",
-  "engines": {
-    "node": ">=20"
-  },
   "scripts": {
-    "test": "npm run test:node && npm run test:browser",
-    "test:node": "node --test tests/*.test.mjs",
-    "test:browser": "node tools/run-suite.mjs",
-    "corpus": "node tools/corpus-fetch.mjs --report",
-    "corpus:gen": "python3 tools/corpus-gen/generate.py",
-    "damage": "node tools/damage-run.mjs",
-    "score": "node tools/score.mjs"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "clsx": "2.1.1",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
-    "playwright": "^1.50.0",
-    "saxes": "^6.0.0"
-  },
-  "optionalDependencies": {
-    "@sparticuz/chromium": "^153.0.0"
+    "@tailwindcss/vite": "4.1.17",
+    "@types/node": "22.19.17",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.1",
+    "tailwindcss": "4.1.17",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vite-plugin-singlefile": "2.3.0"
   }
 }
