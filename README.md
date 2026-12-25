@@ -23,6 +23,7 @@ Manual verification in Office: reported by the owner on 2026-12-06 for nine Repa
 - Verification also fails an output in which a relationships part has two relationships with the same id, and for Excel and PowerPoint it checks every listed sheet, slide and slide master (the link resolves and the part is the right kind), not only the first. A part over 1 MiB is not read for this; that check is then marked as not run and the output stays at the structural tier.
 - A slide that lost its layout is linked to a layout that belongs to one of the presentation's slide masters and links back to it, looking past the first master. Each relinked slide is a finding.
 - Corrects one flipped bit in an XML or relationships part when the ZIP checksum names a single position, the local and central ZIP headers agree and the result is well-formed (`js/core/bit-recovery.js`). The report gives the byte offset. A checksum match is evidence, not proof of the original text.
+- Corrects one flipped bit in the compressed or stored data of a part (`js/core/flate-correct.js`), where a single bit can garble everything after it. The size and checksum must be recorded twice in the ZIP and agree, and the corrected part must match both. It covers XML parts up to 1 MiB compressed and other parts, such as images, up to 256 KiB compressed. The search has a work limit; when it finds nothing, the part goes through the same recovery as before.
 - When the repaired package fails verification, tries a simplified copy that drops or replaces damaged design or settings parts, ahead of text salvage, and rechecks it independently. The report lists what was dropped.
 - The report shows what could be counted before repair (parts, slide and sheet links) and which checks ran or did not.
 - Salvages text into a new file when the structure cannot be rebuilt. For a Partially repaired result it also offers a second file, labelled the most likely to open next to the most complete one: a copy that keeps the content and drops or renews the damaged parts that only hold design and settings, or, when that is not possible, a clean, text-only file.
@@ -54,6 +55,7 @@ Open http://localhost:8000/tests/ in a browser. The runner prints `PASS` and `FA
 | `identify`, `fixtures`, `healthy`, `idempotence`, `property` | Type detection; fixtures pass the checks; healthy files get no label change; a second pass over an output reports no problems; no input makes the pipeline throw or hang |
 | `zip`, `zip-hardening`, `zip-variants` (node), `inflate`, `budget` (node), `holes`, `copies`, `donor`, `orphans`, `crlf-restore`, `cutback` | The ZIP layer: strict read, recovery, data descriptors, fifteen healthy container variants that must stay untouched, tolerant inflate, the work-counted recovery limits, zeroed runs, several copies of a part, a donor file, orphan parts, restored line endings, cut-back of damaged XML |
 | `xml`, `xml-strict` (node), `ns-repair`, `schema-*`, `refsweep`, `ref-policy-excel`, `parts`, `rels-rebuild`, `ct-fix`, `inventory` | The tokenizer and cleaning; the strict well-formedness checker against a browser parser and a reference parser; namespace and declaration repair; the schema table; the reference sweep; the part registry; rebuilt relationships; content types; the recovery inventory |
+| `bit-recovery` (node and browser), `flate-correct` | One flipped bit in XML text, and in dynamic, fixed and stored compressed data; wider damage is not guessed at; damaged docx, xlsx and pptx files come back with the original text part |
 | `crypt`, `crypt-*` (node), `cfb-*` (node and browser) | The compound file reader; Agile and Standard decryption with every hash and key size; the password flow in the queue and the file row |
 | `odf-repair` (node and browser) | OpenDocument package repair and text salvage, against files made by the generator and damaged by the lab |
 | `legacy-doc`, `legacy-xls`, `legacy-xls-route`, `cfb-rebuild`, `cfb-route` (node and browser) | The older Word and Excel readers, the routes into them, and the rebuild of a compound file that lost its prefix or its header |
@@ -108,7 +110,7 @@ The Open XML SDK judge is `tools/judge-oxml` and the Office judge is `tools/offi
 index.html, sw.js
 css/       tokens.css (verbatim copy of brand/tokens.css), themes.css, fonts.css, app.css
 js/        main.js, ui.js, queue.js, worker.js, copy.js, theme.js, theme-init.js, offline.js
-js/core/   identify, zip-read, zip-recover, zip-write, zip-orphans, inflate-tolerant, budget, crc32,
+js/core/   bit-recovery, flate-correct, identify, zip-read, zip-recover, zip-write, zip-orphans, inflate-tolerant, budget, crc32,
            xml-clean, xml-repair, xml-strict, zipkinds, crc-math, xml-check, xml-holes, ns-repair, package, registry,
            ref-sweep, rels-rebuild, main-synth, donor, orphan-kinds, crlf-restore, inventory,
            schema-check, schema-close, schema-fill, schema-fit, schema-trim, tiers, verify,
@@ -185,6 +187,7 @@ Departures from PLAN.md, with the reason for each.
 
 ## Known limits
 
+- The search for one flipped bit in compressed data can run out of its work limit on a large part. On a generated 1.2 MB XML part (204 KB compressed), 81 of 90 flipped positions were corrected in headless Chromium; the other 9 changed the length of the decoded text, took about 1.2 s and fell back to the ordinary recovery. Two or more flipped bits in one part are not corrected. The scoreboard figures in this file predate this step.
 - A truncation that falls exactly on a part boundary with no directory left is indistinguishable from a removed directory (C2). It is reported as Repaired with the directory rebuilt.
 - A file cut inside its ZIP directory is reported as Partially repaired with a finding that data after the cut may be missing, even when every part is complete.
 - Shared string checks use the double-quoted `t="s"` form that Excel writes.

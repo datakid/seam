@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nodeEnv as env } from './support/reach/node-env.mjs';
 import { crc32 } from '../js/core/crc32.js';
-import { correctXmlBit, recoverXmlEntries } from '../js/core/bit-recovery.js';
+import { correctXmlBit, recoverBitEntries } from '../js/core/bit-recovery.js';
 import { verifyPackage } from '../js/core/verify.js';
 import { strictRead } from '../js/core/zip-read.js';
 import { buildDocx, buildXlsx } from '../js/core/salvage.js';
@@ -48,7 +48,7 @@ test('bit recovery: no guess when the ZIP headers disagree', () => {
   const strict = strictRead(input);
   const bad = strict.entries.find((entry) => entry.state === 'crcMismatch');
   input[bad.lho + 14] ^= 1;
-  assert.ok(recoverXmlEntries(input, strict, [bad])[0].state === 'crcMismatch');
+  assert.ok(recoverBitEntries(input, strict, [bad])[0].state === 'crcMismatch');
 });
 
 test('bit recovery: a healthy document stays unchanged', async () => {

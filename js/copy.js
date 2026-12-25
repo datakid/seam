@@ -286,6 +286,7 @@ export const copy = {
     ZIP_ENTRY_TRUNCATED: (d) => (d.pct === null || d.pct === undefined ? `This part was cut short. ${d.bytes} bytes were recovered.` : `This part was cut short. ${d.pct}% of it was recovered.`),
     SIDE_SIMPLIFIED: () => 'Removed or replaced a damaged design or settings part to produce a simpler copy.',
     ZIP_XML_BIT: d => `Corrected one bit at XML byte offset ${d.offset}. The new XML passed syntax checks and matched both ZIP checksums. Check the affected content.`,
+    ZIP_DATA_BIT: (d) => `Corrected one damaged bit in the stored data of this part, at file byte offset ${d.offset}. The result matches the size and checksum recorded twice in the ZIP.`,
     ZIP_ENTRY_CRC: () => 'The checksum of this part does not match. It was kept and may contain damaged data.',
     ZIP_ENTRY_STORED_LENGTH: () => 'A block length inside the compressed data of this part was damaged. The content was readable and was compressed again.',
     ZIP_ENTRY_UNREADABLE: () => 'This part could not be read and was removed.',

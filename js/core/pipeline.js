@@ -1,7 +1,7 @@
 import { identify, findTextModeTransfer, removeAddedCarriageReturns } from './identify.js';
 import { restoreCarriageReturns } from './crlf-restore.js';
 import { contentChecks, tierOf, TIER_STRUCTURAL } from './tiers.js';
-import { recoverXmlEntries } from './bit-recovery.js';
+import { recoverBitEntries } from './bit-recovery.js';
 
 import { strictRead } from './zip-read.js';
 import { recoverEntries, mergeEntries, mergeCopies } from './zip-recover.js';
@@ -135,7 +135,7 @@ function loadEntries(ctx, bytes, identity, copies) {
     entries = merged.entries;
     if (extras.some((read, i) => read !== null && merged.used[i + 1] && !read.endsEarly)) endsEarly = false;
   }
-  entries = recoverXmlEntries(bytes, strict, entries);
+  entries = recoverBitEntries(bytes, strict, entries);
   ctx.inventory.parts = partInventory(strict, entries);
   const autoShift = (strict.shift === undefined ? 0 : strict.shift) - prefix;
   ctx.strictIntact = strict.intact && prefix === 0 && autoShift === 0 && !identity.damagedStart;
@@ -163,6 +163,10 @@ function loadEntries(ctx, bytes, identity, copies) {
     if (entry.bitOffset !== undefined) {
       ctx.changed = true;
       addFinding(ctx, 'ZIP_XML_BIT', entry.name, { offset: entry.bitOffset });
+    }
+    if (entry.streamOffset !== undefined) {
+      ctx.changed = true;
+      addFinding(ctx, 'ZIP_DATA_BIT', entry.name, { offset: entry.streamOffset });
     }
     let bytes = entry.data;
     let holeBytes = 0;
@@ -327,7 +331,7 @@ async function processXml(ctx, part, env) {
 }
 
 const SUPERSEDED = new Set([
-  'ZIP_ENTRY_TRUNCATED', 'ZIP_ENTRY_CRC', 'ZIP_ENTRY_UNREADABLE', 'ZIP_UNSUPPORTED_METHOD', 'ZIP_ENTRY_CHOSEN', 'MULTI_PART_FROM',
+  'ZIP_DATA_BIT', 'ZIP_ENTRY_TRUNCATED', 'ZIP_ENTRY_CRC', 'ZIP_ENTRY_UNREADABLE', 'ZIP_UNSUPPORTED_METHOD', 'ZIP_ENTRY_CHOSEN', 'MULTI_PART_FROM',
   'XML_REENCODED', 'XML_INVALID_BYTES', 'XML_CHARS_REMOVED', 'XML_REPAIRED', 'XML_TRUNCATED_CLOSED', 'XML_UNRECOVERABLE', 'XML_HOLE_DROPPED', 'XML_NAMESPACE_FIXED', 'XML_DECLARATION_FIXED', 'XML_TOO_LARGE_UNCHECKED'
 ]);
 

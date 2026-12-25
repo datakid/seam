@@ -6,6 +6,7 @@ export const SEVERITY = {
   ZIP_ENTRY_TRUNCATED: 'loss',
   ZIP_ENTRY_CRC: 'loss',
   ZIP_XML_BIT: 'repaired',
+  ZIP_DATA_BIT: 'repaired',
   SIDE_SIMPLIFIED: 'loss',
   ZIP_ENTRY_UNREADABLE: 'loss',
   ZIP_UNSUPPORTED_METHOD: 'loss',
